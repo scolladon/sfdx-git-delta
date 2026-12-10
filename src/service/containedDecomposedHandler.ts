@@ -41,13 +41,14 @@ export default class ContainedDecomposedHandler extends StandardHandler {
   }
 
   // Mirrors _hasRelatedContent on the other revision: a file added to a
-  // holder `from` already filled is a change to that permission set.
+  // holder `from` already filled is a change to that permission set. The
+  // index only knows a directory through the files under it, so the holder
+  // path existing is the holder holding a file, without listing them.
   protected override _heldAtFrom(): boolean {
     return (
       super._heldAtFrom() ||
       (this._isDecomposedFormat() &&
-        this.ctx.trees.filesUnder(this.config.from, this._getHolderPath())
-          .length > 0)
+        this.ctx.trees.pathExists(this.config.from, this._getHolderPath()))
     )
   }
 

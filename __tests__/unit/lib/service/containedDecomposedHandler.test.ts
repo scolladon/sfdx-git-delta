@@ -490,9 +490,12 @@ describe('Given a file added to a holder the from revision holds files under', (
   const HOLDER = 'force-app/main/default/permissionsets/Admin'
   const heldFile = `${HOLDER}/objectSettings/Account.objectSettings-meta.xml`
 
-  const collectAdded = async (addedPath: string) => {
+  const collectAdded = async (
+    addedPath: string,
+    fromPaths: readonly string[] = [heldFile]
+  ) => {
     const index = new TreeIndex()
-    index.add(heldFile)
+    for (const path of fromPaths) index.add(path)
     const fromConfig = { ...config, from: FROM }
     const ctx = getContext({
       config: fromConfig,
@@ -525,6 +528,29 @@ describe('Given a file added to a holder the from revision holds files under', (
 
     // Act
     const result = await collectAdded(added)
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Add)
+  })
+
+  it('When a decomposed file is added and the from revision holds no file, Then the permission set is add', async () => {
+    // Arrange
+    const added = `${HOLDER}/classAccesses/MyClass.classAccess-meta.xml`
+
+    // Act
+    const result = await collectAdded(added, [])
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Add)
+  })
+
+  it('When a decomposed file is added and the from revision only holds a holder whose name starts the same, Then the permission set is add', async () => {
+    // Arrange
+    const added = `${HOLDER}/classAccesses/MyClass.classAccess-meta.xml`
+    const sibling = `${HOLDER}2/objectSettings/Account.objectSettings-meta.xml`
+
+    // Act
+    const result = await collectAdded(added, [sibling])
 
     // Assert
     expect(result[0].changeKind).toBe(ChangeKind.Add)
