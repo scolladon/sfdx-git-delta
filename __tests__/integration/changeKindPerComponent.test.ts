@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { FIXTURE_HOOK_BUDGET_MS } from '../__utils__/gitFixtureRepo'
 import {
+  add,
   DEFAULT_ROOT,
   file,
   lwcFiles,
@@ -70,6 +71,42 @@ describe('Given one file of a surviving bundle renamed into a bundle the from re
         'modify:LightningComponentBundle:a',
         'modify:LightningComponentBundle:b',
       ],
+    })
+  })
+})
+
+const PS_DIR = `${DEFAULT_ROOT}/permissionsets/PS1`
+const PS_BODY =
+  '<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata"/>\n'
+const PS_CHILD =
+  '<ObjectSettings xmlns="http://soap.sforce.com/2006/04/metadata"/>\n'
+
+describe('Given a decomposed permission set that gains a file', () => {
+  let refs: ScenarioRefs
+  beforeAll(() => {
+    refs = build(
+      'permission-set-gains-file',
+      [
+        PROJECT,
+        file(`${PS_DIR}/PS1.permissionset-meta.xml`, PS_BODY),
+        file(
+          `${PS_DIR}/objectSettings/Account.objectSettings-meta.xml`,
+          PS_CHILD
+        ),
+      ],
+      [add(`${PS_DIR}/classAccesses/MyClass.classAccess-meta.xml`, PS_CHILD)]
+    )
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  it('When the changes manifest is read, Then the permission set is modify', async () => {
+    // Act
+    const { pkg, destructive, changes } = await outcomeOf({ refs })
+
+    // Assert
+    expect({ pkg, destructive, changes }).toEqual({
+      pkg: ['PermissionSet:PS1'],
+      destructive: [],
+      changes: ['modify:PermissionSet:PS1'],
     })
   })
 })

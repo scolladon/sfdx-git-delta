@@ -1,6 +1,8 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TreeIndex } from '../../../../src/adapter/treeIndex'
+import { createTreeReader } from '../../../../src/adapter/treeReader'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import ExternalServiceRegistrationHandler from '../../../../src/service/externalServiceRegistrationHandler'
@@ -46,8 +48,11 @@ beforeEach(() => {
   config.to = REVISION
 })
 
-const buildSut = (line: string) => {
-  const ctx = getContext({ config })
+const buildSut = (
+  line: string,
+  trees?: ReturnType<typeof createTreeReader>
+) => {
+  const ctx = getContext(trees ? { config, trees } : { config })
   const { changeType, element } = createElement(
     line,
     globalMetadata.get('externalServiceRegistrations')!,
@@ -235,5 +240,39 @@ describe('Given a deleted definition', () => {
     ])
     expect(result.copies).toEqual([])
     expect(mockedPathExists).not.toHaveBeenCalled()
+  })
+})
+
+describe('Given a file added beside a registration file the from revision holds', () => {
+  const FROM = 'sha-from'
+  const fromHolding = (...paths: string[]) => {
+    const index = new TreeIndex()
+    for (const path of paths) index.add(path)
+    config.from = FROM
+    return createTreeReader(new Map([[FROM, index]]))
+  }
+
+  it('When a schema is added beside a held definition, Then the registration is modify', async () => {
+    // Arrange
+    mockedPathExists.mockResolvedValue(false)
+    const { sut } = buildSut(`A       ${SCHEMA}`, fromHolding(DEFINITION))
+
+    // Act
+    const result = await sut.collect()
+
+    // Assert
+    expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Modify)
+  })
+
+  it('When a definition is added beside a held schema only, Then the registration is add', async () => {
+    // Arrange
+    mockedPathExists.mockResolvedValue(false)
+    const { sut } = buildSut(`A       ${DEFINITION}`, fromHolding(SCHEMA))
+
+    // Act
+    const result = await sut.collect()
+
+    // Assert
+    expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Add)
   })
 })
