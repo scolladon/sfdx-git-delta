@@ -414,7 +414,7 @@ const KITS: readonly Kit[] = [
 type Manifests = Pick<Outcome, 'pkg' | 'destructive'>
 
 // Design rules a strict law does not know. Each entry was surfaced by a law
-// failure, checked against DESIGN.md, and is stated here. A failure
+// failure and checked against DESIGN.md; its `rule` text states it. A failure
 // that matches none of them is a finding.
 type DesignRule = Readonly<{
   rule: string
