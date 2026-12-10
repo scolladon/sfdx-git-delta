@@ -970,6 +970,33 @@ describe('external library inclusion', () => {
       expect(ioCtx?.unions).toBe(unions)
     })
 
+    it('Given the diff cancelled deletions, When sgd runs, Then the interpreter ctx carries their names as relocated', async () => {
+      // Arrange
+      mockGetCancelledDeletions.mockReturnValueOnce([
+        { line: 'D\tz', name: 'z' },
+      ])
+      const sut = MOVE_CONFIG
+
+      // Act
+      await sgd(sut)
+
+      // Assert
+      const interpreterCtx = vi.mocked(DiffLineInterpreter).mock.calls[0]?.[0]
+      expect(interpreterCtx?.relocated).toEqual(new Set(['z']))
+    })
+
+    it('Given the diff cancelled no deletion, When sgd runs, Then the interpreter ctx carries no relocated name', async () => {
+      // Arrange
+      const sut = MOVE_CONFIG
+
+      // Act
+      await sgd(sut)
+
+      // Assert
+      const interpreterCtx = vi.mocked(DiffLineInterpreter).mock.calls[0]?.[0]
+      expect(interpreterCtx?.relocated.size).toBe(0)
+    })
+
     it('Given the resolver reports the check was skipped, When sgd runs, Then a warning naming both revisions and the cause is pushed', async () => {
       // Arrange
       mockResolve.mockResolvedValueOnce({

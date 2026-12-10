@@ -99,16 +99,18 @@ export default async (configInput: ConfigInput): Promise<Work> => {
       config,
       scopePaths
     )
+    const cancelled = repoGitDiffHelper.getCancelledDeletions()
     const baseCtx: RunContext = {
       config,
       metadata,
       trees,
       unions: NO_UNIONS,
+      relocated: new Set(cancelled.map(({ name }) => name)),
       parentDiffs: createParentDiffMemo(),
     }
     const moves = await new PureMoveResolver(baseCtx, gitAdapter).resolve(
       rawLines,
-      repoGitDiffHelper.getCancelledDeletions()
+      cancelled
     )
     const ctx: RunContext = { ...baseCtx, unions: moves.unions }
 
