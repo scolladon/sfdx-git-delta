@@ -173,7 +173,7 @@ describe('Given a deleted schema', () => {
         target: ManifestTarget.Package,
         type: TYPE,
         member: 'Svc',
-        changeKind: ChangeKind.Delete,
+        changeKind: ChangeKind.Modify,
       },
     ])
     expect(result.copies).toEqual([gitCopy(DEFINITION)])
@@ -196,7 +196,7 @@ describe('Given a deleted schema', () => {
         target: ManifestTarget.Package,
         type: TYPE,
         member: 'Svc',
-        changeKind: ChangeKind.Delete,
+        changeKind: ChangeKind.Modify,
       },
     ])
     expect(result.copies).toEqual([])

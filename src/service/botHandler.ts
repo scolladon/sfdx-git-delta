@@ -31,7 +31,7 @@ export default class BotHandler extends ShareFolderHandler {
           target: ManifestTarget.Package,
           type: BOT_TYPE,
           member: botName,
-          changeKind: this._getChangeKind(),
+          changeKind: this._getChangeKind(ManifestTarget.Package),
         },
       ],
       copies,

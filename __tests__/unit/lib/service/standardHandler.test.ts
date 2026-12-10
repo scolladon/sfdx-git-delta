@@ -148,6 +148,41 @@ describe(`StandardHandler`, () => {
       expect(result.warnings).toEqual([])
     })
 
+    describe('Given a deleted file whose component is redeployed', () => {
+      class RedeployingHandler extends StandardHandler {
+        override async collectDeletion() {
+          return this.collectModification()
+        }
+      }
+
+      it('When collect, Then the package element is modify', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${DELETION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const sut = new RedeployingHandler(
+          changeType,
+          element,
+          getContext({ config })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(elementsOf(result)[0]).toEqual({
+          target: ManifestTarget.Package,
+          type: classType.xmlName,
+          member: entity,
+          changeKind: ChangeKind.Modify,
+        })
+      })
+    })
+
     it('Given modification, When collect is called, Then returns same result as addition', async () => {
       // Arrange
       config.to = 'sha123'
