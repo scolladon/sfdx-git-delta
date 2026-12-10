@@ -299,9 +299,10 @@ export default class ChangeSet {
   private _membersOfKind(kind: AddKind): Manifest {
     const result: Manifest = new Map()
     for (const [type, members] of this.kinds) {
-      for (const [member, memberKind] of members) {
-        if (memberKind === kind) this._addToManifest(result, type, member)
-      }
+      const matching = [...members]
+        .filter(([, memberKind]) => memberKind === kind)
+        .map(([member]) => member)
+      if (matching.length > 0) result.set(type, new Set(matching))
     }
     return result
   }
