@@ -542,12 +542,13 @@ describe('external library inclusion', () => {
       ])
     })
 
-    it('Given a run, When sgd computes the scope, Then it hands the run config over so review-only types follow the changes manifest option', async () => {
+    it('Given a run that writes a changes manifest, When sgd computes the scope, Then it hands the option over so review-only types are indexed', async () => {
       // Arrange
       const sut = {
         to: 'HEAD',
         from: 'HEAD~1',
         source: ['force-app'],
+        changesManifest: 'changes.json',
       } as ConfigInput
 
       // Act
@@ -555,8 +556,7 @@ describe('external library inclusion', () => {
 
       // Assert
       expect(mockComputeTreeIndexScope.mock.calls[0]?.[2]).toMatchObject({
-        to: 'HEAD',
-        from: 'HEAD~1',
+        changesManifest: 'changes.json',
       })
     })
 
