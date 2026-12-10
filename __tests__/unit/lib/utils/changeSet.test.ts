@@ -368,7 +368,12 @@ describe('ChangeSet', () => {
   describe('Given conflicting votes and the same members with uniform votes', () => {
     it('When reading the deploy views, Then forPackageManifest, forDestructiveManifest and undeletableDeletions are equal', () => {
       // Arrange
-      const conflicting = ChangeSet.from([
+      const deployViewsOf = (changes: ChangeSet) => ({
+        pkg: changes.forPackageManifest(),
+        destructive: changes.forDestructiveManifest(),
+        undeletable: changes.undeletableDeletions(),
+      })
+      const sut = ChangeSet.from([
         {
           target: ManifestTarget.Package,
           type: 'ApexClass',
@@ -422,16 +427,10 @@ describe('ChangeSet', () => {
       ])
 
       // Act
-      const result = conflicting
+      const result = deployViewsOf(sut)
 
       // Assert
-      expect(result.forPackageManifest()).toEqual(uniform.forPackageManifest())
-      expect(result.forDestructiveManifest()).toEqual(
-        uniform.forDestructiveManifest()
-      )
-      expect(result.undeletableDeletions()).toEqual(
-        uniform.undeletableDeletions()
-      )
+      expect(result).toEqual(deployViewsOf(uniform))
     })
   })
 

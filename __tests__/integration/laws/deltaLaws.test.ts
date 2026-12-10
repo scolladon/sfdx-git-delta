@@ -621,6 +621,31 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
     report('kind-matches-presence', found)
   })
 
+  it('When a pair runs, Then what it modifies is held on both sides', () => {
+    const found = pairs.flatMap(([from, to]) => {
+      const outcome = run(from, to)
+      const before = run(ABSENT.name, from)
+      const after = run(ABSENT.name, to)
+      if (!outcome || !before || !after) return []
+      const { modified } = kindsOf(outcome.changes)
+      const notBefore = modified.filter(member => !before.pkg.includes(member))
+      const notAfter = modified.filter(member => !after.pkg.includes(member))
+      return [
+        ...(notBefore.length
+          ? [
+              `${key(from, to)} reports ${show(notBefore)} as modified, ${from} does not hold it`,
+            ]
+          : []),
+        ...(notAfter.length
+          ? [
+              `${key(from, to)} reports ${show(notAfter)} as modified, ${to} does not hold it`,
+            ]
+          : []),
+      ]
+    })
+    report('modified-held-on-both-sides', found)
+  })
+
   it('When a pair runs, Then it deletes nothing the tool would deploy from scratch at to', () => {
     const found = pairs.flatMap(([from, to]) => {
       const outcome = run(from, to)
