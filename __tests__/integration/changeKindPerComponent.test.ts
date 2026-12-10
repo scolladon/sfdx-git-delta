@@ -7,6 +7,7 @@ import {
   DEFAULT_ROOT,
   file,
   lwcFiles,
+  MOVED_ROOT,
   move,
   PROJECT_FILE,
   projectJson,
@@ -107,6 +108,72 @@ describe('Given a decomposed permission set that gains a file', () => {
       pkg: ['PermissionSet:PS1'],
       destructive: [],
       changes: ['modify:PermissionSet:PS1'],
+    })
+  })
+})
+
+describe('Given a decomposed permission set created with its first files', () => {
+  let refs: ScenarioRefs
+  beforeAll(() => {
+    refs = build(
+      'permission-set-created',
+      [PROJECT],
+      [
+        add(`${PS_DIR}/PS1.permissionset-meta.xml`, PS_BODY),
+        add(
+          `${PS_DIR}/objectSettings/Account.objectSettings-meta.xml`,
+          PS_CHILD
+        ),
+      ]
+    )
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  it('When the changes manifest is read, Then the permission set is add', async () => {
+    // Act
+    const { pkg, destructive, changes } = await outcomeOf({ refs })
+
+    // Assert
+    expect({ pkg, destructive, changes }).toEqual({
+      pkg: ['PermissionSet:PS1'],
+      destructive: [],
+      changes: ['add:PermissionSet:PS1'],
+    })
+  })
+})
+
+const BOT_META = 'bots/B/B.bot-meta.xml'
+const BOT_VERSION = 'bots/B/v1.botVersion-meta.xml'
+const BOT_BODY = '<Bot xmlns="http://soap.sforce.com/2006/04/metadata"/>\n'
+const versionBody = (label: string): string =>
+  `<BotVersion xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>${label}</fullName></BotVersion>\n`
+
+describe('Given a bot moved to another directory with one version changed', () => {
+  let refs: ScenarioRefs
+  beforeAll(() => {
+    refs = build(
+      'bot-moved-version-changed',
+      [
+        PROJECT,
+        file(`${DEFAULT_ROOT}/${BOT_META}`, BOT_BODY),
+        file(`${DEFAULT_ROOT}/${BOT_VERSION}`, versionBody('one')),
+      ],
+      [
+        move(`${DEFAULT_ROOT}/${BOT_META}`, `${MOVED_ROOT}/${BOT_META}`),
+        remove(`${DEFAULT_ROOT}/${BOT_VERSION}`),
+        add(`${MOVED_ROOT}/${BOT_VERSION}`, versionBody('two')),
+      ]
+    )
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  it('When the changes manifest is read, Then the bot and its version are modify', async () => {
+    // Act
+    const { pkg, destructive, changes } = await outcomeOf({ refs })
+
+    // Assert
+    expect({ pkg, destructive, changes }).toEqual({
+      pkg: ['Bot:B', 'BotVersion:B.v1'],
+      destructive: [],
+      changes: ['modify:Bot:B', 'modify:BotVersion:B.v1'],
     })
   })
 })

@@ -136,15 +136,15 @@ export default class StandardHandler {
   // The component moved here: a deletion of one of its files at another path
   // was cancelled against this addition.
   protected _heldAtFrom(): boolean {
-    return this._wasRelocated()
+    return this._wasRelocated(this.element.fullPath)
   }
 
   // The size read keeps the common run (nothing relocated) free of the
   // name computation on every added line.
-  private _wasRelocated(): boolean {
+  protected _wasRelocated(path: string): boolean {
     const { relocated, metadata } = this.ctx
     if (relocated.size === 0) return false
-    return relocated.has(comparisonName(metadata, this.element.fullPath))
+    return relocated.has(comparisonName(metadata, path))
   }
 
   // A packaged element born from a deleted file is a redeploy: `to` still

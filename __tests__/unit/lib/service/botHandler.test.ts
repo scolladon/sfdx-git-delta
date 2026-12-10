@@ -13,6 +13,7 @@ import {
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
 import { Metadata } from '../../../../src/types/metadata'
+import { comparisonName } from '../../../../src/utils/comparisonName'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
 import { getConfig, getContext } from '../../../__utils__/testWork'
@@ -221,6 +222,30 @@ describe('Given a version added to a bot', () => {
 
       // Assert
       expect(kindOf(result, 'Bot')).toBe(ChangeKind.Add)
+      expect(kindOf(result, 'BotVersion')).toBe(ChangeKind.Add)
+    })
+  })
+
+  describe('Given the bot moved here from another path', () => {
+    it('When collect, Then the Bot is modify and the version is add', async () => {
+      // Arrange
+      const { changeType, element } = createElement(
+        line,
+        objectType,
+        globalMetadata
+      )
+      const relocated = new Set([comparisonName(globalMetadata, BOT_FILE)])
+      const sut = new BotHandler(
+        changeType,
+        element,
+        getContext({ config, metadata: globalMetadata, relocated })
+      )
+
+      // Act
+      const result = elementsOf(await sut.collect())
+
+      // Assert
+      expect(kindOf(result, 'Bot')).toBe(ChangeKind.Modify)
       expect(kindOf(result, 'BotVersion')).toBe(ChangeKind.Add)
     })
   })

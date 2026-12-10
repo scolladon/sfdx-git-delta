@@ -49,12 +49,14 @@ export default class BotHandler extends ShareFolderHandler {
   }
 
   // The Bot is another component than the version on the line: only its own
-  // file at `from` tells whether it already existed.
+  // file tells whether it already existed, at this path or at the one it
+  // moved from.
   private _botKind(botPath: string): AddKind {
     if (this.changeType !== ADDITION) return ChangeKind.Modify
     const botFile = `${botPath}${METAFILE_SUFFIX}`
-    return this.ctx.trees.fileExists(this.config.from, botFile)
-      ? ChangeKind.Modify
-      : ChangeKind.Add
+    const existed =
+      this._wasRelocated(botFile) ||
+      this.ctx.trees.fileExists(this.config.from, botFile)
+    return existed ? ChangeKind.Modify : ChangeKind.Add
   }
 }
