@@ -7,6 +7,7 @@ import {
   OBJECT_TYPE,
   PERMISSIONSET_TYPE,
   REPORT_TYPE,
+  VIRTUAL_BOT_TYPE,
 } from '../constant/metadataConstants.js'
 import type { MetadataRepository } from '../metadata/MetadataRepository.js'
 import type { Metadata } from '../types/metadata.js'
@@ -24,6 +25,7 @@ const TREE_INDEX_XML_NAMES = new Set([
   'Territory2Model',
   'ExternalServiceRegistration',
   OBJECT_TRANSLATION_TYPE,
+  VIRTUAL_BOT_TYPE,
 ])
 
 const needsTreeIndex = (type: Metadata): boolean => {

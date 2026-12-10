@@ -52,6 +52,22 @@ describe('computeTreeIndexScope', () => {
     })
   })
 
+  describe('Given a bot version diff line', () => {
+    it('When computed, Then returns the bots type directory', () => {
+      // Arrange
+      const lines = [
+        'A\tforce-app/main/default/bots/TestBot/v1.botVersion-meta.xml',
+      ]
+
+      // Act
+      const sut = computeTreeIndexScope(lines, metadata)
+
+      // Assert
+      expect(sut.has('force-app/main/default/bots')).toBe(true)
+      expect(sut.size).toBe(1)
+    })
+  })
+
   describe('Given LWC type diff lines (bundle adapter)', () => {
     it('When computed, Then returns type directory', () => {
       // Arrange
