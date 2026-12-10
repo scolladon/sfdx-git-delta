@@ -84,6 +84,7 @@
   "overrides": {
     "glob": "^14.0.2",
     "minimatch": "^11.0.1",
+    "tar": "^8.1.7",
     "get-uri": {
       "basic-ftp": "^6.2.3"
     },
