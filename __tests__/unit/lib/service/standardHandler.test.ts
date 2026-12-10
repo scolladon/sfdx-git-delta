@@ -18,6 +18,7 @@ import {
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
+import { comparisonName } from '../../../../src/utils/comparisonName'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
 import { getConfig, getContext } from '../../../__utils__/testWork'
@@ -180,6 +181,89 @@ describe(`StandardHandler`, () => {
           member: entity,
           changeKind: ChangeKind.Modify,
         })
+      })
+    })
+
+    describe('Given an addition whose component moved', () => {
+      it('When collect, Then the package element is modify', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${ADDITION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const sut = new StandardHandler(
+          changeType,
+          element,
+          getContext({
+            config,
+            metadata: globalMetadata,
+            relocated: new Set([comparisonName(globalMetadata, entityPath)]),
+          })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Modify)
+      })
+    })
+
+    describe('Given an addition and no moved component', () => {
+      it('When collect, Then no comparison name is computed and the element is add', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${ADDITION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const lookup = vi.spyOn(globalMetadata, 'getFullyQualifiedName')
+        lookup.mockClear()
+        const sut = new StandardHandler(
+          changeType,
+          element,
+          getContext({ config, metadata: globalMetadata })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(lookup).not.toHaveBeenCalled()
+        expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Add)
+      })
+    })
+
+    describe('Given an addition while another component moved', () => {
+      it('When collect, Then the element is add', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${ADDITION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const sut = new StandardHandler(
+          changeType,
+          element,
+          getContext({
+            config,
+            metadata: globalMetadata,
+            relocated: new Set(['apexclass/otherclass']),
+          })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Add)
       })
     })
 

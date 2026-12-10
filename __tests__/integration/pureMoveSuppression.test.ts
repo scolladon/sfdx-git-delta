@@ -42,6 +42,11 @@ const FOO_MOVE = movesOf(FOO, DEFAULT_ROOT, MOVED_ROOT)
 const FOO_DEPLOYED: Partial<Outcome> = {
   pkg: ['ApexClass:Foo'],
   copied: FOO_MOVED_PATHS,
+  changes: ['modify:ApexClass:Foo'],
+}
+
+const FOO_DEPLOYED_AS_ADDED: Partial<Outcome> = {
+  ...FOO_DEPLOYED,
   changes: ['add:ApexClass:Foo'],
 }
 
@@ -106,7 +111,7 @@ describe('Given a class moved with a content change', () => {
     expectOutcome(result, {
       pkg: ['ApexClass:Foo'],
       copied: [FOO_MOVED_PATHS[0] as string],
-      changes: ['add:ApexClass:Foo'],
+      changes: ['modify:ApexClass:Foo'],
     })
   })
 })
@@ -118,7 +123,7 @@ const BILLING_FOO_PATHS = FOO.map(({ path }) =>
 const BILLING_FOO_DEPLOYED: Partial<Outcome> = {
   pkg: ['ApexClass:Foo'],
   copied: BILLING_FOO_PATHS,
-  changes: ['add:ApexClass:Foo'],
+  changes: ['modify:ApexClass:Foo'],
 }
 
 const FIELD_PATH = `${DEFAULT_ROOT}/objects/Account/fields/S__c.field-meta.xml`
@@ -131,7 +136,7 @@ const CMP_MOVED_PATHS = CMP.map(({ path }) =>
 const CMP_DEPLOYED = (copied: readonly string[]): Partial<Outcome> => ({
   pkg: ['LightningComponentBundle:cmp'],
   copied: [...copied].sort(),
-  changes: ['add:LightningComponentBundle:cmp'],
+  changes: ['modify:LightningComponentBundle:cmp'],
 })
 
 const componentCases: readonly Case[] = [
@@ -189,7 +194,7 @@ const componentCases: readonly Case[] = [
     expected: {
       pkg: ['ApexClass:Foo'],
       copied: FOO.map(({ path }) => path),
-      changes: ['add:ApexClass:Foo'],
+      changes: ['modify:ApexClass:Foo'],
     },
   },
   {
@@ -199,7 +204,7 @@ const componentCases: readonly Case[] = [
     expected: {
       pkg: ['ApexClass:Foo'],
       copied: FOO.map(({ path }) => path.replace(DEFAULT_ROOT, 'unpackaged')),
-      changes: ['add:ApexClass:Foo'],
+      changes: ['modify:ApexClass:Foo'],
     },
   },
   {
@@ -245,7 +250,7 @@ const componentCases: readonly Case[] = [
       copied: FOO.map(({ path }) =>
         path.replace(DEFAULT_ROOT, 'force-app/billing/main/default')
       ),
-      changes: ['add:ApexClass:Foo'],
+      changes: ['modify:ApexClass:Foo'],
     },
   },
   {
@@ -293,7 +298,7 @@ const componentCases: readonly Case[] = [
     base: [PROJECT, ...FOO],
     change: FOO_MOVE,
     ignore: ['force-app/main/'],
-    expected: FOO_DEPLOYED,
+    expected: FOO_DEPLOYED_AS_ADDED,
   },
   {
     title:
@@ -310,7 +315,7 @@ const componentCases: readonly Case[] = [
     base: [PROJECT, ...FOO],
     change: FOO_MOVE,
     ignoreDestructive: ['force-app/main/'],
-    expected: FOO_DEPLOYED,
+    expected: FOO_DEPLOYED_AS_ADDED,
   },
   {
     title:

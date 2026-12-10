@@ -17,6 +17,7 @@ import {
   ManifestTarget,
 } from '../types/handlerResult.js'
 import type { RunContext } from '../types/runContext.js'
+import { comparisonName } from '../utils/comparisonName.js'
 import { getErrorMessage, wrapError } from '../utils/errorUtils.js'
 import { fileExists } from '../utils/fsHelper.js'
 import { log } from '../utils/LoggingDecorator.js'
@@ -124,8 +125,26 @@ export default class StandardHandler {
 
   protected _getChangeKind(target: ManifestTarget): AddKind {
     if (this.changeType === DELETION) return this._deletionKind(target)
-    if (this.changeType === ADDITION) return ChangeKind.Add
+    if (this.changeType === ADDITION) return this._additionKind()
     return ChangeKind.Modify
+  }
+
+  private _additionKind(): AddKind {
+    return this._heldAtFrom() ? ChangeKind.Modify : ChangeKind.Add
+  }
+
+  // The component moved here: a deletion of one of its files at another path
+  // was cancelled against this addition.
+  protected _heldAtFrom(): boolean {
+    return this._wasRelocated()
+  }
+
+  // The size read keeps the common run (nothing relocated) free of the
+  // name computation on every added line.
+  private _wasRelocated(): boolean {
+    const { relocated, metadata } = this.ctx
+    if (relocated.size === 0) return false
+    return relocated.has(comparisonName(metadata, this.element.fullPath))
   }
 
   // A packaged element born from a deleted file is a redeploy: `to` still

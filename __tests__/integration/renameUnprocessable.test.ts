@@ -286,7 +286,7 @@ describe('Given an Apex class renamed by case only', () => {
     }
   })
 
-  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and a is only reported as added', async () => {
+  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and a is only reported as modified', async () => {
     // Arrange
     const to = refs.classCaseRenamed
 
@@ -297,7 +297,8 @@ describe('Given an Apex class renamed by case only', () => {
     expect(on.packageXml).toBe(off.packageXml)
     expect(on.destructiveXml).toBe(off.destructiveXml)
     expect(payload[ChangeKind.Rename]['ApexClass']).toBeUndefined()
-    expect(payload[ChangeKind.Add]['ApexClass']).toEqual(['a'])
+    expect(payload[ChangeKind.Add]['ApexClass']).toBeUndefined()
+    expect(payload[ChangeKind.Modify]['ApexClass']).toEqual(['a'])
     expect(payload[ChangeKind.Delete]['ApexClass']).toBeUndefined()
   })
 })

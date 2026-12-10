@@ -289,8 +289,8 @@ const labelsCases: readonly Case[] = [
     ],
     expected: {
       changes: [
-        'add:Workflow:Account',
         'delete:WorkflowAlert:Account.R2',
+        'modify:Workflow:Account',
         'modify:WorkflowAlert:Account.R1',
       ],
       pkg: ['Workflow:Account', 'WorkflowAlert:Account.R1'],
