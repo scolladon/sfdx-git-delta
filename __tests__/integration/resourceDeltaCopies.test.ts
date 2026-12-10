@@ -238,10 +238,7 @@ const cases: readonly Case[] = [
     copiedAtTo: LWC_AT_TO,
     expected: {
       pkg: ['LightningComponentBundle:cmp'],
-      changes: [
-        'add:LightningComponentBundle:cmp',
-        'modify:LightningComponentBundle:cmp',
-      ],
+      changes: ['modify:LightningComponentBundle:cmp'],
     },
   },
   {
