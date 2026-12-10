@@ -1,11 +1,14 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TreeIndex } from '../../../../src/adapter/treeIndex'
+import { createTreeReader } from '../../../../src/adapter/treeReader'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import ObjectTranslation from '../../../../src/service/objectTranslationHandler'
 import type { Config } from '../../../../src/types/config'
 import {
+  ChangeKind,
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
@@ -628,5 +631,48 @@ describe('ObjectTranslation', () => {
         ).toBe(false)
       })
     })
+  })
+})
+
+describe('Given a field translation added to a sub-folder translation the from revision holds', () => {
+  const FROM = 'from-revision'
+  let globalMetadata: MetadataRepository
+  beforeAll(async () => {
+    globalMetadata = await getDefinition({})
+  })
+
+  const kindWith = async (addedLine: string, heldPath: string) => {
+    const index = new TreeIndex()
+    index.add(heldPath)
+    const trees = createTreeReader(new Map([[FROM, index]]))
+    const context = getContext({ config: { ...config, from: FROM }, trees })
+    const { changeType, element } = createElement(
+      addedLine,
+      objectType,
+      globalMetadata
+    )
+    const sut = new ObjectTranslation(changeType, element, context)
+    const result = await sut.collect()
+    return elementsOf(result).find(e => e.target === ManifestTarget.Package)
+      ?.changeKind
+  }
+
+  it('When collect, Then the package element is modify', async () => {
+    // Arrange & Act
+    const result = await kindWith(
+      `A       ${fieldTranslationPath}`,
+      parentObjectTranslationPath
+    )
+
+    // Assert
+    expect(result).toBe(ChangeKind.Modify)
+  })
+
+  it('When a flat translation is added while the same flat file is at from, Then the package element is add', async () => {
+    // Arrange & Act
+    const result = await kindWith(flatLine, flatObjectTranslationPath)
+
+    // Assert
+    expect(result).toBe(ChangeKind.Add)
   })
 })
