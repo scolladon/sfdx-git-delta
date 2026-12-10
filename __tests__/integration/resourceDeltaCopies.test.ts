@@ -213,7 +213,7 @@ const cases: readonly Case[] = [
     base: [PROJECT, ...LIB],
     change: [remove(LIB_C.path)],
     copiedAtTo: [LIB_A, LIB_B, LIB_META],
-    expected: { ...LIB_PKG, changes: ['delete:StaticResource:Lib'] },
+    expected: { ...LIB_PKG, changes: ['modify:StaticResource:Lib'] },
   },
   {
     title: 'a StaticResource folder removed entirely',
@@ -238,10 +238,7 @@ const cases: readonly Case[] = [
     copiedAtTo: LWC_AT_TO,
     expected: {
       pkg: ['LightningComponentBundle:cmp'],
-      changes: [
-        'add:LightningComponentBundle:cmp',
-        'modify:LightningComponentBundle:cmp',
-      ],
+      changes: ['modify:LightningComponentBundle:cmp'],
     },
   },
   {
@@ -328,7 +325,7 @@ const cases: readonly Case[] = [
     copiedAtTo: UI_BUNDLE.filter(f => f !== UI_BUNDLE_EXTRA),
     expected: {
       ...UI_BUNDLE_META,
-      changes: ['delete:UIBundle:myApp'],
+      changes: ['modify:UIBundle:myApp'],
     },
   },
   {
@@ -358,7 +355,7 @@ const cases: readonly Case[] = [
     copiedAtTo: [...CMP.filter(f => f !== CMP_HTML), LWC_ESLINT],
     expected: {
       ...LWC_CMP_META,
-      changes: ['delete:LightningComponentBundle:cmp'],
+      changes: ['modify:LightningComponentBundle:cmp'],
     },
   },
   {

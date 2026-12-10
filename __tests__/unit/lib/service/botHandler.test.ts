@@ -1,15 +1,19 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TreeIndex } from '../../../../src/adapter/treeIndex'
+import { createTreeReader } from '../../../../src/adapter/treeReader'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import BotHandler from '../../../../src/service/botHandler'
 import type { Config } from '../../../../src/types/config'
 import {
+  ChangeKind,
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
 import { Metadata } from '../../../../src/types/metadata'
+import { comparisonName } from '../../../../src/utils/comparisonName'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
 import { getConfig, getContext } from '../../../__utils__/testWork'
@@ -168,6 +172,92 @@ describe('BotHandler', () => {
         ])
       )
       expect(result.warnings).toHaveLength(0)
+    })
+  })
+})
+
+describe('Given a version added to a bot', () => {
+  const FROM = 'sha-from'
+  const BOT_FILE = 'force-app/main/default/bots/TestBot/TestBot.bot-meta.xml'
+  let globalMetadata: MetadataRepository
+  beforeAll(async () => {
+    globalMetadata = await getDefinition({})
+  })
+
+  const collectWith = async (status: string, ...fromPaths: string[]) => {
+    const index = new TreeIndex()
+    for (const path of fromPaths) index.add(path)
+    config.from = FROM
+    const trees = createTreeReader(new Map([[FROM, index]]))
+    const { changeType, element } = createElement(
+      line.replace('A  ', `${status}  `),
+      objectType,
+      globalMetadata
+    )
+    const sut = new BotHandler(
+      changeType,
+      element,
+      getContext({ config, trees })
+    )
+    return elementsOf(await sut.collect())
+  }
+  const kindOf = (elements: ReturnType<typeof elementsOf>, type: string) =>
+    elements.find(e => e.type === type)?.changeKind
+
+  describe('Given the from revision holds the bot', () => {
+    it('When collect, Then the Bot is modify and the version is add', async () => {
+      // Arrange & Act
+      const result = await collectWith('A', BOT_FILE)
+
+      // Assert
+      expect(kindOf(result, 'Bot')).toBe(ChangeKind.Modify)
+      expect(kindOf(result, 'BotVersion')).toBe(ChangeKind.Add)
+    })
+  })
+
+  describe('Given the from revision does not hold the bot', () => {
+    it('When collect, Then the Bot is add', async () => {
+      // Arrange & Act
+      const result = await collectWith('A')
+
+      // Assert
+      expect(kindOf(result, 'Bot')).toBe(ChangeKind.Add)
+      expect(kindOf(result, 'BotVersion')).toBe(ChangeKind.Add)
+    })
+  })
+
+  describe('Given the bot moved here from another path', () => {
+    it('When collect, Then the Bot is modify and the version is add', async () => {
+      // Arrange
+      const { changeType, element } = createElement(
+        line,
+        objectType,
+        globalMetadata
+      )
+      const relocated = new Set([comparisonName(globalMetadata, BOT_FILE)])
+      const sut = new BotHandler(
+        changeType,
+        element,
+        getContext({ config, metadata: globalMetadata, relocated })
+      )
+
+      // Act
+      const result = elementsOf(await sut.collect())
+
+      // Assert
+      expect(kindOf(result, 'Bot')).toBe(ChangeKind.Modify)
+      expect(kindOf(result, 'BotVersion')).toBe(ChangeKind.Add)
+    })
+  })
+
+  describe('Given a modified version', () => {
+    it('When collect, Then the Bot and the version are modify', async () => {
+      // Arrange & Act
+      const result = await collectWith('M')
+
+      // Assert
+      expect(kindOf(result, 'Bot')).toBe(ChangeKind.Modify)
+      expect(kindOf(result, 'BotVersion')).toBe(ChangeKind.Modify)
     })
   })
 })

@@ -211,7 +211,7 @@ const labelsCases: readonly Case[] = [
       ),
     ],
     expected: {
-      changes: ['add:CustomLabel:A1'],
+      changes: ['modify:CustomLabel:A1'],
       pkg: labelMembers(['A1']),
       copied: ['force-app/c/labels/A1.label-meta.xml'],
     },
@@ -289,8 +289,8 @@ const labelsCases: readonly Case[] = [
     ],
     expected: {
       changes: [
-        'add:Workflow:Account',
         'delete:WorkflowAlert:Account.R2',
+        'modify:Workflow:Account',
         'modify:WorkflowAlert:Account.R1',
       ],
       pkg: ['Workflow:Account', 'WorkflowAlert:Account.R1'],

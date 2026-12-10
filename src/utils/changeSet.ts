@@ -29,11 +29,6 @@ const MANIFEST_TARGETS = [
   ManifestTarget.Package,
   ManifestTarget.DestructiveChanges,
 ] as const
-const ADD_KINDS = [
-  ChangeKind.Add,
-  ChangeKind.Modify,
-  ChangeKind.Delete,
-] as const
 const renameKey = (from: string, to: string) => `${from}${KEY_SEPARATOR}${to}`
 // Locale-invariant on purpose: Salesforce API names are ASCII and the
 // manifest must not depend on the machine that generated it.
@@ -52,11 +47,10 @@ const developerName = (member: string): string =>
  *     rename sources — minus entries that also appear in the Package view)
  *   - Per-kind bucket map (used for the JSON review manifest)
  *
- * `ManifestTarget` and `ChangeKind` are orthogonal. A single ManifestElement
- * can be (target=Package, changeKind=Delete) — this happens when InFileHandler
- * treats a deleted container file as an addition to preserve surviving
- * sub-elements. The xml manifests MUST route on `target` (the deployment
- * contract); `changeKind` only drives the review-oriented JSON bucket.
+ * `ManifestTarget` and `ChangeKind` are orthogonal. The xml manifests MUST
+ * route on `target` (the deployment contract); `changeKind` only drives the
+ * review-oriented JSON bucket, where the votes cast for one member are folded
+ * into a single kind.
  *
  * Insertion goes through `ChangeSet.from`, for both handler output and
  * rename triples. Views are pure projections.
@@ -66,11 +60,7 @@ export default class ChangeSet {
     [ManifestTarget.Package]: new Map(),
     [ManifestTarget.DestructiveChanges]: new Map(),
   }
-  private readonly byKind: Record<AddKind, Manifest> = {
-    [ChangeKind.Add]: new Map(),
-    [ChangeKind.Modify]: new Map(),
-    [ChangeKind.Delete]: new Map(),
-  }
+  private readonly kinds: Map<string, Map<string, AddKind>> = new Map()
   private readonly renames: RenameBucket = new Map()
 
   static from(
@@ -96,22 +86,26 @@ export default class ChangeSet {
       element.type,
       element.member
     )
-    this._addToManifest(
-      this.byKind[element.changeKind],
-      element.type,
-      element.member
-    )
+    this._vote(element)
+  }
+
+  // Two distinct votes can only come from one proving `to` holds the member
+  // and one proving `from` held it: that is what modify means.
+  private _vote({ type, member, changeKind }: ManifestElement): void {
+    const members = this.kinds.get(type) ?? new Map<string, AddKind>()
+    const seen = members.get(member)
+    const agreed = seen === undefined || seen === changeKind
+    members.set(member, agreed ? changeKind : ChangeKind.Modify)
+    this.kinds.set(type, members)
   }
 
   // Reconstructs the (target, type, member, changeKind) tuples by joining
-  // byTarget × byKind on (type, member). Production diff lines never insert the
-  // same (type, member) under two different changeKind values, so the join is
-  // unambiguous in practice. Most callers use the indexed views
-  // (forPackageManifest / forDestructiveManifest / byChangeKind); this method
-  // serves the ones that need the full per-element tuples — currently tests
-  // listing inserted elements. It is reconstructed on demand rather than
-  // maintained as a hot-path structure, so call it once per pass, not per
-  // element.
+  // byTarget with the folded kind of each member. Most callers use the
+  // indexed views (forPackageManifest / forDestructiveManifest /
+  // byChangeKind); this method serves the ones that need the full
+  // per-element tuples — currently tests listing inserted elements. It is
+  // reconstructed on demand rather than maintained as a hot-path structure,
+  // so call it once per pass, not per element.
   toElements(): ManifestElement[] {
     return MANIFEST_TARGETS.flatMap(target => this._targetElements(target))
   }
@@ -127,12 +121,8 @@ export default class ChangeSet {
     type: string,
     member: string
   ): ManifestElement[] {
-    const changeKind = ADD_KINDS.find(kind =>
-      this.byKind[kind].get(type)?.has(member)
-    )
-    // Stryker disable next-line ConditionalExpression,ArrayDeclaration -- equivalent: see v8 ignore — the changeKind === undefined branch is unreachable because addElement keeps byTarget and byKind in lockstep
-    /* v8 ignore next -- defensive: addElement always pairs byTarget and byKind, so every (type, member) in byTarget has a corresponding byKind entry */
-    if (changeKind === undefined) return []
+    // _addElement records a kind for every member it puts in byTarget.
+    const changeKind = this.kinds.get(type)!.get(member)!
     return [{ target, type, member, changeKind }]
   }
 
@@ -147,7 +137,7 @@ export default class ChangeSet {
   forPackageManifest(): Manifest {
     return this._unionByType([
       this.byTarget[ManifestTarget.Package],
-      this._renameTargetsByType(),
+      this._renameTargetsByType(this.renames),
     ])
   }
 
@@ -170,7 +160,7 @@ export default class ChangeSet {
     return this._subtractByType(
       this._unionByType([
         this.byTarget[ManifestTarget.DestructiveChanges],
-        this._renameSourcesByType(),
+        this._renameSourcesByType(this.renames),
       ]),
       packaged
     )
@@ -289,32 +279,59 @@ export default class ChangeSet {
   }> {
     // Rename participants move to the Rename bucket so every entry lives in
     // exactly one user-visible bucket.
-    // Delete subtracts Add ∪ Modify (cancelled deletions) and rename sources.
-    const targets = this._renameTargetsByType()
-    const sources = this._renameSourcesByType()
-    const surviving = this._unionByType([
-      this.byKind[ChangeKind.Add],
-      this.byKind[ChangeKind.Modify],
-    ])
+    const {
+      [ChangeKind.Add]: added,
+      [ChangeKind.Modify]: modified,
+      [ChangeKind.Delete]: deleted,
+    } = this._membersByKind()
+    const reported = this._reportedRenames()
     return {
       [ChangeKind.Add]: this._subtractByType(
-        this.byKind[ChangeKind.Add],
-        targets
+        added,
+        this._renameTargetsByType(reported)
       ),
-      // Clone so callers that mutate the returned Modify view cannot corrupt
-      // ChangeSet internal state. Add is the new Map returned by
-      // _subtractByType, Delete the one returned by
-      // _suppressMovedFolderMembers.
-      [ChangeKind.Modify]: this._cloneManifest(this.byKind[ChangeKind.Modify]),
+      [ChangeKind.Modify]: modified,
       [ChangeKind.Delete]: this._suppressMovedFolderMembers(
-        this._subtractByType(
-          this.byKind[ChangeKind.Delete],
-          this._unionByType([surviving, sources])
-        ),
-        surviving
+        this._subtractByType(deleted, this._renameSourcesByType(reported)),
+        this._unionByType([added, modified])
       ),
-      [ChangeKind.Rename]: this._cloneRenames(),
+      [ChangeKind.Rename]: this._cloneRenames(reported),
     }
+  }
+
+  // A member voted modify is held by both revisions, so it is neither born
+  // nor gone: a rename touching one is not a change the review view reports.
+  // Only that view filters; the deploy views keep reading every rename.
+  private _reportedRenames(): RenameBucket {
+    const reported: RenameBucket = new Map()
+    for (const [type, pairs] of this.renames) {
+      const kept = [...pairs].filter(
+        ([, { from, to }]) =>
+          !this._isVotedModify(type, from) && !this._isVotedModify(type, to)
+      )
+      if (kept.length > 0) reported.set(type, new Map(kept))
+    }
+    return reported
+  }
+
+  private _isVotedModify(type: string, member: string): boolean {
+    return this.kinds.get(type)?.get(member) === ChangeKind.Modify
+  }
+
+  // One pass over the folded kinds: a pass per kind would walk every member
+  // three times and allocate a list per type each time.
+  private _membersByKind(): Record<AddKind, Manifest> {
+    const buckets: Record<AddKind, Manifest> = {
+      [ChangeKind.Add]: new Map(),
+      [ChangeKind.Modify]: new Map(),
+      [ChangeKind.Delete]: new Map(),
+    }
+    for (const [type, members] of this.kinds) {
+      for (const [member, kind] of members) {
+        this._addToManifest(buckets[kind], type, member)
+      }
+    }
+    return buckets
   }
 
   private _addToManifest(
@@ -328,19 +345,11 @@ export default class ChangeSet {
     manifest.get(type)!.add(member)
   }
 
-  private _cloneManifest(manifest: Manifest): Manifest {
-    const clone: Manifest = new Map()
-    for (const [type, members] of manifest) {
-      clone.set(type, new Set(members))
-    }
-    return clone
-  }
-
   // `_recordRename` always inserts at least one pair per type key, so the
   // inner Set is non-empty by construction. No size check needed.
-  private _renameTargetsByType(): Manifest {
+  private _renameTargetsByType(renames: RenameBucket): Manifest {
     const result: Manifest = new Map()
-    for (const [type, pairs] of this.renames) {
+    for (const [type, pairs] of renames) {
       const members = new Set<string>()
       for (const { to } of pairs.values()) members.add(to)
       result.set(type, members)
@@ -348,9 +357,9 @@ export default class ChangeSet {
     return result
   }
 
-  private _renameSourcesByType(): Manifest {
+  private _renameSourcesByType(renames: RenameBucket): Manifest {
     const result: Manifest = new Map()
-    for (const [type, pairs] of this.renames) {
+    for (const [type, pairs] of renames) {
       const members = new Set<string>()
       for (const { from } of pairs.values()) members.add(from)
       result.set(type, members)
@@ -358,9 +367,9 @@ export default class ChangeSet {
     return result
   }
 
-  private _cloneRenames(): RenameBucket {
+  private _cloneRenames(renames: RenameBucket): RenameBucket {
     const clone: RenameBucket = new Map()
-    for (const [type, pairs] of this.renames) {
+    for (const [type, pairs] of renames) {
       clone.set(type, new Map(pairs))
     }
     return clone

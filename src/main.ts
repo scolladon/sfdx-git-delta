@@ -91,7 +91,7 @@ export default async (configInput: ConfigInput): Promise<Work> => {
     // through RunContext rather than cached on GitAdapter, so no reader can
     // see a different scope than the one this run built under.
     const scopePaths: readonly string[] = needsScopeFromDiff
-      ? [...computeTreeIndexScope(rawLines, metadata)]
+      ? [...computeTreeIndexScope(rawLines, metadata, config)]
       : config.source
     const gitAdapter = GitAdapter.getInstance(config)
     const { trees, unindexed } = await buildRunTreeReader(
@@ -99,16 +99,18 @@ export default async (configInput: ConfigInput): Promise<Work> => {
       config,
       scopePaths
     )
+    const cancelled = repoGitDiffHelper.getCancelledDeletions()
     const baseCtx: RunContext = {
       config,
       metadata,
       trees,
       unions: NO_UNIONS,
+      relocated: new Set(cancelled.map(({ name }) => name)),
       parentDiffs: createParentDiffMemo(),
     }
     const moves = await new PureMoveResolver(baseCtx, gitAdapter).resolve(
       rawLines,
-      repoGitDiffHelper.getCancelledDeletions()
+      cancelled
     )
     const ctx: RunContext = { ...baseCtx, unions: moves.unions }
 
@@ -192,8 +194,9 @@ export default async (configInput: ConfigInput): Promise<Work> => {
     // rest of the warnings for a single review point. Only `to` is
     // warn-worthy: it is the revision every liveness read (pathExists,
     // readDirs) resolves through, so its degrade is what lets a live
-    // container land in destructiveChanges.xml. `from` only feeds deep-path
-    // member-name resolution, a narrower and already-attributed effect.
+    // container land in destructiveChanges.xml. `from` feeds deep-path
+    // member-name resolution and change kinds; a degraded `from` only turns
+    // a modify into an add, never a manifest entry.
     const treeIndexWarnings = warnIf(
       unindexed.includes(config.to),
       'warning.TreeIndexUnavailable',

@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 
 import { TreeIndex } from '../../../../src/adapter/treeIndex'
 import { createTreeReader } from '../../../../src/adapter/treeReader'
-import { NO_UNIONS, withRevisions } from '../../../../src/types/runContext'
+import {
+  NO_RELOCATIONS,
+  NO_UNIONS,
+  withRevisions,
+} from '../../../../src/types/runContext'
 import type { DiffOutcome } from '../../../../src/utils/metadataDiff/index'
 import { getContext } from '../../../__utils__/testWork'
 
@@ -46,6 +50,18 @@ describe('withRevisions', () => {
 
       // Assert
       expect(result.unions).toBe(unions)
+    })
+
+    it('When called, Then the relocated names are the same set', () => {
+      // Arrange
+      const names = new Set(['classes/foo.cls'])
+      const ctx = getContext({ relocated: names })
+
+      // Act
+      const result = withRevisions(ctx)
+
+      // Assert
+      expect(result.relocated).toBe(names)
     })
   })
 
@@ -95,6 +111,17 @@ describe('withRevisions', () => {
 
       // Assert
       expect(result.unions).toBe(NO_UNIONS)
+    })
+
+    it('When called, Then the derived context carries no relocated names', () => {
+      // Arrange
+      const ctx = getContext({ relocated: new Set(['classes/foo.cls']) })
+
+      // Act
+      const result = withRevisions(ctx, { from: 'firstSHA', to: 'headSHA' })
+
+      // Assert
+      expect(result.relocated).toBe(NO_RELOCATIONS)
     })
 
     it('When called, Then the derived context carries a fresh parent diff memo', () => {

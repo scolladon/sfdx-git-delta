@@ -31,6 +31,16 @@ export default class ExternalServiceRegistrationHandler extends StandardHandler 
     return this._redeploy(definition)
   }
 
+  // A schema added beside a definition `from` held changes that registration;
+  // a definition alone is the registration's birth, a schema alone is none.
+  protected override _heldAtFrom(): boolean {
+    return (
+      super._heldAtFrom() ||
+      (this._isSchemaFile() &&
+        this.ctx.trees.fileExists(this.config.from, this._definitionPath()))
+    )
+  }
+
   protected override _isProcessable() {
     return super._isProcessable() || this._isSchemaFile()
   }
