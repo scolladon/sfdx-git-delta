@@ -255,7 +255,12 @@ describe(`StandardHandler`, () => {
           getContext({
             config,
             metadata: globalMetadata,
-            relocated: new Set(['apexclass/otherclass']),
+            relocated: new Set([
+              comparisonName(
+                globalMetadata,
+                'force-app/main/default/classes/Another.cls'
+              ),
+            ]),
           })
         )
 
