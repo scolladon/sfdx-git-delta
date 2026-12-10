@@ -542,6 +542,24 @@ describe('external library inclusion', () => {
       ])
     })
 
+    it('Given a run, When sgd computes the scope, Then it hands the run config over so review-only types follow the changes manifest option', async () => {
+      // Arrange
+      const sut = {
+        to: 'HEAD',
+        from: 'HEAD~1',
+        source: ['force-app'],
+      } as ConfigInput
+
+      // Act
+      await sgd(sut)
+
+      // Assert
+      expect(mockComputeTreeIndexScope.mock.calls[0]?.[2]).toMatchObject({
+        to: 'HEAD',
+        from: 'HEAD~1',
+      })
+    })
+
     it('Given empty scope paths, When sgd runs, Then buildTreeIndex is not called', async () => {
       // Arrange
       mockComputeTreeIndexScope.mockReturnValueOnce(new Set())
@@ -695,6 +713,7 @@ describe('external library inclusion', () => {
       expect(passedLines).toHaveLength(2)
       expect(mockComputeTreeIndexScope).toHaveBeenCalledWith(
         passedLines,
+        expect.anything(),
         expect.anything()
       )
     })

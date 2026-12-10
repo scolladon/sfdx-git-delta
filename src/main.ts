@@ -91,7 +91,7 @@ export default async (configInput: ConfigInput): Promise<Work> => {
     // through RunContext rather than cached on GitAdapter, so no reader can
     // see a different scope than the one this run built under.
     const scopePaths: readonly string[] = needsScopeFromDiff
-      ? [...computeTreeIndexScope(rawLines, metadata)]
+      ? [...computeTreeIndexScope(rawLines, metadata, config)]
       : config.source
     const gitAdapter = GitAdapter.getInstance(config)
     const { trees, unindexed } = await buildRunTreeReader(
