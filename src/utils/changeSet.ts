@@ -279,9 +279,11 @@ export default class ChangeSet {
   }> {
     // Rename participants move to the Rename bucket so every entry lives in
     // exactly one user-visible bucket.
-    const added = this._membersOfKind(ChangeKind.Add)
-    const modified = this._membersOfKind(ChangeKind.Modify)
-    const deleted = this._membersOfKind(ChangeKind.Delete)
+    const {
+      [ChangeKind.Add]: added,
+      [ChangeKind.Modify]: modified,
+      [ChangeKind.Delete]: deleted,
+    } = this._membersByKind()
     const reported = this._reportedRenames()
     return {
       [ChangeKind.Add]: this._subtractByType(
@@ -316,15 +318,20 @@ export default class ChangeSet {
     return this.kinds.get(type)?.get(member) === ChangeKind.Modify
   }
 
-  private _membersOfKind(kind: AddKind): Manifest {
-    const result: Manifest = new Map()
-    for (const [type, members] of this.kinds) {
-      const matching = [...members]
-        .filter(([, memberKind]) => memberKind === kind)
-        .map(([member]) => member)
-      if (matching.length > 0) result.set(type, new Set(matching))
+  // One pass over the folded kinds: a pass per kind would walk every member
+  // three times and allocate a list per type each time.
+  private _membersByKind(): Record<AddKind, Manifest> {
+    const buckets: Record<AddKind, Manifest> = {
+      [ChangeKind.Add]: new Map(),
+      [ChangeKind.Modify]: new Map(),
+      [ChangeKind.Delete]: new Map(),
     }
-    return result
+    for (const [type, members] of this.kinds) {
+      for (const [member, kind] of members) {
+        this._addToManifest(buckets[kind], type, member)
+      }
+    }
+    return buckets
   }
 
   private _addToManifest(
