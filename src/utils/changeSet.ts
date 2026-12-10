@@ -137,7 +137,7 @@ export default class ChangeSet {
   forPackageManifest(): Manifest {
     return this._unionByType([
       this.byTarget[ManifestTarget.Package],
-      this._renameTargetsByType(),
+      this._renameTargetsByType(this.renames),
     ])
   }
 
@@ -160,7 +160,7 @@ export default class ChangeSet {
     return this._subtractByType(
       this._unionByType([
         this.byTarget[ManifestTarget.DestructiveChanges],
-        this._renameSourcesByType(),
+        this._renameSourcesByType(this.renames),
       ]),
       packaged
     )
@@ -282,18 +282,38 @@ export default class ChangeSet {
     const added = this._membersOfKind(ChangeKind.Add)
     const modified = this._membersOfKind(ChangeKind.Modify)
     const deleted = this._membersOfKind(ChangeKind.Delete)
+    const reported = this._reportedRenames()
     return {
       [ChangeKind.Add]: this._subtractByType(
         added,
-        this._renameTargetsByType()
+        this._renameTargetsByType(reported)
       ),
       [ChangeKind.Modify]: modified,
       [ChangeKind.Delete]: this._suppressMovedFolderMembers(
-        this._subtractByType(deleted, this._renameSourcesByType()),
+        this._subtractByType(deleted, this._renameSourcesByType(reported)),
         this._unionByType([added, modified])
       ),
-      [ChangeKind.Rename]: this._cloneRenames(),
+      [ChangeKind.Rename]: this._cloneRenames(reported),
     }
+  }
+
+  // A member voted modify is held by both revisions, so it is neither born
+  // nor gone: a rename touching one is not a change the review view reports.
+  // Only that view filters; the deploy views keep reading every rename.
+  private _reportedRenames(): RenameBucket {
+    const reported: RenameBucket = new Map()
+    for (const [type, pairs] of this.renames) {
+      const kept = [...pairs].filter(
+        ([, { from, to }]) =>
+          !this._isVotedModify(type, from) && !this._isVotedModify(type, to)
+      )
+      if (kept.length > 0) reported.set(type, new Map(kept))
+    }
+    return reported
+  }
+
+  private _isVotedModify(type: string, member: string): boolean {
+    return this.kinds.get(type)?.get(member) === ChangeKind.Modify
   }
 
   private _membersOfKind(kind: AddKind): Manifest {
@@ -320,9 +340,9 @@ export default class ChangeSet {
 
   // `_recordRename` always inserts at least one pair per type key, so the
   // inner Set is non-empty by construction. No size check needed.
-  private _renameTargetsByType(): Manifest {
+  private _renameTargetsByType(renames: RenameBucket): Manifest {
     const result: Manifest = new Map()
-    for (const [type, pairs] of this.renames) {
+    for (const [type, pairs] of renames) {
       const members = new Set<string>()
       for (const { to } of pairs.values()) members.add(to)
       result.set(type, members)
@@ -330,9 +350,9 @@ export default class ChangeSet {
     return result
   }
 
-  private _renameSourcesByType(): Manifest {
+  private _renameSourcesByType(renames: RenameBucket): Manifest {
     const result: Manifest = new Map()
-    for (const [type, pairs] of this.renames) {
+    for (const [type, pairs] of renames) {
       const members = new Set<string>()
       for (const { from } of pairs.values()) members.add(from)
       result.set(type, members)
@@ -340,9 +360,9 @@ export default class ChangeSet {
     return result
   }
 
-  private _cloneRenames(): RenameBucket {
+  private _cloneRenames(renames: RenameBucket): RenameBucket {
     const clone: RenameBucket = new Map()
-    for (const [type, pairs] of this.renames) {
+    for (const [type, pairs] of renames) {
       clone.set(type, new Map(pairs))
     }
     return clone

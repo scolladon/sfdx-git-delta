@@ -1037,4 +1037,148 @@ describe('ChangeSet', () => {
       expect(result.has('RecordType')).toBe(false)
     })
   })
+
+  describe('Given a rename whose target is voted modify', () => {
+    const elementsOf = (): ManifestElement[] => [
+      {
+        target: ManifestTarget.Package,
+        type: 'LightningComponentBundle',
+        member: 'b',
+        changeKind: ChangeKind.Modify,
+      },
+      {
+        target: ManifestTarget.DestructiveChanges,
+        type: 'LightningComponentBundle',
+        member: 'a',
+        changeKind: ChangeKind.Delete,
+      },
+    ]
+    const rename = {
+      type: 'LightningComponentBundle',
+      from: 'a',
+      to: 'b',
+    }
+
+    it('When reading byChangeKind, Then the rename is dropped and the members stay in their buckets', () => {
+      // Arrange
+      const sut = ChangeSet.from(elementsOf(), [rename])
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].size).toBe(0)
+      expect(result[ChangeKind.Modify].get(rename.type)).toEqual(new Set(['b']))
+      expect(result[ChangeKind.Delete].get(rename.type)).toEqual(new Set(['a']))
+    })
+  })
+
+  describe('Given a rename whose target is voted modify and whose source has no element', () => {
+    it('When reading the views, Then the review view reports no rename and the deploy view still destructs the source', () => {
+      // Arrange
+      const sut = ChangeSet.from(
+        [
+          {
+            target: ManifestTarget.Package,
+            type: 'LightningComponentBundle',
+            member: 'b',
+            changeKind: ChangeKind.Modify,
+          },
+        ],
+        [{ type: 'LightningComponentBundle', from: 'a', to: 'b' }]
+      )
+
+      // Act
+      const review = sut.byChangeKind()
+      const destructive = sut.forDestructiveManifest()
+
+      // Assert
+      expect(review[ChangeKind.Rename].size).toBe(0)
+      expect(destructive.get('LightningComponentBundle')).toEqual(
+        new Set(['a'])
+      )
+    })
+  })
+
+  describe('Given a rename whose source is voted modify', () => {
+    const elementsOf = (): ManifestElement[] => [
+      {
+        target: ManifestTarget.Package,
+        type: 'LightningComponentBundle',
+        member: 'a',
+        changeKind: ChangeKind.Modify,
+      },
+      {
+        target: ManifestTarget.Package,
+        type: 'LightningComponentBundle',
+        member: 'b',
+        changeKind: ChangeKind.Add,
+      },
+    ]
+    const rename = {
+      type: 'LightningComponentBundle',
+      from: 'a',
+      to: 'b',
+    }
+
+    it('When reading byChangeKind, Then the rename is dropped and the members stay in their buckets', () => {
+      // Arrange
+      const sut = ChangeSet.from(elementsOf(), [rename])
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].size).toBe(0)
+      expect(result[ChangeKind.Modify].get(rename.type)).toEqual(new Set(['a']))
+      expect(result[ChangeKind.Add].get(rename.type)).toEqual(new Set(['b']))
+    })
+  })
+
+  describe('Given a rename whose target is voted add and source voted delete', () => {
+    it('When reading byChangeKind, Then the rename is kept and Add and Delete are empty', () => {
+      // Arrange
+      const sut = ChangeSet.from(
+        [
+          {
+            target: ManifestTarget.Package,
+            type: 'ApexClass',
+            member: 'New',
+            changeKind: ChangeKind.Add,
+          },
+          {
+            target: ManifestTarget.DestructiveChanges,
+            type: 'ApexClass',
+            member: 'Old',
+            changeKind: ChangeKind.Delete,
+          },
+        ],
+        [{ type: 'ApexClass', from: 'Old', to: 'New' }]
+      )
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].get('ApexClass')?.size).toBe(1)
+      expect(result[ChangeKind.Add].size).toBe(0)
+      expect(result[ChangeKind.Delete].size).toBe(0)
+    })
+  })
+
+  describe('Given a rename with no element for its members', () => {
+    it('When reading byChangeKind, Then the rename is kept', () => {
+      // Arrange
+      const sut = ChangeSet.from(
+        [],
+        [{ type: 'ApexClass', from: 'Old', to: 'New' }]
+      )
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].get('ApexClass')?.size).toBe(1)
+    })
+  })
 })
