@@ -102,10 +102,9 @@ const splitAttributesAndChildren = (
   return { attributes, children }
 }
 
-// Stryker disable ConditionalExpression,LogicalOperator -- equivalent: this is the leaf-vs-object discriminator; the OR-chain treats null/undefined/non-object as primitive (leaf form), and the && mutation inverts the contract but the same call site (frameForChild) routes to toFrameForPrimitiveChild for all leaf values regardless of the literal short-circuit pattern
 const isPrimitive = (value: unknown): boolean =>
-  value === null || value === undefined || typeof value !== 'object'
-// Stryker restore ConditionalExpression,LogicalOperator
+  // Stryker disable next-line ConditionalExpression,LogicalOperator -- unaffordable rather than equivalent: with `&&`, or with the typeof operand or the whole test forced false, a string child is framed as an object whose keys are its own characters, so the frame stack never empties and the run times out; the other flips are killed by the leaf-child and null-child tests
+  value === null || typeof value !== 'object'
 
 const toFrameForObjectChild = (
   key: string,
