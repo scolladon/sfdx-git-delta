@@ -2,7 +2,7 @@
 import { once } from 'node:events'
 import { PassThrough } from 'node:stream'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { RootCapture } from '../../../../../src/utils/metadataDiff/xmlEventReader'
 import { writeXmlDocument } from '../../../../../src/utils/metadataDiff/xmlWriter'
@@ -576,5 +576,142 @@ describe('Given a drain wait on the output stream', () => {
     expect(stream.listenerCount('drain')).toBe(drainBefore)
     expect(stream.listenerCount('error')).toBe(errorBefore)
     expect(stream.listenerCount('close')).toBe(closeBefore)
+  })
+})
+
+describe('Given a recording output stream', () => {
+  const FLUSH_THRESHOLD = 8 * 1024
+  const bareCapture: RootCapture = {
+    rootKey: 'R',
+    rootAttributes: {},
+    xmlHeader: undefined,
+  }
+
+  const record = async (
+    produce: (out: PassThrough) => Promise<void>
+  ): Promise<string[]> => {
+    const stream = new PassThrough()
+    stream.resume()
+    const write = vi.spyOn(stream, 'write')
+    await produce(stream)
+    stream.end()
+    return write.mock.calls.map(([chunk]) => String(chunk))
+  }
+
+  it('When a comment key holds an array, Then exactly the listed comments are emitted in order', async () => {
+    // Arrange
+    const sut = writeXmlDocument
+
+    // Act
+    const out = await collect(async stream => {
+      await sut(stream, bareCapture, [['#comment', [' first ', ' second ']]])
+    })
+
+    // Assert
+    expect(out).toBe(`<R>\n    <!-- first -->\n    <!-- second -->\n</R>\n`)
+  })
+
+  it('When a key holds an array of elements, Then exactly one element per member is emitted in order', async () => {
+    // Arrange
+    const sut = writeXmlDocument
+
+    // Act
+    const out = await collect(async stream => {
+      await sut(stream, bareCapture, [['a', [{ x: '1' }, { x: '2' }]]])
+    })
+
+    // Assert
+    expect(out).toBe(
+      `<R>\n    <a>\n        <x>1</x>\n    </a>\n    <a>\n        <x>2</x>\n    </a>\n</R>\n`
+    )
+  })
+
+  it('When a key holds an array of primitives, Then exactly one leaf per member is emitted in order', async () => {
+    // Arrange
+    const sut = writeXmlDocument
+
+    // Act
+    const out = await collect(async stream => {
+      await sut(stream, bareCapture, [['a', ['1', '2']]])
+    })
+
+    // Assert
+    expect(out).toBe(`<R>\n    <a>1</a>\n    <a>2</a>\n</R>\n`)
+  })
+
+  it('When the buffer reaches the flush threshold exactly, Then it is written at once and the rest follows in the final write', async () => {
+    // Arrange
+    const sut = writeXmlDocument
+    const openTag = '<R>\n'
+    const leafOverhead = '    <a></a>\n'.length
+    const value = 'v'.repeat(FLUSH_THRESHOLD - openTag.length - leafOverhead)
+
+    // Act
+    const chunks = await record(async stream => {
+      await sut(stream, bareCapture, [['a', value]])
+    })
+
+    // Assert
+    expect(chunks).toEqual([`${openTag}    <a>${value}</a>\n`, '</R>\n'])
+    expect(chunks[0]).toHaveLength(FLUSH_THRESHOLD)
+  })
+
+  it('When the buffer stays under the flush threshold, Then everything is written in one chunk', async () => {
+    // Arrange
+    const sut = writeXmlDocument
+    const openTag = '<R>\n'
+    const leafOverhead = '    <a></a>\n'.length
+    const closeTag = '</R>\n'
+    const value = 'v'.repeat(
+      FLUSH_THRESHOLD - openTag.length - leafOverhead - closeTag.length - 1
+    )
+
+    // Act
+    const chunks = await record(async stream => {
+      await sut(stream, bareCapture, [['a', value]])
+    })
+
+    // Assert
+    expect(chunks).toEqual([`${openTag}    <a>${value}</a>\n${closeTag}`])
+  })
+
+  it('When the last push empties the buffer by flushing, Then no empty chunk is written afterwards', async () => {
+    // Arrange
+    const sut = writeXmlDocument
+    const longAttribute = 'a'.repeat(FLUSH_THRESHOLD)
+
+    // Act
+    const chunks = await record(async stream => {
+      await sut(
+        stream,
+        { ...bareCapture, rootAttributes: { '@_attr': longAttribute } },
+        []
+      )
+    })
+
+    // Assert
+    expect(chunks).toEqual([`<R attr="${longAttribute}"></R>\n`])
+  })
+
+  it('When the document spans several flushes, Then the bytes are the concatenation of every element once', async () => {
+    // Arrange
+    const sut = writeXmlDocument
+    const labels = largeLabels()
+    const expectedLabels = labels
+      .map(
+        ([, label]) =>
+          `    <labels>\n${Object.entries(label as Record<string, string>)
+            .map(([tag, text]) => `        <${tag}>${text}</${tag}>\n`)
+            .join('')}    </labels>\n`
+      )
+      .join('')
+
+    // Act
+    const out = await collect(async stream => {
+      await sut(stream, bareCapture, labels)
+    })
+
+    // Assert
+    expect(out).toBe(`<R>\n${expectedLabels}</R>\n`)
   })
 })
