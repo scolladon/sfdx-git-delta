@@ -131,6 +131,33 @@ describe('xmlEventReader', () => {
       )
     })
 
+    it('Given long junk after a self-closing root, When parseToSidePropagating runs, Then the error previews the first 30 characters of the junk', async () => {
+      // Arrange
+      const onElement = vi.fn()
+      const source = '<Root/>junk-after-the-root-close-element-xx'
+
+      // Act
+      const result = parseToSidePropagating(source, onElement)
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        new Error(
+          'unexpected content after root close: junk-after-the-root-close-elem'
+        )
+      )
+    })
+
+    it('Given a self-closing slash followed by whitespace before the `>`, When parseToSidePropagating runs, Then the root is taken as self-closing', async () => {
+      // Arrange
+      const onElement = vi.fn()
+
+      // Act
+      const sut = await parseToSidePropagating('<Root/ >', onElement)
+
+      // Assert
+      expect(sut.rootKey).toBe('Root')
+    })
+
     it('Given a trailing `<!-->` whose dashes belong to its opener, When parseToSidePropagating runs, Then it rejects it as an unterminated comment', async () => {
       // Arrange — the `-->` search starts after the four-character opener,
       // so the opener's own dashes cannot close the comment.
@@ -298,6 +325,25 @@ describe('xmlEventReader', () => {
       // Assert
       expect(sut).toBeNull()
     })
+
+    it.each([
+      ['null', null],
+      ['undefined', undefined],
+      ['empty string', ''],
+    ])(
+      'Given a %s source, When parseFromSideSwallowing runs, Then no failure is reported',
+      async (_label, source) => {
+        // Arrange
+        const onElement = vi.fn()
+        vi.mocked(Logger.debug).mockClear()
+
+        // Act
+        await parseFromSideSwallowing(source, onElement)
+
+        // Assert
+        expect(Logger.debug).not.toHaveBeenCalled()
+      }
+    )
 
     it('Given an empty string source, When parseFromSideSwallowing runs, Then it resolves null without emission', async () => {
       // Arrange
@@ -687,6 +733,37 @@ describe('xmlEventReader', () => {
       // Assert — parseRootAttributes tolerates the empty synthetic tree, so
       // the capture survives and carries the `!declNode` fallback header.
       expect(sut?.xmlHeader).toEqual({ '?xml': {} })
+    })
+
+    it('Given txml output with text and other tags around the nodes, When parsePrologue runs, Then the declaration and the root are picked by what they are', async () => {
+      // Arrange — a real declaration or root tag parses to a single node;
+      // the mocked trees put a text and a foreign tag ahead of it.
+      const foreignNode = { tagName: 'other', attributes: { x: '1' } }
+      const declarationTree = [
+        'noise',
+        foreignNode,
+        { tagName: '?xml', attributes: { version: '1.0' } },
+      ]
+      const rootTree = ['noise', { tagName: 'Root', attributes: { a: '1' } }]
+      vi.resetModules()
+      vi.doMock('txml/txml', () => ({
+        parse: vi.fn((xml: string) =>
+          xml.startsWith('<?xml') ? declarationTree : rootTree
+        ),
+      }))
+      const reader = await import(
+        '../../../../../src/utils/metadataDiff/xmlEventReader'
+      )
+
+      // Act
+      const sut = await reader.parseFromSideSwallowing(
+        '<?xml version="1.0"?><Root a="1"/>',
+        vi.fn()
+      )
+
+      // Assert
+      expect(sut?.xmlHeader).toEqual({ '?xml': { '@_version': '1.0' } })
+      expect(sut?.rootAttributes).toEqual({ '@_a': '1' })
     })
   })
 })
