@@ -449,4 +449,142 @@ describe('the type handler factory', () => {
       )
     })
   })
+
+  describe('Given a stubbed registry describing type relations', () => {
+    type StubType = { xmlName?: string } & Record<string, unknown>
+    const typeNamed = (
+      xmlName: string,
+      relations: StubType = {}
+    ): StubType => ({
+      directoryName: `${xmlName}Dir`,
+      inFolder: false,
+      metaFile: false,
+      suffix: xmlName,
+      xmlName,
+      ...relations,
+    })
+    const buildFactory = (types: StubType[], resolved: StubType) => {
+      const stubMetadata = {
+        has: (_path: string) => true,
+        get: (_path: string) => resolved,
+        getByXmlName: (xmlName: string) =>
+          types.find(type => type.xmlName === xmlName),
+        getFullyQualifiedName: (path: string) => path,
+        values: () => types,
+      }
+      const config = getConfig()
+      config.apiVersion = 46
+      const factory = new TypeHandlerFactory(
+        getContext({ config, metadata: stubMetadata as never })
+      )
+      ;(
+        factory as unknown as { resolver: { createElement: unknown } }
+      ).resolver = {
+        createElement: vi.fn().mockResolvedValue({
+          type: resolved,
+          pathAfterType: ['file'],
+          fullPath: 'force-app/stub/file',
+          parts: ['force-app', 'stub', 'file'],
+          basePath: 'force-app/stub/file',
+          isMetaFile: false,
+          extension: 'stub',
+          parentFolder: 'stub',
+          componentName: 'file',
+          parentName: '',
+          typeDirectoryPath: 'force-app/stub',
+          componentPath: 'force-app/stub/file',
+        }),
+      }
+      return factory
+    }
+    const resolveLine = 'Z       force-app/stub/file.stub'
+
+    const parent = typeNamed('Parent')
+    const adapterParent = typeNamed('Parent', { adapter: 'decomposed' })
+    const plainParent = { parentXmlName: 'Parent' }
+    const unrouted = [
+      [
+        'a parent whose only child has an xmlTag but no key',
+        [parent, typeNamed('Child', { ...plainParent, xmlTag: 'tag' })],
+        parent,
+      ],
+      [
+        'a parent whose only child has a key but no xmlTag',
+        [parent, typeNamed('Child', { ...plainParent, key: 'name' })],
+        parent,
+      ],
+      [
+        'a parent carrying an adapter that has no dedicated handler',
+        [
+          adapterParent,
+          typeNamed('Child', { ...plainParent, xmlTag: 'tag', key: 'name' }),
+        ],
+        adapterParent,
+      ],
+      [
+        'a type with xmlTag and key but no parent',
+        [typeNamed('Orphan', { xmlTag: 'tag', key: 'name' })],
+        typeNamed('Orphan', { xmlTag: 'tag', key: 'name' }),
+      ],
+      [
+        'a child with an xmlTag but no key under a plain parent',
+        [parent, typeNamed('Child', { ...plainParent, xmlTag: 'tag' })],
+        typeNamed('Child', { ...plainParent, xmlTag: 'tag' }),
+      ],
+      [
+        'a child with a key but no xmlTag under a plain parent',
+        [parent, typeNamed('Child', { ...plainParent, key: 'name' })],
+        typeNamed('Child', { ...plainParent, key: 'name' }),
+      ],
+      [
+        'a child with an xmlTag but no key under a folderPerType parent',
+        [
+          typeNamed('Parent', { decomposition: 'folderPerType' }),
+          typeNamed('Child', { ...plainParent, xmlTag: 'tag' }),
+        ],
+        typeNamed('Child', { ...plainParent, xmlTag: 'tag' }),
+      ],
+      [
+        'a child without xmlTag whose parent cannot be resolved',
+        [typeNamed('Child', { ...plainParent, key: 'name' })],
+        typeNamed('Child', { ...plainParent, key: 'name' }),
+      ],
+      [
+        'a type related to no other type',
+        [typeNamed('Plain')],
+        typeNamed('Plain'),
+      ],
+    ] as const
+
+    it.each(unrouted)(
+      'Given %s, When the type is resolved, Then it gets the Standard handler',
+      async (_title, types, resolved) => {
+        // Arrange
+        const sut = buildFactory([...types], resolved)
+
+        // Act
+        const result = await sut.getTypeHandler(resolveLine)
+
+        // Assert
+        expect(result.constructor).toBe(Standard)
+      }
+    )
+
+    it('Given a type resolved twice, When the handler is requested again, Then the dispatch is computed once', async () => {
+      // Arrange
+      const plain = typeNamed('Plain')
+      const sut = buildFactory([plain], plain)
+      const computeHandler = vi.spyOn(
+        sut as unknown as { _computeHandler: () => unknown },
+        '_computeHandler'
+      )
+
+      // Act
+      await sut.getTypeHandler(resolveLine)
+      await sut.getTypeHandler(resolveLine)
+
+      // Assert
+      expect(computeHandler).toHaveBeenCalledTimes(1)
+    })
+  })
 })
