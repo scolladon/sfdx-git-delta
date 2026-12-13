@@ -69,11 +69,6 @@ export default class IncludeProcessor extends BaseProcessor {
   protected async _collectIncludes(
     includeLines: Map<GitChange, string[]>
   ): Promise<HandlerResult> {
-    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: empty-input fast path; flipping to false continues into the DiffLineInterpreter walk with no entries, which produces an empty result anyway
-    if (includeLines.size === 0) {
-      return emptyResult()
-    }
-
     const results: HandlerResult[] = []
 
     // Each pass compares the included files against nothing, so an in-file
