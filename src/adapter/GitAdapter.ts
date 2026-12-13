@@ -735,10 +735,7 @@ export default class GitAdapter implements GitBlobReader {
   ): readonly string[] {
     if (hasRootScope(scopes)) return []
     const unmatchable = nonRootScopes(scopes)
-    // Stryker disable next-line ConditionalExpression,EqualityOperator -- equivalent: `.length` is never negative so `>= 0` is a tautology, and forcing this operand true only changes the ternary when unmatchable.length === 0 — in which case `unmatchable` is itself [], deep-equal to the `: []` branch it would take instead
-    return unmatchable.length > 0 &&
-      verdict.changesSeen > 0 &&
-      verdict.linesYielded === 0
+    return verdict.changesSeen > 0 && verdict.linesYielded === 0
       ? unmatchable
       : []
   }
@@ -786,8 +783,6 @@ const toByteStream = (source: AsyncGenerator<Uint8Array>): Readable =>
   Readable.from(asErrors(source), { objectMode: false })
 
 const isLfsPointer = (head: Buffer): boolean =>
-  // Stryker disable next-line ConditionalExpression -- equivalent: the length guard is redundant. Buffer#subarray clamps rather than throwing when the end index exceeds the buffer, and Buffer#equals is false for operands of differing length, so the comparison alone already returns false for any head shorter than the magic
-  head.length >= LFS_MAGIC.length &&
   head.subarray(0, LFS_MAGIC.length).equals(LFS_MAGIC)
 
 const peekHead = async (
