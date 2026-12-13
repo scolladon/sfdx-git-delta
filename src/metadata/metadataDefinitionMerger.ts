@@ -22,14 +22,12 @@ export class MetadataDefinitionMerger {
     for (const baseItem of this.baseMetadata) {
       if (!baseItem.xmlName) continue
 
-      const existing = mergedMap.get(baseItem.xmlName)
-      if (existing) {
-        // Merge: Base properties override existing (additional)
-        mergedMap.set(baseItem.xmlName, { ...existing, ...baseItem })
-      } else {
-        // Add new
-        mergedMap.set(baseItem.xmlName, baseItem)
-      }
+      // Base properties override the additional ones; spreading a missing
+      // additional entry adds nothing, so a base-only type is kept as is.
+      mergedMap.set(baseItem.xmlName, {
+        ...mergedMap.get(baseItem.xmlName),
+        ...baseItem,
+      })
     }
 
     return Array.from(mergedMap.values())

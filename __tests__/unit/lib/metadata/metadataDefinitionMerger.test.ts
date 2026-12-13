@@ -102,7 +102,7 @@ describe('MetadataDefinitionMerger', () => {
       expect(apexClass?.directoryName).toBe('classes')
     })
 
-    it('Given a base type absent from additional metadata, When merging, Then the base entry itself is kept', () => {
+    it('Given a base type absent from additional metadata, When merging, Then the base entry is kept unchanged', () => {
       // Arrange
       const sut = new MetadataDefinitionMerger(baseMetadata)
 
@@ -110,7 +110,7 @@ describe('MetadataDefinitionMerger', () => {
       const result = sut.merge([])
 
       // Assert
-      expect(result[0]).toBe(baseMetadata[0])
+      expect(result[0]).toEqual(baseMetadata[0])
     })
 
     it('Given additional metadata without xmlName, When merging, Then it is ignored', () => {
