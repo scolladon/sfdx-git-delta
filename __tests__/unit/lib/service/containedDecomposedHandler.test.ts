@@ -534,3 +534,39 @@ describe('Given a file added to a holder the from revision holds files under', (
     expect(result[0].changeKind).toBe(ChangeKind.Add)
   })
 })
+
+describe('Given a single-file permission set deleted while a holder of the same name holds files at to', () => {
+  it('When collect, Then the single file is still collected as a deletion', async () => {
+    // Arrange
+    const holder = 'force-app/main/permissionsets/Subject'
+    const index = new TreeIndex()
+    index.add(
+      `${holder}/fieldPermissions/Account.Name.fieldPermission-meta.xml`
+    )
+    const { changeType, element } = createElement(
+      'D       force-app/main/permissionsets/Subject.permissionset-meta.xml',
+      globalMetadata.get('permissionsets')!,
+      globalMetadata
+    )
+    const sut = new ContainedDecomposedHandler(
+      changeType,
+      element,
+      getContext({
+        config,
+        trees: createTreeReader(new Map([[config.to, index]])),
+      })
+    )
+
+    // Act
+    const result = await sut.collect()
+
+    // Assert
+    expect(elementsOf(result)).toEqual([
+      expect.objectContaining({
+        target: ManifestTarget.DestructiveChanges,
+        type: 'PermissionSet',
+        member: 'Subject',
+      }),
+    ])
+  })
+})
