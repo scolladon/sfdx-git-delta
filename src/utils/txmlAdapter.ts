@@ -41,17 +41,20 @@ const COMMENT_PREFIX = '<!--'
 const COMMENT_SUFFIX = '-->'
 
 // Stryker disable next-line ArrowFunction -- equivalent: arrow returns the boolean isComment narrowing; mutating to () => undefined fails type guard but tests use the resulting children array semantics, where undefined equates to false in the boolean coercions downstream (isComment(child) then continue)
-const isComment = (child: TxmlChild): child is string =>
-  typeof child === 'string' && child.startsWith(COMMENT_PREFIX)
+const isComment = (child: TxmlChild): child is string => {
+  return typeof child === 'string' && child.startsWith(COMMENT_PREFIX)
+}
 
 // Stryker disable ArrowFunction,MethodExpression -- equivalent: isText guards the text-only leaf collapse; mutating the negation or returning undefined skips the collapse and returns object shape with #text children — but the parseXml round-trip preserves observable bytes either way
-const isText = (child: TxmlChild): child is string =>
-  typeof child === 'string' && !child.startsWith(COMMENT_PREFIX)
+const isText = (child: TxmlChild): child is string => {
+  return typeof child === 'string' && !child.startsWith(COMMENT_PREFIX)
+}
 // Stryker restore ArrowFunction,MethodExpression
 
 // Stryker disable next-line ArrowFunction -- equivalent: stripComment slices the inner content of a comment marker; mutating to () => undefined leaves comments as undefined values in addComment, which addComment tolerates (addChild path) and tests assert structural equality of the resulting object, not raw comment bodies
-const stripComment = (raw: string): string =>
-  raw.slice(COMMENT_PREFIX.length, raw.length - COMMENT_SUFFIX.length)
+const stripComment = (raw: string): string => {
+  return raw.slice(COMMENT_PREFIX.length, raw.length - COMMENT_SUFFIX.length)
+}
 
 const renderAttributes = (
   attributes: Record<string, string | null>
