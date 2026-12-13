@@ -353,7 +353,8 @@
         "package.json",
         "package-lock.json",
         "vitest.config.ts",
-        "vitest.shared.ts"
+        "vitest.shared.ts",
+        "vitest.stryker.config.ts"
       ],
       "output": [
         ".stryker-tmp/**",
@@ -377,7 +378,8 @@
         "package.json",
         "package-lock.json",
         "vitest.config.ts",
-        "vitest.shared.ts"
+        "vitest.shared.ts",
+        "vitest.stryker.config.ts"
       ],
       "output": [
         ".stryker-tmp/**",

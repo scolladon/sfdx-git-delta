@@ -6,6 +6,7 @@ export default {
     '**/*.{nut,test}.ts',
     '__tests__/perf/**/*.{ts,mjs}',
     'vitest.config.perf.ts',
+    'vitest.stryker.config.ts',
     '.github/**/*.yml',
   ],
   project: ['**/*.{ts,js}', '!src/metadata/v*.ts'],

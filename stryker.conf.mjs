@@ -68,6 +68,9 @@ const config = {
     fileName: 'reports/mutation/mutation.json',
   },
   testRunner: 'vitest',
+  vitest: {
+    configFile: 'vitest.stryker.config.ts',
+  },
   thresholds: {
     high: 95,
     low: 90,
