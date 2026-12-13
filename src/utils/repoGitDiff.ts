@@ -117,8 +117,6 @@ export default class RepoGitDiff {
     ignoreHelper: IgnoreHelper,
     pending: PendingCancellation
   ): string | undefined {
-    // Stryker disable next-line ConditionalExpression -- equivalent: on the false-flip an empty line reaches metadata.has, which rejects it, so the line is dropped (return undefined) either way
-    if (!expanded) return undefined
     if (!this.metadata.has(expanded)) return undefined
     if (expanded.startsWith(ADDITION)) {
       return this._routeAddition(expanded, ignoreHelper, pending)
