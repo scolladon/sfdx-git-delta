@@ -94,7 +94,7 @@ export default class ConfigValidator {
             await this.gitAdapter.resolveCommit(shaValue)
         } catch (error) {
           Logger.debug(
-            // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: catch log content is observability only
+            // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
             lazy`_validateGitSha: '${shaParameter}' = '${shaValue}' does not resolve to a commit: ${() => getErrorMessage(error)}`
           )
           errors.push(this._shaFailureMessage(error, shaParameter, shaValue))
@@ -323,7 +323,6 @@ export default class ConfigValidator {
     } catch (error) {
       if (!isProjectFailure(error)) throw error
       Logger.debug(
-        // Stryker disable next-line StringLiteral -- equivalent: lazy log content is observability only
         lazy`_getApiVersion: no usable sfdx-project.json at '${revision}': ${() => getErrorMessage(error)}`
       )
       throw new UnreadableProjectRefusal(

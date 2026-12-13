@@ -520,6 +520,20 @@ describe('Given a RepoGitDiff', () => {
       expect(sut.getRenamePairs()).toEqual([])
     })
 
+    it('Given an addition line carrying three tab-separated parts, When getLines, Then it is not expanded as a rename and no rename pair is recorded', async () => {
+      // Arrange
+      const line = `${ADDITION}${TAB}force-app/main/default/classes/A.cls${TAB}force-app/main/default/classes/B.cls`
+      mockGetDiffLines.mockReturnValue([line])
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act
+      const result = await collect(sut.getLines())
+
+      // Assert
+      expect(result).toEqual([line])
+      expect(sut.getRenamePairs()).toEqual([])
+    })
+
     it('Given getLines is called twice, When second call has no renames, Then renamePairs is reset to empty (not accumulated)', async () => {
       // Arrange — first call has a rename, second has none.
       // The `this.renamePairs = []` assignment in _resetRunState must reset
@@ -561,6 +575,20 @@ describe('Given a RepoGitDiff', () => {
       expect(mockGetUnmatchedSourceScopes).toHaveBeenCalledWith(
         expect.anything(),
         sourceDirs('force-app')
+      )
+    })
+
+    it('Given no diff was read yet, When getUnmatchedSourceScopes is called, Then GitAdapter receives a zeroed verdict', () => {
+      // Arrange
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act
+      sut.getUnmatchedSourceScopes()
+
+      // Assert
+      expect(mockGetUnmatchedSourceScopes).toHaveBeenCalledWith(
+        { changesSeen: 0, linesYielded: 0 },
+        expect.anything()
       )
     })
 
