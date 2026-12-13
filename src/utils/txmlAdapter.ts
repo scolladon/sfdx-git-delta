@@ -33,11 +33,11 @@ export type TxmlNode = {
 
 export type TxmlChild = TxmlNode | string
 
-// Stryker disable next-line StringLiteral -- not equivalent, but perTest coverage cannot kill it: plain vitest kills it in xmlHelper.test.ts › When parsing three top-level comments, Then top-level array.push fires (txmlAdapter L91-93 at top level)
+// Stryker disable next-line StringLiteral -- not equivalent, but perTest coverage cannot kill it: plain vitest kills it in xmlHelper.test.ts › When parsing three top-level comments
 const COMMENT_KEY = '#comment'
 // Stryker disable next-line StringLiteral -- not equivalent, but perTest coverage cannot kill it: plain vitest kills it in xmlHelper.test.ts › When an element mixes text and a child element, Then the text is kept under #text next to the child
 const COMMENT_PREFIX = '<!--'
-// Stryker disable next-line StringLiteral -- not equivalent, but perTest coverage cannot kill it: plain vitest kills it in xmlHelper.test.ts › When parsing two top-level comments, Then top-level scalar→array upgrade fires (txmlAdapter L95)
+// Stryker disable next-line StringLiteral -- not equivalent, but perTest coverage cannot kill it: plain vitest kills it in xmlHelper.test.ts › When parsing two top-level comments
 const COMMENT_SUFFIX = '-->'
 
 const isComment = (child: TxmlChild): child is string => {

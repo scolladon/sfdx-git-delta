@@ -53,7 +53,7 @@ export class MetadataElement {
       return null
     }
 
-    // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator -- equivalent: a path-built element always holds its type directory, so parentName, typeDirectoryPath and pathAfterType never read the anchor; componentPath reads it only when the path goes deeper than a direct child of the type directory, which is exactly when isFolder is true, so no input observes the other arm
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator -- equivalent for the variants that widen isFolder (the true flip, `<=` and both ArithmeticOperator variants): a path-built element always holds its type directory, so only componentPath reads the anchor, and only for a path deeper than a direct child of the type directory, where those variants pick the same anchor; the false flip and `>=` are killed by the deep static resource componentPath tests
     const isFolder = dirIndex + 1 < parts.length - 1
     const anchorIndex = isFolder ? dirIndex + 1 : dirIndex
 
