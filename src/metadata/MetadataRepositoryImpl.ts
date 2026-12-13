@@ -81,7 +81,6 @@ export class MetadataRepositoryImpl implements MetadataRepository {
   // so routing it back through addSuffix would re-enter addSharedFolderSuffix
   // on that same content[] and recurse forever.
   private registerSuffix(metadata: Metadata) {
-    // Stryker disable next-line ConditionalExpression -- equivalent: suffix presence guard; flipping to false lets a suffix-less entry reach the Map.has lookup on undefined, which returns false and falls into metadataPerExt.set under an undefined key — a stray entry no test path queries by undefined suffix (the true flip registers nothing and is killed by the suite)
     if (!metadata.suffix) return
     if (this.metadataPerExt.has(metadata.suffix)) {
       this.unsafeExtensions.add(metadata.suffix)
@@ -108,14 +107,12 @@ export class MetadataRepositoryImpl implements MetadataRepository {
   }
 
   protected addFolder(metadata: Metadata) {
-    // Stryker disable next-line ConditionalExpression -- equivalent: directoryName presence guard; same rationale as addSuffix — flipping to true sets the map with undefined key which no test path queries
     if (metadata.directoryName) {
       this.metadataPerDir.set(metadata.directoryName, metadata)
     }
   }
 
   protected addXmlName(metadata: Metadata) {
-    // Stryker disable next-line ConditionalExpression -- equivalent: xmlName presence guard; same rationale as above
     if (metadata.xmlName) {
       this.metadataPerXmlName.set(metadata.xmlName, metadata)
     }
@@ -133,7 +130,6 @@ export class MetadataRepositoryImpl implements MetadataRepository {
   // path, resolves it without stripping twice; every other caller goes
   // through get() and its single strip.
   private resolve(filePath: string): Metadata | undefined {
-    // Stryker disable next-line ConditionalExpression -- equivalent: cache short-circuit; flipping to false re-runs the search chain which is deterministic in path, so the result is identical
     if (this.pathCache.has(filePath)) return this.pathCache.get(filePath)
     const parts = filePath.split(PATH_SEP)
     const result =
@@ -188,7 +184,7 @@ export class MetadataRepositoryImpl implements MetadataRepository {
     metadata: Metadata
   ): metadata is Metadata & { adapter: string } {
     const adapter = metadata.adapter
-    // Stryker disable next-line ConditionalExpression -- equivalent: Set.has(undefined) is already false, so the `!== undefined` operand changes no runtime outcome; it exists only to narrow string|undefined → string for the Set<string>.has call under strict mode
+    // Stryker disable next-line ConditionalExpression -- equivalent: only the true flip of the `adapter !== undefined` operand is open; Set<string>.has(undefined) is already false, so the operand only narrows string | undefined to string for the type checker (the false flip makes every container answer false and is killed by the content-container suites)
     return adapter !== undefined && CONTENT_CONTAINER_ADAPTERS.has(adapter)
   }
 
