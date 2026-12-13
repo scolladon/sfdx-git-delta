@@ -263,7 +263,7 @@ describe('xmlHelper', () => {
     })
   })
 
-  describe('Given XML with comments, mixed content, leading text or repeated declarations', () => {
+  describe('Given XML with comments, mixed content, leading text, repeated declarations or no content', () => {
     beforeEach(() => {
       vi.mocked(txmlParse).mockClear()
     })
