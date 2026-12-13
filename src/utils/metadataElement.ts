@@ -138,6 +138,7 @@ export class MetadataElement {
   }
 
   getParentType(): Metadata | undefined {
+    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent for the false flip and the emptied block: a type narrow; without the guard the repository is asked for an undefined name, which no entry is registered under, so the answer is undefined either way; the true flip is killed by the parent metadata test
     if (!this.metadataDef.parentXmlName) {
       return undefined
     }

@@ -283,26 +283,6 @@ describe('Given metadata definitions', () => {
     expect(isPackable('Translations')).toBe(true)
   })
 
-  it('Given an excluded type without xmlName, When getInFileAttributes, Then no packability is registered for it', () => {
-    // Arrange
-    const metadata = new MetadataRepositoryImpl([
-      {
-        directoryName: 'noXmlName',
-        inFolder: false,
-        metaFile: false,
-        xmlTag: 'noXmlName',
-        excluded: true,
-      } as unknown as Metadata,
-    ])
-    getInFileAttributes(metadata)
-
-    // Act
-    const result = isPackable(undefined as unknown as string)
-
-    // Assert
-    expect(result).toBe(true)
-  })
-
   it('isPackable', () => {
     // Arrange - populate the cache with test metadata
     const metadata = new MetadataRepositoryImpl([

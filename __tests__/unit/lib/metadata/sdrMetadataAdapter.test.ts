@@ -1,5 +1,5 @@
 'use strict'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SDRMetadataAdapter } from '../../../../src/metadata/sdrMetadataAdapter'
 
@@ -698,6 +698,11 @@ describe('SDRMetadataAdapter', () => {
         )
         return Fresh
       }
+
+      afterEach(() => {
+        vi.doUnmock('@salesforce/source-deploy-retrieve')
+        vi.resetModules()
+      })
 
       it('Given a registry of one type, When converting, Then returns exactly one entry', () => {
         // Arrange

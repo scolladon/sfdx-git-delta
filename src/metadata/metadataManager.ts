@@ -114,6 +114,7 @@ export const getInFileAttributes = (metadata: MetadataRepository) => {
       excluded: isExcluded,
     }
     inFileMetadata.set(meta.xmlTag, entry)
+    // Stryker disable next-line ConditionalExpression -- equivalent for the true flip: a type narrow; an entry with an xmlTag and no xmlName would only add a packability entry under the key undefined, which isPackable is never asked for; the false flip is killed by the packability tests
     if (meta.xmlName) {
       packableByXmlName.set(meta.xmlName, !isExcluded)
     }

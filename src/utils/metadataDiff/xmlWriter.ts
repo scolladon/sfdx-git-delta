@@ -16,7 +16,7 @@ const COMMENT_KEY = '#comment'
 // without forcing the writer to round-trip the event loop on every
 // element. Picked to amortize the per-write overhead (Writable._write,
 // drain bookkeeping) across ~50-100 frames for medium Profiles.
-const FLUSH_THRESHOLD = 8 * 1024
+export const FLUSH_THRESHOLD = 8 * 1024
 
 // Pre-computed indent strings keyed by depth. XML is rarely deeper than
 // 4-6 levels in Salesforce metadata, so this stays tiny. Lazily extended

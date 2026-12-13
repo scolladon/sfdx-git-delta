@@ -1,5 +1,13 @@
 'use strict'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
@@ -115,24 +123,28 @@ describe('postProcessorManager', () => {
       expect(processSpy).toHaveBeenCalledTimes(1)
     })
 
-    it('Given getPostProcessors, When executeRemaining, Then the registered package generator and changes manifest processors run', async () => {
-      // Arrange
-      const packageSpy = vi
-        .spyOn(PackageGenerator.prototype, 'process')
-        .mockResolvedValue(emptyOutcome())
-      const manifestSpy = vi
-        .spyOn(ChangesManifestProcessor.prototype, 'process')
-        .mockResolvedValue(emptyOutcome())
-      const sut = getPostProcessors(getContext({ config, metadata }))
+    describe('Given the registered processors are spied on', () => {
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
 
-      // Act
-      await sut.executeRemaining(new ChangeSet())
+      it('When executeRemaining, Then the package generator and the changes manifest processor run', async () => {
+        // Arrange
+        const packageSpy = vi
+          .spyOn(PackageGenerator.prototype, 'process')
+          .mockResolvedValue(emptyOutcome())
+        const manifestSpy = vi
+          .spyOn(ChangesManifestProcessor.prototype, 'process')
+          .mockResolvedValue(emptyOutcome())
+        const sut = getPostProcessors(getContext({ config, metadata }))
 
-      // Assert
-      expect(packageSpy).toHaveBeenCalledTimes(1)
-      expect(manifestSpy).toHaveBeenCalledTimes(1)
-      packageSpy.mockRestore()
-      manifestSpy.mockRestore()
+        // Act
+        await sut.executeRemaining(new ChangeSet())
+
+        // Assert
+        expect(packageSpy).toHaveBeenCalledTimes(1)
+        expect(manifestSpy).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('Given getPostProcessors, When use is called on returned manager, Then processor is executed (kills L90 BlockStatement {})', async () => {
@@ -214,7 +226,7 @@ describe('postProcessorManager', () => {
       expect(warnings[0].message).toContain('Some error')
     })
 
-    it('should report the failure once through the logger', async () => {
+    it('Given a processor that throws, When executeRemaining, Then the failure is logged once as a warning', async () => {
       // Arrange
       const sut = new PostProcessorManager()
       sut.use(

@@ -737,7 +737,9 @@ describe('xmlEventReader', () => {
 
     it('Given txml output with text and other tags around the nodes, When parsePrologue runs, Then the declaration and the root are picked by what they are', async () => {
       // Arrange — a real declaration or root tag parses to a single node;
-      // the mocked trees put a text and a foreign tag ahead of it.
+      // the mocked trees put a text and a foreign tag ahead of it. The
+      // reader must pick each node by what it is, not by its position, so
+      // a parser release that emits one more node kind cannot shift them.
       const foreignNode = { tagName: 'other', attributes: { x: '1' } }
       const declarationTree = [
         'noise',

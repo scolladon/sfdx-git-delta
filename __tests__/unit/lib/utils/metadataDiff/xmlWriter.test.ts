@@ -5,7 +5,10 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { RootCapture } from '../../../../../src/utils/metadataDiff/xmlEventReader'
-import { writeXmlDocument } from '../../../../../src/utils/metadataDiff/xmlWriter'
+import {
+  FLUSH_THRESHOLD,
+  writeXmlDocument,
+} from '../../../../../src/utils/metadataDiff/xmlWriter'
 
 const collect = async (
   produce: (out: PassThrough) => Promise<void>
@@ -580,7 +583,6 @@ describe('Given a drain wait on the output stream', () => {
 })
 
 describe('Given a recording output stream', () => {
-  const FLUSH_THRESHOLD = 8 * 1024
   const bareCapture: RootCapture = {
     rootKey: 'R',
     rootAttributes: {},

@@ -263,7 +263,7 @@ describe('xmlHelper', () => {
     })
   })
 
-  describe('Given txmlAdapter shapes a mutation could collapse', () => {
+  describe('Given XML with comments, mixed content, leading text or repeated declarations', () => {
     beforeEach(() => {
       vi.mocked(txmlParse).mockClear()
     })

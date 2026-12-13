@@ -463,12 +463,18 @@ describe('the type handler factory', () => {
       xmlName,
       ...relations,
     })
-    const buildFactory = (types: StubType[], resolved: StubType) => {
+    const buildFactory = (
+      types: StubType[],
+      resolved: StubType,
+      lookedUpNames: string[] = []
+    ) => {
       const stubMetadata = {
         has: (_path: string) => true,
         get: (_path: string) => resolved,
-        getByXmlName: (xmlName: string) =>
-          types.find(type => type.xmlName === xmlName),
+        getByXmlName: (xmlName: string) => {
+          lookedUpNames.push(xmlName)
+          return types.find(type => type.xmlName === xmlName)
+        },
         getFullyQualifiedName: (path: string) => path,
         values: () => types,
       }
@@ -570,21 +576,20 @@ describe('the type handler factory', () => {
       }
     )
 
-    it('Given a type resolved twice, When the handler is requested again, Then the dispatch is computed once', async () => {
+    it('Given a child type resolved twice, When its handler is requested again, Then its parent is looked up once', async () => {
       // Arrange
-      const plain = typeNamed('Plain')
-      const sut = buildFactory([plain], plain)
-      const computeHandler = vi.spyOn(
-        sut as unknown as { _computeHandler: () => unknown },
-        '_computeHandler'
-      )
+      const parent = typeNamed('Parent')
+      const child = typeNamed('Child', { parentXmlName: 'Parent' })
+      const lookedUpNames: string[] = []
+      const sut = buildFactory([parent, child], child, lookedUpNames)
+      const lookupsWhileBuilding = lookedUpNames.length
 
       // Act
       await sut.getTypeHandler(resolveLine)
       await sut.getTypeHandler(resolveLine)
 
       // Assert
-      expect(computeHandler).toHaveBeenCalledTimes(1)
+      expect(lookedUpNames.slice(lookupsWhileBuilding)).toEqual(['Parent'])
     })
   })
 })

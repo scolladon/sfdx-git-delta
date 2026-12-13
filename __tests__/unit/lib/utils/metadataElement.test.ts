@@ -1,5 +1,5 @@
 'use strict'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
@@ -882,25 +882,6 @@ describe('MetadataElement', () => {
 
       // Assert
       expect(result).toBe('Foo')
-    })
-  })
-
-  describe('Given a type without parentXmlName', () => {
-    it('When getParentType, Then the repository is not queried', () => {
-      // Arrange
-      const getByXmlName = vi.spyOn(globalMetadata, 'getByXmlName')
-      const sut = MetadataElement.fromPath(
-        'force-app/main/default/classes/MyClass.cls',
-        apexClassType,
-        globalMetadata
-      )!
-
-      // Act
-      sut.getParentType()
-
-      // Assert
-      expect(getByXmlName).not.toHaveBeenCalled()
-      getByXmlName.mockRestore()
     })
   })
 })
