@@ -379,5 +379,25 @@ describe('InFolderHandler', () => {
       // without it the member would still contain "meta"
       expect(manifestMember).not.toContain('meta')
     })
+
+    it('Given a meta file whose name has no dot before the meta suffix, When collect, Then _getElementName removes the meta suffix and adds nothing in its place', async () => {
+      // Arrange
+      const dotlessMetaLine = `A       force-app/main/default/${objectType.directoryName}/subfolder/item${METAFILE_SUFFIX}`
+      const { changeType, element } = createElement(
+        dotlessMetaLine,
+        objectType,
+        globalMetadata
+      )
+      const sut = new InFolder(changeType, element, getContext({ config }))
+
+      // Act
+      const result = await sut.collect()
+
+      // Assert
+      const manifestMember = elementsOf(result).find(
+        m => m.target === ManifestTarget.Package
+      )?.member
+      expect(manifestMember).toBe('subfolder/item')
+    })
   })
 })
