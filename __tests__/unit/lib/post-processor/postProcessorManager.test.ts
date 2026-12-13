@@ -7,7 +7,9 @@ import BaseProcessor, {
   emptyOutcome,
   type ProcessorOutcome,
 } from '../../../../src/post-processor/baseProcessor'
+import ChangesManifestProcessor from '../../../../src/post-processor/changesManifestProcessor'
 import IncludeProcessor from '../../../../src/post-processor/includeProcessor'
+import PackageGenerator from '../../../../src/post-processor/packageGenerator'
 import PostProcessorManager, {
   getPostProcessors,
 } from '../../../../src/post-processor/postProcessorManager'
@@ -19,6 +21,7 @@ import {
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
 import ChangeSet from '../../../../src/utils/changeSet'
+import { Logger } from '../../../../src/utils/LoggingService'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { getConfig, getContext } from '../../../__utils__/testWork'
 
@@ -112,6 +115,26 @@ describe('postProcessorManager', () => {
       expect(processSpy).toHaveBeenCalledTimes(1)
     })
 
+    it('Given getPostProcessors, When executeRemaining, Then the registered package generator and changes manifest processors run', async () => {
+      // Arrange
+      const packageSpy = vi
+        .spyOn(PackageGenerator.prototype, 'process')
+        .mockResolvedValue(emptyOutcome())
+      const manifestSpy = vi
+        .spyOn(ChangesManifestProcessor.prototype, 'process')
+        .mockResolvedValue(emptyOutcome())
+      const sut = getPostProcessors(getContext({ config, metadata }))
+
+      // Act
+      await sut.executeRemaining(new ChangeSet())
+
+      // Assert
+      expect(packageSpy).toHaveBeenCalledTimes(1)
+      expect(manifestSpy).toHaveBeenCalledTimes(1)
+      packageSpy.mockRestore()
+      manifestSpy.mockRestore()
+    })
+
     it('Given getPostProcessors, When use is called on returned manager, Then processor is executed (kills L90 BlockStatement {})', async () => {
       // Arrange
       const sut = getPostProcessors(getContext({ config, metadata }))
@@ -189,6 +212,23 @@ describe('postProcessorManager', () => {
       expect(warnings).toHaveLength(1)
       expect(warnings[0].message).toContain('TestProcessor')
       expect(warnings[0].message).toContain('Some error')
+    })
+
+    it('should report the failure once through the logger', async () => {
+      // Arrange
+      const sut = new PostProcessorManager()
+      sut.use(
+        new TestProcessor(getContext({ config, metadata })) as BaseProcessor
+      )
+      processSpy.mockImplementationOnce(() =>
+        Promise.reject(new Error('Some error'))
+      )
+
+      // Act
+      await sut.executeRemaining(new ChangeSet())
+
+      // Assert
+      expect(Logger.warn).toHaveBeenCalledTimes(1)
     })
   })
 

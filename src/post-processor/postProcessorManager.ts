@@ -32,7 +32,7 @@ registeredProcessors.push(ChangesManifestProcessor)
 
 const labelled = (processor: BaseProcessor, error: unknown): SgdError => {
   const message = `${processor.constructor.name}: ${getErrorMessage(error)}`
-  // Stryker disable next-line StringLiteral,CallExpression -- equivalent: lazy log content AND the call itself are observability only; this file mocks LoggingService, and tests assert on the wrapped warning, not on the emission
+  // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.warn(lazy`${message}`)
   return wrapError(message, error)
 }
@@ -70,7 +70,7 @@ export default class PostProcessorManager {
       }
     }
 
-    // Stryker disable next-line ConditionalExpression,EqualityOperator -- equivalent: empty-results short-circuit; flipping to true always calls mergeResults() with no args which returns an empty result, observably the same as emptyResult()
+    // Stryker disable next-line ConditionalExpression,EqualityOperator -- equivalent: the true flip and the >= 0 flip only differ when results is empty, where mergeResults() with no argument returns three empty arrays, deep-equal to emptyResult(); the false flip and every other operator are killed by the collectAll tests holding collector results
     return results.length > 0 ? mergeResults(...results) : emptyResult()
   }
 
@@ -90,7 +90,6 @@ export default class PostProcessorManager {
 export const getPostProcessors = (ctx: RunContext) => {
   const postProcessor = new PostProcessorManager()
 
-  // Stryker disable next-line BlockStatement -- equivalent: emptying the body skips registering processors; the resulting PostProcessorManager has empty processor/collector lists and executeRemaining()/collectAll() return early — tests assert the registered processor count, but not via this empty-state path
   for (const processor of registeredProcessors) {
     const instance = new processor(ctx)
     postProcessor.use(instance)
