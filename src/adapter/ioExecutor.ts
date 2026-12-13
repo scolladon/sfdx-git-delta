@@ -179,7 +179,7 @@ export default class IOExecutor {
     const ref: FileGitRef = { path: op.path, oid: op.revision }
     const dst = join(this.config.output, op.path)
     if (!this._isWithinOutput(dst)) {
-      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
+      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(lazy`IOExecutor gitFileCopy out-of-output dst ${dst}`)
       return
     }
@@ -191,9 +191,9 @@ export default class IOExecutor {
         await this._streamCopyWithAtomicRename(this.blobReader, ref, dst)
         return
       }
-      // Stryker disable next-line CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
+      // Stryker disable next-line CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`IOExecutor gitFileCopy failed for ${op.path}: ${() => getErrorMessage(error)}`
       )
     }
@@ -225,7 +225,7 @@ export default class IOExecutor {
         }
         const dst = join(this.config.output, filePath)
         if (!this._isWithinOutput(dst)) {
-          // Stryker disable next-line StringLiteral,CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
+          // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
           Logger.debug(lazy`IOExecutor gitDirCopy out-of-output dst ${dst}`)
           continue
         }
@@ -238,7 +238,7 @@ export default class IOExecutor {
       }
     } catch (error) {
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`IOExecutor gitDirCopy failed for ${op.path}: ${() => getErrorMessage(error)}`
       )
     }
@@ -287,7 +287,7 @@ export default class IOExecutor {
   ): Promise<void> {
     const dst = join(this.config.output, op.path)
     if (!this._isWithinOutput(dst)) {
-      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
+      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(lazy`IOExecutor streamedContent out-of-output dst ${dst}`)
       return
     }

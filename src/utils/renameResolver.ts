@@ -65,7 +65,7 @@ export default class RenameResolver {
       return { type: from.type, from: from.member, to: to.member }
     } catch (error) {
       Logger.warn(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`RenameResolver._resolve: skipping ${pair.fromPath} -> ${pair.toPath}: ${() => getErrorMessage(error)}`
       )
       return null
