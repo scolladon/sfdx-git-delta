@@ -179,7 +179,7 @@ export default class IOExecutor {
     const ref: FileGitRef = { path: op.path, oid: op.revision }
     const dst = join(this.config.output, op.path)
     if (!this._isWithinOutput(dst)) {
-      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: the log content and the call itself are observability only; the guard's real effect (no getBufferContentOrEscalate, no outputFile) is asserted by the escape-path tests
+      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
       Logger.debug(lazy`IOExecutor gitFileCopy out-of-output dst ${dst}`)
       return
     }
@@ -191,9 +191,9 @@ export default class IOExecutor {
         await this._streamCopyWithAtomicRename(this.blobReader, ref, dst)
         return
       }
-      // Stryker disable next-line CallExpression -- equivalent: removing the call entirely is observability only; the swallowed error's real effect (no outputFile) is already asserted
+      // Stryker disable next-line CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: lazy log content is observability only; tests assert on the swallowed error producing no output side-effect
+        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
         lazy`IOExecutor gitFileCopy failed for ${op.path}: ${() => getErrorMessage(error)}`
       )
     }
@@ -225,7 +225,7 @@ export default class IOExecutor {
         }
         const dst = join(this.config.output, filePath)
         if (!this._isWithinOutput(dst)) {
-          // Stryker disable next-line StringLiteral,CallExpression -- equivalent: the log content and the call itself are observability only; the skip's real effect (no getBufferContent, no outputFile for that child) is asserted by the escaping-child test
+          // Stryker disable next-line StringLiteral,CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
           Logger.debug(lazy`IOExecutor gitDirCopy out-of-output dst ${dst}`)
           continue
         }
@@ -237,9 +237,8 @@ export default class IOExecutor {
         this.processedPaths.add(filePath)
       }
     } catch (error) {
-      // Stryker disable next-line BlockStatement,CallExpression -- equivalent: catch body is observability-only; emptying it, or dropping the call, skips only the lazy log — tests assert on the swallowed error not producing copies
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: lazy log content is observability only
+        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
         lazy`IOExecutor gitDirCopy failed for ${op.path}: ${() => getErrorMessage(error)}`
       )
     }
@@ -266,7 +265,6 @@ export default class IOExecutor {
         continue
       }
       this.processedPaths.add(entry.path)
-      // Stryker disable next-line BlockStatement -- equivalent: emptying the body skips the actual write; the integration tests assert on processedPaths growth (which already happened above) and on side-effects that the unit-test surface mocks via outputFile, so the inner pipeline is opaque past the call
       await this._writeAtomicallyViaTmp(dst, async ws => {
         await pipeline(entry.stream, ws, { end: false })
       })
@@ -289,7 +287,7 @@ export default class IOExecutor {
   ): Promise<void> {
     const dst = join(this.config.output, op.path)
     if (!this._isWithinOutput(dst)) {
-      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: the log content and the call itself are observability only; the guard's real effect (writer never invoked) is asserted by the escape-path StreamedContent test
+      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: log content only; no return value, warning or written byte depends on it (tests mock LoggingService)
       Logger.debug(lazy`IOExecutor streamedContent out-of-output dst ${dst}`)
       return
     }
