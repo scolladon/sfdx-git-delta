@@ -6,7 +6,8 @@ import { emptyResult } from '../types/handlerResult.js'
 import type { RunContext } from '../types/runContext.js'
 import type ChangeSet from '../utils/changeSet.js'
 
-export type ProcessorOutcome = Readonly<{ warnings: readonly Error[] }>
+// raw failures: the manager labels them with the processor name
+export type ProcessorOutcome = Readonly<{ warnings: readonly unknown[] }>
 export const emptyOutcome = (): ProcessorOutcome => ({ warnings: [] })
 
 export default abstract class BaseProcessor {

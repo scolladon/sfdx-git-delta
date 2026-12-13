@@ -58,6 +58,14 @@ vi.mock('../../../../src/utils/packageHelper', () => {
   }
 })
 
+const deferred = () => {
+  let resolve: () => void = () => undefined
+  const promise = new Promise<undefined>(done => {
+    resolve = () => done(undefined)
+  })
+  return { promise, resolve }
+}
+
 beforeEach(() => {
   writtenPaths.length = 0
   mockBuildPackageStream.mockResolvedValue()
@@ -86,9 +94,10 @@ describe('PackageGenerator', () => {
       const sut = new PackageGenerator(getContext({ config, metadata }))
 
       // Act
-      await sut.process(changes)
+      const result = await sut.process(changes)
 
       // Assert
+      expect(result).toEqual({ warnings: [] })
       expect(new Set(writtenPaths)).toEqual(
         new Set([
           'test/destructiveChanges/destructiveChanges.xml',
@@ -129,7 +138,7 @@ describe('PackageGenerator', () => {
       expect((thirdCallManifest as Map<string, Set<string>>).size).toBe(0)
     })
 
-    it('When the package manifest cannot be opened, Then process rejects with an OutputWriteError naming that manifest', async () => {
+    it('When the package manifest cannot be opened, Then process resolves with an OutputWriteError warning naming that manifest', async () => {
       // Arrange
       mockCreateWriteStream.mockImplementation((path: string) => {
         writtenPaths.push(path)
@@ -140,16 +149,17 @@ describe('PackageGenerator', () => {
       const sut = new PackageGenerator(getContext({ config, metadata }))
 
       // Act
-      const result = sut.process(changes)
+      const outcome = await sut.process(changes)
 
       // Assert
-      await expect(result).rejects.toBeInstanceOf(OutputWriteError)
-      await expect(result).rejects.toMatchObject({
+      expect(outcome.warnings).toHaveLength(1)
+      expect(outcome.warnings[0]).toBeInstanceOf(OutputWriteError)
+      expect(outcome.warnings[0]).toMatchObject({
         path: 'test/package/package.xml',
       })
     })
 
-    it('When a manifest folder cannot be created, Then process rejects with an OutputWriteError naming the manifest', async () => {
+    it('When a manifest folder cannot be created, Then process resolves with one OutputWriteError warning naming the manifest', async () => {
       // Arrange
       mockMkdir.mockRejectedValueOnce(
         Object.assign(new Error('EEXIST'), { code: 'EEXIST' })
@@ -157,13 +167,65 @@ describe('PackageGenerator', () => {
       const sut = new PackageGenerator(getContext({ config, metadata }))
 
       // Act
-      const result = sut.process(changes)
+      const outcome = await sut.process(changes)
 
       // Assert
-      await expect(result).rejects.toBeInstanceOf(OutputWriteError)
-      await expect(result).rejects.toMatchObject({
+      expect(outcome.warnings).toHaveLength(1)
+      expect(outcome.warnings[0]).toBeInstanceOf(OutputWriteError)
+      expect(outcome.warnings[0]).toMatchObject({
         path: expect.stringMatching(/\.xml$/),
       })
+    })
+
+    it('When every manifest fails to open, Then process resolves with one OutputWriteError per manifest in write order', async () => {
+      // Arrange
+      mockCreateWriteStream.mockImplementation(() =>
+        failingOpenStream('EISDIR')
+      )
+      const sut = new PackageGenerator(getContext({ config, metadata }))
+
+      // Act
+      const outcome = await sut.process(changes)
+
+      // Assert
+      expect(outcome.warnings.map(w => (w as OutputWriteError).path)).toEqual([
+        'test/destructiveChanges/destructiveChanges.xml',
+        'test/package/package.xml',
+        'test/destructiveChanges/package.xml',
+      ])
+    })
+
+    it('When the package manifest fails while the destructive one is still being written, Then process stays pending until every write has settled', async () => {
+      // Arrange
+      const destructiveFolder = deferred()
+      const packageStreamClosed = deferred()
+      mockMkdir.mockImplementation(path =>
+        path === 'test/destructiveChanges'
+          ? destructiveFolder.promise
+          : Promise.resolve(undefined)
+      )
+      mockCreateWriteStream.mockImplementation((path: string) => {
+        if (path !== 'test/package/package.xml') return sinkStream()
+        const stream = failingOpenStream('EISDIR')
+        stream.once('close', packageStreamClosed.resolve)
+        return stream
+      })
+      const sut = new PackageGenerator(getContext({ config, metadata }))
+      let settled = false
+      const markSettled = () => {
+        settled = true
+      }
+
+      // Act
+      const result = sut.process(changes)
+      result.then(markSettled, markSettled)
+      await packageStreamClosed.promise
+      await new Promise(resolve => setImmediate(resolve))
+
+      // Assert
+      expect(settled).toBe(false)
+      destructiveFolder.resolve()
+      expect((await result).warnings).toHaveLength(1)
     })
 
     describe.each([

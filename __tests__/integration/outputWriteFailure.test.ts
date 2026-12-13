@@ -186,4 +186,35 @@ describe('Given output obstacles below a valid output directory', () => {
     )
     expect(await exists(join(output, DESTRUCTIVE_MANIFEST))).toBe(true)
   })
+
+  it('When a directory sits at both manifest paths, Then sgd resolves with one PackageGenerator warning per manifest', async () => {
+    // Arrange
+    const output = await trackedTempDir('sgd-output-write-both-manifests-')
+    await mkdir(join(output, PACKAGE_MANIFEST), { recursive: true })
+    await mkdir(join(output, DESTRUCTIVE_MANIFEST), { recursive: true })
+
+    // Act
+    const work = await sgd(input(output, false))
+
+    // Assert
+    const manifestWarnings = work.warnings.filter(warning =>
+      warning.message.startsWith('PackageGenerator: ')
+    )
+    expect(manifestWarnings).toHaveLength(2)
+    expect(
+      manifestWarnings.every(
+        warning => warning.cause instanceof OutputWriteError
+      )
+    ).toBe(true)
+    expect(
+      manifestWarnings.map(warning => (warning.cause as OutputWriteError).path)
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/package[\\/]package\.xml$/),
+        expect.stringMatching(
+          /destructiveChanges[\\/]destructiveChanges\.xml$/
+        ),
+      ])
+    )
+  })
 })

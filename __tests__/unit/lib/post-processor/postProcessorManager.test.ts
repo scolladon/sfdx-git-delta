@@ -192,6 +192,29 @@ describe('postProcessorManager', () => {
     })
   })
 
+  describe('Given a processor that returns outcome warnings', () => {
+    const raw = new Error('raw failure')
+
+    class WarningProcessor extends BaseProcessor {
+      public override async process(): Promise<ProcessorOutcome> {
+        return { warnings: [raw] }
+      }
+    }
+
+    it('When executeRemaining runs, Then each warning is labelled with the processor name and keeps the raw failure as cause', async () => {
+      // Arrange
+      const sut = new PostProcessorManager()
+      sut.use(new WarningProcessor(getContext({ config: getConfig() })))
+
+      // Act
+      const warnings = await sut.executeRemaining(new ChangeSet())
+
+      // Assert
+      expect(warnings[0]?.message).toBe('WarningProcessor: raw failure')
+      expect(warnings[0]?.cause).toBe(raw)
+    })
+  })
+
   describe('executeRemaining', () => {
     it('Given processors including IncludeProcessor, When executeRemaining, Then skips IncludeProcessor', async () => {
       // Arrange
