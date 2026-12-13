@@ -149,6 +149,17 @@ describe('deepEqualJson', () => {
         true
       )
     })
+
+    it('When arrays of objects differ inside an element, Then returns false', () => {
+      // Arrange
+      const sut = deepEqualJson
+
+      // Act
+      const result = sut([{ a: 1 }, { b: 2 }], [{ a: 1 }, { b: 3 }])
+
+      // Assert
+      expect(result).toBe(false)
+    })
   })
 
   describe('Given objects', () => {
