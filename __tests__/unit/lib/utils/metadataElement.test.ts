@@ -1,5 +1,5 @@
 'use strict'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
@@ -850,6 +850,57 @@ describe('MetadataElement', () => {
       )
       expect(sut.pathAfterType[0]).toBe('MyComponent')
       expect(sut.pathAfterType).toHaveLength(2)
+    })
+  })
+
+  describe('Given a scan whose component is not found and the type directory is absent', () => {
+    it('When fromScan, Then the parent is the segment two before the last one', () => {
+      // Arrange
+      const path = 'x/y/z/file.txt'
+
+      // Act
+      const sut = MetadataElement.fromScan(
+        path,
+        staticResourceType,
+        globalMetadata,
+        'NonExistent'
+      )
+
+      // Assert
+      expect(sut.parentName).toBe('y')
+    })
+  })
+
+  describe('Given a meta file without any extension before the meta suffix', () => {
+    it('When reading componentName, Then the meta suffix is removed and nothing is appended', () => {
+      // Arrange
+      const path = 'force-app/main/default/classes/Foo-meta.xml'
+      const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
+
+      // Act
+      const result = sut.componentName
+
+      // Assert
+      expect(result).toBe('Foo')
+    })
+  })
+
+  describe('Given a type without parentXmlName', () => {
+    it('When getParentType, Then the repository is not queried', () => {
+      // Arrange
+      const getByXmlName = vi.spyOn(globalMetadata, 'getByXmlName')
+      const sut = MetadataElement.fromPath(
+        'force-app/main/default/classes/MyClass.cls',
+        apexClassType,
+        globalMetadata
+      )!
+
+      // Act
+      sut.getParentType()
+
+      // Assert
+      expect(getByXmlName).not.toHaveBeenCalled()
+      getByXmlName.mockRestore()
     })
   })
 })

@@ -109,6 +109,26 @@ describe('Given metadata definitions', () => {
     })
   })
 
+  it('When resolving an object translation file, Then it resolves to the pruneOnly CustomObjectTranslation entry', async () => {
+    // Arrange
+    const sut = await getDefinition({})
+
+    // Act
+    const result = sut.get(
+      'force-app/main/default/objectTranslations/Account-fr/Account-fr.objectTranslation-meta.xml'
+    )
+
+    // Assert
+    expect(result).toEqual({
+      directoryName: 'objectTranslations',
+      inFolder: false,
+      metaFile: false,
+      suffix: 'objectTranslation',
+      xmlName: 'CustomObjectTranslation',
+      pruneOnly: true,
+    })
+  })
+
   it('Given SDR returns version, When getLatestSupportedVersion, Then returns parsed number', async () => {
     // Arrange
     vi.spyOn(SDRMetadataAdapter, 'getLatestApiVersion').mockResolvedValue('58')
@@ -212,6 +232,75 @@ describe('Given metadata definitions', () => {
 
     // Assert
     expect(otherInFileAttributes).toBe(inFileAttributes)
+  })
+
+  it('Given a populated cache, When getInFileAttributes is called again, Then the repository is not scanned again', () => {
+    // Arrange
+    const metadata = new MetadataRepositoryImpl([
+      {
+        directoryName: 'workflows.alerts',
+        inFolder: false,
+        metaFile: false,
+        xmlName: 'WorkflowAlert',
+        xmlTag: 'alerts',
+        key: 'fullName',
+      },
+    ])
+    getInFileAttributes(metadata)
+    const valuesSpy = vi.spyOn(metadata, 'values')
+
+    // Act
+    getInFileAttributes(metadata)
+
+    // Assert
+    expect(valuesSpy).not.toHaveBeenCalled()
+  })
+
+  it('Given types without xmlTag, When getInFileAttributes, Then they are neither listed nor flagged unpackable', () => {
+    // Arrange
+    const metadata = new MetadataRepositoryImpl([
+      {
+        directoryName: 'translations',
+        inFolder: false,
+        metaFile: false,
+        xmlName: 'Translations',
+      },
+      {
+        directoryName: 'workflows.alerts',
+        inFolder: false,
+        metaFile: false,
+        xmlName: 'WorkflowAlert',
+        xmlTag: 'alerts',
+        key: 'fullName',
+      },
+    ])
+
+    // Act
+    const sut = getInFileAttributes(metadata)
+
+    // Assert
+    expect([...sut.keys()]).toEqual(['alerts'])
+    expect(isPackable('Translations')).toBe(true)
+  })
+
+  it('Given an excluded type without xmlName, When getInFileAttributes, Then no packability is registered for it', () => {
+    // Arrange
+    const metadata = new MetadataRepositoryImpl([
+      {
+        directoryName: 'noXmlName',
+        inFolder: false,
+        metaFile: false,
+        xmlTag: 'noXmlName',
+        excluded: true,
+      } as unknown as Metadata,
+    ])
+    getInFileAttributes(metadata)
+
+    // Act
+    const result = isPackable(undefined as unknown as string)
+
+    // Assert
+    expect(result).toBe(true)
   })
 
   it('isPackable', () => {
@@ -402,6 +491,22 @@ describe('Given metadata definitions', () => {
     expect(thrown!.message).toContain(
       "Invalid additional metadata registry file 'path/to/registry.json'"
     )
+  })
+
+  it('Given additional registry with several violations, When getDefinition, Then the issues are listed one per line', async () => {
+    // Arrange
+    const readFileSpy = vi
+      .spyOn(fsUtils, 'readFile')
+      .mockResolvedValue('[{"suffix": "thing"}]')
+
+    // Act
+    const result = getDefinition({
+      additionalMetadataRegistryPath: 'path/to/registry.json',
+    })
+
+    // Assert
+    await expect(result).rejects.toThrow(/\n {2}- 0\.xmlName: .*\n {2}- 0\./s)
+    readFileSpy.mockRestore()
   })
 
   it('getSharedFolderMetadata', async () => {
