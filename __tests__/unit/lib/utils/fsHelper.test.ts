@@ -12,7 +12,6 @@ import {
   grepContentMatching,
   grepContentUnder,
   pathExists,
-  readDirs,
   readPathFromGit,
 } from '../../../../src/utils/fsHelper'
 import { getContext, getWork } from '../../../__utils__/testWork'
@@ -36,7 +35,7 @@ vi.mock('../../../../src/adapter/GitAdapter', () => {
   }
 })
 
-// pathExists/readDirs no longer go through GitAdapter — they read the
+// pathExists/fileExists no longer go through GitAdapter — they read the
 // run-owned TreeReader directly. Each method takes the revision as its own
 // first argument now, so assertions pin the revision at the call site
 // instead of through a separate holder lookup.
@@ -131,65 +130,6 @@ describe('readPathFromGit', () => {
 
       // Assert — debug must have been called once for the error
       expect(debugSpy).toHaveBeenCalledOnce()
-    })
-  })
-})
-
-describe('readDirs', () => {
-  describe('when path exist', () => {
-    const dir = 'dir/'
-    const file = 'test.js'
-    beforeEach(() => {
-      // Arrange
-      mockFilesUnder.mockImplementation(() => [`${dir}${file}`])
-    })
-    it('should return the file', async () => {
-      // Act
-      const dirContent = await readDirs(
-        dir,
-        getContext({ config: work.config, trees: treeReader })
-      )
-
-      // Assert
-      expect(dirContent).toEqual(expect.arrayContaining([`${dir}${file}`]))
-      expect(mockFilesUnder).toHaveBeenCalled()
-    })
-
-    it('should work with an array of paths', async () => {
-      // Arrange
-      const paths = ['dir1/', 'dir2/']
-      mockFilesUnder.mockImplementation(() => [
-        'dir1/file1.js',
-        'dir2/file2.js',
-      ])
-
-      // Act
-      const dirContent = await readDirs(
-        paths,
-        getContext({ config: work.config, trees: treeReader })
-      )
-
-      // Assert
-      expect(dirContent).toEqual(
-        expect.arrayContaining(['dir1/file1.js', 'dir2/file2.js'])
-      )
-      expect(mockFilesUnder).toHaveBeenCalledWith(work.config.to, paths)
-    })
-  })
-
-  describe('when the underlying reader degrades to empty for an unindexed revision', () => {
-    it('returns an empty array, unchanged', async () => {
-      // Arrange
-      const unbuiltTreeReader = createTreeReader(new Map())
-
-      // Act
-      const dirContent = await readDirs(
-        'dir',
-        getContext({ config: work.config, trees: unbuiltTreeReader })
-      )
-
-      // Assert
-      expect(dirContent).toEqual([])
     })
   })
 })

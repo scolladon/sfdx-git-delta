@@ -192,9 +192,9 @@ export default async (configInput: ConfigInput): Promise<Work> => {
 
     // Known as soon as the tree reader is built, but raised here with the
     // rest of the warnings for a single review point. Only `to` is
-    // warn-worthy: it is the revision every liveness read (pathExists,
-    // readDirs) resolves through, so its degrade is what lets a live
-    // container land in destructiveChanges.xml. `from` feeds deep-path
+    // warn-worthy: it is the revision every liveness read (pathExists)
+    // resolves through, so its degrade is what lets a live container land
+    // in destructiveChanges.xml. `from` feeds deep-path
     // member-name resolution and change kinds; a degraded `from` only turns
     // a modify into an add, never a manifest entry.
     const treeIndexWarnings = warnIf(

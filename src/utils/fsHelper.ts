@@ -36,11 +36,6 @@ export const fileExists = async (
   ctx: RunContext
 ): Promise<boolean> => ctx.trees.fileExists(ctx.config.to, path)
 
-export const readDirs = async (
-  paths: string | string[],
-  ctx: RunContext
-): Promise<string[]> => ctx.trees.filesUnder(ctx.config.to, paths)
-
 export const grepContentUnder = async (
   pattern: string,
   path: string | string[],
