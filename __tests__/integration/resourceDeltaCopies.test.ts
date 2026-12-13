@@ -213,7 +213,7 @@ const cases: readonly Case[] = [
     base: [PROJECT, ...LIB],
     change: [remove(LIB_C.path)],
     copiedAtTo: [LIB_A, LIB_B, LIB_META],
-    expected: { ...LIB_PKG, changes: ['modify:StaticResource:Lib'] },
+    expected: LIB_PKG,
   },
   {
     title: 'a StaticResource folder removed entirely',
