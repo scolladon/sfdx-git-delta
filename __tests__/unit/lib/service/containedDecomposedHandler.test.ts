@@ -1,11 +1,14 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TreeIndex } from '../../../../src/adapter/treeIndex'
+import { createTreeReader } from '../../../../src/adapter/treeReader'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import ContainedDecomposedHandler from '../../../../src/service/containedDecomposedHandler'
 import type { Config } from '../../../../src/types/config'
 import {
+  ChangeKind,
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
@@ -479,5 +482,77 @@ describe('ContainedDecomposedHandler', () => {
       ).toBe(true)
       expect(result.warnings).toHaveLength(0)
     })
+  })
+})
+
+describe('Given a file added to a holder the from revision holds files under', () => {
+  const FROM = 'sha-from'
+  const HOLDER = 'force-app/main/default/permissionsets/Admin'
+  const heldFile = `${HOLDER}/objectSettings/Account.objectSettings-meta.xml`
+
+  const collectAdded = async (
+    addedPath: string,
+    fromPaths: readonly string[] = [heldFile]
+  ) => {
+    const index = new TreeIndex()
+    for (const path of fromPaths) index.add(path)
+    const fromConfig = { ...config, from: FROM }
+    const ctx = getContext({
+      config: fromConfig,
+      trees: createTreeReader(new Map([[FROM, index]])),
+    })
+    const { changeType, element } = createElement(
+      `A       ${addedPath}`,
+      globalMetadata.get('permissionsets')!,
+      globalMetadata
+    )
+    const sut = new ContainedDecomposedHandler(changeType, element, ctx)
+    return elementsOf(await sut.collect())
+  }
+
+  it('When a decomposed file is added, Then the permission set is modify', async () => {
+    // Arrange
+    const added = `${HOLDER}/classAccesses/MyClass.classAccess-meta.xml`
+
+    // Act
+    const result = await collectAdded(added)
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Modify)
+  })
+
+  it('When a non-decomposed permission set is added, Then it is add', async () => {
+    // Arrange
+    const added =
+      'force-app/main/default/permissionsets/Admin.permissionset-meta.xml'
+
+    // Act
+    const result = await collectAdded(added)
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Add)
+  })
+
+  it('When a decomposed file is added and the from revision holds no file, Then the permission set is add', async () => {
+    // Arrange
+    const added = `${HOLDER}/classAccesses/MyClass.classAccess-meta.xml`
+
+    // Act
+    const result = await collectAdded(added, [])
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Add)
+  })
+
+  it('When a decomposed file is added and the from revision only holds a holder whose name starts the same, Then the permission set is add', async () => {
+    // Arrange
+    const added = `${HOLDER}/classAccesses/MyClass.classAccess-meta.xml`
+    const sibling = `${HOLDER}2/objectSettings/Account.objectSettings-meta.xml`
+
+    // Act
+    const result = await collectAdded(added, [sibling])
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Add)
   })
 })

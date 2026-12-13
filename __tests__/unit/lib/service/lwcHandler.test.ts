@@ -1,6 +1,8 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TreeIndex } from '../../../../src/adapter/treeIndex'
+import { createTreeReader } from '../../../../src/adapter/treeReader'
 import {
   ADDITION,
   DELETION,
@@ -11,6 +13,7 @@ import { getDefinition } from '../../../../src/metadata/metadataManager'
 import LwcHandler from '../../../../src/service/lwcHandler'
 import type { Config } from '../../../../src/types/config'
 import {
+  ChangeKind,
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
@@ -238,5 +241,36 @@ describe('lwcHandler', () => {
         },
       ])
     })
+  })
+})
+
+describe('Given a css added to a bundle the from revision holds', () => {
+  const FROM = 'from-revision'
+  let globalMetadata: MetadataRepository
+  beforeAll(async () => {
+    globalMetadata = await getDefinition({})
+  })
+
+  it('When collect, Then the package element is modify', async () => {
+    // Arrange
+    const index = new TreeIndex()
+    index.add(entityPath)
+    const trees = createTreeReader(new Map([[FROM, index]]))
+    const context = getContext({ config: { ...config, from: FROM }, trees })
+    const { changeType, element: el } = createElement(
+      `${ADDITION}       ${basePath}/${element}/${element}.css`,
+      objectType,
+      globalMetadata
+    )
+    const sut = new LwcHandler(changeType, el, context)
+
+    // Act
+    const result = await sut.collect()
+
+    // Assert
+    const [pkg] = elementsOf(result).filter(
+      e => e.target === ManifestTarget.Package
+    )
+    expect(pkg.changeKind).toBe(ChangeKind.Modify)
   })
 })

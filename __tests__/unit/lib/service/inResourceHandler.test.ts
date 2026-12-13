@@ -1,12 +1,15 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TreeIndex } from '../../../../src/adapter/treeIndex'
+import { createTreeReader } from '../../../../src/adapter/treeReader'
 import { METAFILE_SUFFIX } from '../../../../src/constant/metadataConstants'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import InResourceHandler from '../../../../src/service/inResourceHandler'
 import type { Config } from '../../../../src/types/config'
 import {
+  ChangeKind,
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
@@ -648,5 +651,62 @@ describe('InResourceHandler', () => {
         ).toBe(true)
       })
     })
+  })
+})
+
+describe('Given a file added to a static resource the from revision holds', () => {
+  const FROM = 'from-revision'
+  const resourceDir = 'force-app/main/default/staticresources/Lib'
+  const addedLine = `A       ${resourceDir}/d.js`
+  let globalMetadata: MetadataRepository
+  beforeAll(async () => {
+    globalMetadata = await getDefinition({})
+  })
+
+  const collectWith = async (heldPaths: string[], useIndex: boolean) => {
+    const index = new TreeIndex()
+    for (const path of heldPaths) index.add(path)
+    const fromConfig = { ...config, from: FROM }
+    const context = useIndex
+      ? getContext({
+          config: fromConfig,
+          trees: createTreeReader(new Map([[FROM, index]])),
+        })
+      : getContext({ config: fromConfig })
+    const { changeType, element } = createElement(
+      addedLine,
+      staticResourceType,
+      globalMetadata
+    )
+    const sut = new InResourceHandler(changeType, element, context)
+    const result = await sut.collect()
+    return elementsOf(result).filter(e => e.target === ManifestTarget.Package)
+  }
+
+  it('When collect, Then the package element is modify', async () => {
+    // Arrange & Act
+    const result = await collectWith([`${resourceDir}/a.js`], true)
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Modify)
+  })
+
+  it('When the resource is absent at from, Then the package element is add', async () => {
+    // Arrange & Act
+    const result = await collectWith(
+      ['force-app/main/default/staticresources/Other/a.js'],
+      true
+    )
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Add)
+  })
+
+  it('When from is not indexed, Then the package element is add', async () => {
+    // Arrange & Act
+    const result = await collectWith([], false)
+
+    // Assert
+    expect(result[0].changeKind).toBe(ChangeKind.Add)
   })
 })

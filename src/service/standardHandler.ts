@@ -8,6 +8,7 @@ import type {
   AddKind,
   CopyOperation,
   HandlerResult,
+  ManifestElement,
 } from '../types/handlerResult.js'
 import {
   ChangeKind,
@@ -16,17 +17,12 @@ import {
   ManifestTarget,
 } from '../types/handlerResult.js'
 import type { RunContext } from '../types/runContext.js'
+import { comparisonName } from '../utils/comparisonName.js'
 import { getErrorMessage, wrapError } from '../utils/errorUtils.js'
 import { fileExists } from '../utils/fsHelper.js'
 import { log } from '../utils/LoggingDecorator.js'
 import { Logger, lazy } from '../utils/LoggingService.js'
 import type { MetadataElement } from '../utils/metadataElement.js'
-
-const CHANGE_KIND_BY_GIT_TYPE: Readonly<Record<string, AddKind>> = {
-  [ADDITION]: ChangeKind.Add,
-  [MODIFICATION]: ChangeKind.Modify,
-  [DELETION]: ChangeKind.Delete,
-}
 
 /**
  * Strategy pattern base for metadata type handlers.
@@ -119,18 +115,44 @@ export default class StandardHandler {
     return false
   }
 
-  protected _collectManifestElement(target: ManifestTarget) {
+  protected _collectManifestElement(target: ManifestTarget): ManifestElement {
     return {
       target,
       ...this.getElementDescriptor(),
-      changeKind: this._getChangeKind(),
+      changeKind: this._getChangeKind(target),
     }
   }
 
-  protected _getChangeKind(): AddKind {
-    // collect()'s switch guarantees changeType is ADDITION | MODIFICATION |
-    // DELETION before _collectManifestElement runs, so the lookup always hits.
-    return CHANGE_KIND_BY_GIT_TYPE[this.changeType]!
+  protected _getChangeKind(target: ManifestTarget): AddKind {
+    if (this.changeType === DELETION) return this._deletionKind(target)
+    if (this.changeType === ADDITION) return this._additionKind()
+    return ChangeKind.Modify
+  }
+
+  private _additionKind(): AddKind {
+    return this._heldAtFrom() ? ChangeKind.Modify : ChangeKind.Add
+  }
+
+  // The component moved here: a deletion of one of its files at another path
+  // was cancelled against this addition.
+  protected _heldAtFrom(): boolean {
+    return this._wasRelocated(this.element.fullPath)
+  }
+
+  // The size read keeps the common run (nothing relocated) free of the
+  // name computation on every added line.
+  protected _wasRelocated(path: string): boolean {
+    const { relocated, metadata } = this.ctx
+    if (relocated.size === 0) return false
+    return relocated.has(comparisonName(metadata, path))
+  }
+
+  // A packaged element born from a deleted file is a redeploy: `to` still
+  // holds the component and `from` held it.
+  private _deletionKind(target: ManifestTarget): AddKind {
+    return target === ManifestTarget.Package
+      ? ChangeKind.Modify
+      : ChangeKind.Delete
   }
 
   protected _collectCopyWithMetaFile(

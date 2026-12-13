@@ -211,7 +211,7 @@ describe('ChangeSet', () => {
   })
 
   describe('Given mixed entries', () => {
-    it('When reading byChangeKind, Then the delete bucket is already coalesced', () => {
+    it('When reading byChangeKind, Then a member voted add and delete is listed once, under modify', () => {
       // Arrange
       const sut = ChangeSet.from([
         {
@@ -238,8 +238,199 @@ describe('ChangeSet', () => {
       const view = sut.byChangeKind()
 
       // Assert
-      expect(view[ChangeKind.Add].get('ApexClass')).toEqual(new Set(['Foo']))
+      expect(view[ChangeKind.Add].has('ApexClass')).toBe(false)
+      expect(view[ChangeKind.Modify].get('ApexClass')).toEqual(new Set(['Foo']))
       expect(view[ChangeKind.Delete].get('ApexClass')).toEqual(new Set(['Bar']))
+    })
+  })
+
+  describe('Given a member voted add and modify', () => {
+    it('When reading byChangeKind, Then it is listed once, under modify', () => {
+      // Arrange
+      const sut = ChangeSet.from([
+        {
+          target: ManifestTarget.Package,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Add,
+        },
+        {
+          target: ManifestTarget.Package,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Modify,
+        },
+      ])
+
+      // Act
+      const view = sut.byChangeKind()
+
+      // Assert
+      expect(view[ChangeKind.Add].has('ApexClass')).toBe(false)
+      expect(view[ChangeKind.Modify].get('ApexClass')).toEqual(new Set(['Foo']))
+      expect(view[ChangeKind.Delete].has('ApexClass')).toBe(false)
+    })
+  })
+
+  describe('Given a member voted add on the package target and delete on the destructive target', () => {
+    it('When reading toElements, Then each target carries the member once with the folded kind modify', () => {
+      // Arrange
+      const sut = ChangeSet.from([
+        {
+          target: ManifestTarget.Package,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Add,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Delete,
+        },
+      ])
+
+      // Act
+      const result = sut.toElements()
+
+      // Assert
+      expect(result).toEqual([
+        {
+          target: ManifestTarget.Package,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Modify,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Modify,
+        },
+      ])
+    })
+  })
+
+  describe('Given a member voted modify and delete', () => {
+    it('When reading byChangeKind, Then it is listed once, under modify', () => {
+      // Arrange
+      const sut = ChangeSet.from([
+        {
+          target: ManifestTarget.Package,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Modify,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Delete,
+        },
+      ])
+
+      // Act
+      const view = sut.byChangeKind()
+
+      // Assert
+      expect(view[ChangeKind.Modify].get('ApexClass')).toEqual(new Set(['Foo']))
+      expect(view[ChangeKind.Delete].has('ApexClass')).toBe(false)
+    })
+  })
+
+  describe('Given a member voted delete twice', () => {
+    it('When reading byChangeKind, Then it is listed under delete only', () => {
+      // Arrange
+      const sut = ChangeSet.from([
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Delete,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Delete,
+        },
+      ])
+
+      // Act
+      const view = sut.byChangeKind()
+
+      // Assert
+      expect(view[ChangeKind.Delete].get('ApexClass')).toEqual(new Set(['Foo']))
+      expect(view[ChangeKind.Modify].has('ApexClass')).toBe(false)
+    })
+  })
+
+  describe('Given conflicting votes and the same members with uniform votes', () => {
+    it('When reading the deploy views, Then forPackageManifest, forDestructiveManifest and undeletableDeletions are equal', () => {
+      // Arrange
+      const deployViewsOf = (changes: ChangeSet) => ({
+        pkg: changes.forPackageManifest(),
+        destructive: changes.forDestructiveManifest(),
+        undeletable: changes.undeletableDeletions(),
+      })
+      const sut = ChangeSet.from([
+        {
+          target: ManifestTarget.Package,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Add,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Delete,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Bar',
+          changeKind: ChangeKind.Delete,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'CustomObject',
+          member: 'Gone',
+          changeKind: ChangeKind.Delete,
+        },
+      ])
+      const uniform = ChangeSet.from([
+        {
+          target: ManifestTarget.Package,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Modify,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Foo',
+          changeKind: ChangeKind.Modify,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'ApexClass',
+          member: 'Bar',
+          changeKind: ChangeKind.Delete,
+        },
+        {
+          target: ManifestTarget.DestructiveChanges,
+          type: 'CustomObject',
+          member: 'Gone',
+          changeKind: ChangeKind.Delete,
+        },
+      ])
+
+      // Act
+      const result = deployViewsOf(sut)
+
+      // Assert
+      expect(result).toEqual(deployViewsOf(uniform))
     })
   })
 
@@ -268,14 +459,11 @@ describe('ChangeSet', () => {
     })
   })
 
-  describe('Given a non-conventional (target, changeKind) pair (e.g. InFileHandler stamping a deleted container as Package+Delete to preserve surviving sub-elements)', () => {
+  describe('Given a non-conventional (target, changeKind) pair (a deleted container stamped as Package+Delete)', () => {
     it('When reading the xml and JSON views, Then the xml manifests route on target (package) while byChangeKind routes on changeKind (delete)', () => {
-      // Arrange — ManifestElement carries both axes explicitly so callers
-      // that diverge from the conventional Delete → DestructiveChanges
-      // pairing can stamp Package+Delete. This is the case InFileHandler
-      // hits when a CustomLabels container file is deleted but some
-      // children survive: the deployment manifest must keep it in
-      // package.xml while reviewers still see a delete in the JSON.
+      // Arrange — ManifestElement carries both axes explicitly, so a caller
+      // can stamp a pair that diverges from Delete → DestructiveChanges:
+      // the deployment manifest follows the target, the review view the kind.
       const sut = ChangeSet.from([
         {
           target: ManifestTarget.Package,
@@ -846,6 +1034,150 @@ describe('ChangeSet', () => {
       expect(result.get('Bot')).toEqual(new Set(['X']))
       expect(result.has('BotVersion')).toBe(false)
       expect(result.has('RecordType')).toBe(false)
+    })
+  })
+
+  describe('Given a rename whose target is voted modify', () => {
+    const elementsOf = (): ManifestElement[] => [
+      {
+        target: ManifestTarget.Package,
+        type: 'LightningComponentBundle',
+        member: 'b',
+        changeKind: ChangeKind.Modify,
+      },
+      {
+        target: ManifestTarget.DestructiveChanges,
+        type: 'LightningComponentBundle',
+        member: 'a',
+        changeKind: ChangeKind.Delete,
+      },
+    ]
+    const rename = {
+      type: 'LightningComponentBundle',
+      from: 'a',
+      to: 'b',
+    }
+
+    it('When reading byChangeKind, Then the rename is dropped and the members stay in their buckets', () => {
+      // Arrange
+      const sut = ChangeSet.from(elementsOf(), [rename])
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].size).toBe(0)
+      expect(result[ChangeKind.Modify].get(rename.type)).toEqual(new Set(['b']))
+      expect(result[ChangeKind.Delete].get(rename.type)).toEqual(new Set(['a']))
+    })
+  })
+
+  describe('Given a rename whose target is voted modify and whose source has no element', () => {
+    it('When reading the views, Then the review view reports no rename and the deploy view still destructs the source', () => {
+      // Arrange
+      const sut = ChangeSet.from(
+        [
+          {
+            target: ManifestTarget.Package,
+            type: 'LightningComponentBundle',
+            member: 'b',
+            changeKind: ChangeKind.Modify,
+          },
+        ],
+        [{ type: 'LightningComponentBundle', from: 'a', to: 'b' }]
+      )
+
+      // Act
+      const review = sut.byChangeKind()
+      const destructive = sut.forDestructiveManifest()
+
+      // Assert
+      expect(review[ChangeKind.Rename].size).toBe(0)
+      expect(destructive.get('LightningComponentBundle')).toEqual(
+        new Set(['a'])
+      )
+    })
+  })
+
+  describe('Given a rename whose source is voted modify', () => {
+    const elementsOf = (): ManifestElement[] => [
+      {
+        target: ManifestTarget.Package,
+        type: 'LightningComponentBundle',
+        member: 'a',
+        changeKind: ChangeKind.Modify,
+      },
+      {
+        target: ManifestTarget.Package,
+        type: 'LightningComponentBundle',
+        member: 'b',
+        changeKind: ChangeKind.Add,
+      },
+    ]
+    const rename = {
+      type: 'LightningComponentBundle',
+      from: 'a',
+      to: 'b',
+    }
+
+    it('When reading byChangeKind, Then the rename is dropped and the members stay in their buckets', () => {
+      // Arrange
+      const sut = ChangeSet.from(elementsOf(), [rename])
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].size).toBe(0)
+      expect(result[ChangeKind.Modify].get(rename.type)).toEqual(new Set(['a']))
+      expect(result[ChangeKind.Add].get(rename.type)).toEqual(new Set(['b']))
+    })
+  })
+
+  describe('Given a rename whose target is voted add and source voted delete', () => {
+    it('When reading byChangeKind, Then the rename is kept and Add and Delete are empty', () => {
+      // Arrange
+      const sut = ChangeSet.from(
+        [
+          {
+            target: ManifestTarget.Package,
+            type: 'ApexClass',
+            member: 'New',
+            changeKind: ChangeKind.Add,
+          },
+          {
+            target: ManifestTarget.DestructiveChanges,
+            type: 'ApexClass',
+            member: 'Old',
+            changeKind: ChangeKind.Delete,
+          },
+        ],
+        [{ type: 'ApexClass', from: 'Old', to: 'New' }]
+      )
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].get('ApexClass')?.size).toBe(1)
+      expect(result[ChangeKind.Add].size).toBe(0)
+      expect(result[ChangeKind.Delete].size).toBe(0)
+    })
+  })
+
+  describe('Given a rename with no element for its members', () => {
+    it('When reading byChangeKind, Then the rename is kept', () => {
+      // Arrange
+      const sut = ChangeSet.from(
+        [],
+        [{ type: 'ApexClass', from: 'Old', to: 'New' }]
+      )
+
+      // Act
+      const result = sut.byChangeKind()
+
+      // Assert
+      expect(result[ChangeKind.Rename].get('ApexClass')?.size).toBe(1)
     })
   })
 })

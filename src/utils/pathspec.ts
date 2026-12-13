@@ -7,11 +7,7 @@ declare const PATHSPEC_BRAND: unique symbol
 export type Pathspec = string & { readonly [PATHSPEC_BRAND]: true }
 
 export type SourceDirRejectionReason =
-  | 'empty'
-  | 'magic'
-  | 'wildcard'
-  | 'absolute'
-  | 'escapes'
+  'empty' | 'magic' | 'wildcard' | 'absolute' | 'escapes'
 
 export type SourceDirRejection = Readonly<{
   value: string

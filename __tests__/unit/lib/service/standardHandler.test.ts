@@ -18,6 +18,7 @@ import {
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
+import { comparisonName } from '../../../../src/utils/comparisonName'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
 import { getConfig, getContext } from '../../../__utils__/testWork'
@@ -146,6 +147,129 @@ describe(`StandardHandler`, () => {
       })
       expect(result.copies).toEqual([])
       expect(result.warnings).toEqual([])
+    })
+
+    describe('Given a deleted file whose component is redeployed', () => {
+      class RedeployingHandler extends StandardHandler {
+        override async collectDeletion() {
+          return this.collectModification()
+        }
+      }
+
+      it('When collect, Then the package element is modify', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${DELETION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const sut = new RedeployingHandler(
+          changeType,
+          element,
+          getContext({ config })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(elementsOf(result)[0]).toEqual({
+          target: ManifestTarget.Package,
+          type: classType.xmlName,
+          member: entity,
+          changeKind: ChangeKind.Modify,
+        })
+      })
+    })
+
+    describe('Given an addition whose component moved', () => {
+      it('When collect, Then the package element is modify', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${ADDITION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const sut = new StandardHandler(
+          changeType,
+          element,
+          getContext({
+            config,
+            metadata: globalMetadata,
+            relocated: new Set([comparisonName(globalMetadata, entityPath)]),
+          })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Modify)
+      })
+    })
+
+    describe('Given an addition and no moved component', () => {
+      it('When collect, Then no comparison name is computed and the element is add', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${ADDITION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const lookup = vi.spyOn(globalMetadata, 'getFullyQualifiedName')
+        lookup.mockClear()
+        const sut = new StandardHandler(
+          changeType,
+          element,
+          getContext({ config, metadata: globalMetadata })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(lookup).not.toHaveBeenCalled()
+        expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Add)
+      })
+    })
+
+    describe('Given an addition while another component moved', () => {
+      it('When collect, Then the element is add', async () => {
+        // Arrange
+        config.to = 'sha123'
+        const line = `${ADDITION}       ${entityPath}`
+        const { changeType, element } = createElement(
+          line,
+          classType,
+          globalMetadata
+        )
+        const sut = new StandardHandler(
+          changeType,
+          element,
+          getContext({
+            config,
+            metadata: globalMetadata,
+            relocated: new Set([
+              comparisonName(
+                globalMetadata,
+                'force-app/main/default/classes/Another.cls'
+              ),
+            ]),
+          })
+        )
+
+        // Act
+        const result = await sut.collect()
+
+        // Assert
+        expect(elementsOf(result)[0].changeKind).toBe(ChangeKind.Add)
+      })
     })
 
     it('Given modification, When collect is called, Then returns same result as addition', async () => {

@@ -30,6 +30,11 @@ import {
 // reached — this bucket runs behind an unreachable proxy.
 const API_VERSION = 60
 
+// A suite that runs every pair of states of a fixture kit leaves thousands of
+// output directories to the teardown hook. Removing them outran the default
+// 10 s hook budget on Windows while every test had passed.
+const TEARDOWN_BUDGET_MS = 120_000
+
 export type Outcome = {
   pkg: string[]
   destructive: string[]
@@ -175,7 +180,7 @@ export const usePureMoveHarness = (label: string): PureMoveHarness => {
     await Promise.all(
       tempDirs.map(dir => rm(dir, { recursive: true, force: true }))
     )
-  })
+  }, TEARDOWN_BUDGET_MS)
 
   const runSgd = async (run: Run, overrides: Partial<ConfigInput> = {}) => {
     const input: ConfigInput = {

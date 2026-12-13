@@ -1,4 +1,8 @@
-import { NO_UNIONS, type RunContext } from '../../../lib/types/runContext.js'
+import {
+  NO_RELOCATIONS,
+  NO_UNIONS,
+  type RunContext,
+} from '../../../lib/types/runContext.js'
 import { createParentDiffMemo } from '../../../lib/utils/metadataDiff/parentDiffMemo.js'
 
 export type BenchContextFields = Pick<
@@ -10,5 +14,6 @@ export type BenchContextFields = Pick<
 export const benchContext = (fields: BenchContextFields): RunContext => ({
   ...fields,
   unions: NO_UNIONS,
+  relocated: NO_RELOCATIONS,
   parentDiffs: createParentDiffMemo(),
 })

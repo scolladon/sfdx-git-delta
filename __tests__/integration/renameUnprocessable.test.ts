@@ -250,7 +250,7 @@ describe('Given the CustomLabels file renamed', () => {
     }
   })
 
-  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and L1 is only reported as added', async () => {
+  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and L1 is only reported as modified', async () => {
     // Arrange
     const to = refs.labelsFileRenamed
 
@@ -261,7 +261,8 @@ describe('Given the CustomLabels file renamed', () => {
     expect(on.packageXml).toBe(off.packageXml)
     expect(on.destructiveXml).toBe(off.destructiveXml)
     expect(payload[ChangeKind.Rename]['CustomLabel']).toBeUndefined()
-    expect(payload[ChangeKind.Add]['CustomLabel']).toEqual(['L1'])
+    expect(payload[ChangeKind.Add]['CustomLabel']).toBeUndefined()
+    expect(payload[ChangeKind.Modify]['CustomLabel']).toEqual(['L1'])
     expect(payload[ChangeKind.Delete]['CustomLabel']).toBeUndefined()
   })
 })
@@ -285,7 +286,7 @@ describe('Given an Apex class renamed by case only', () => {
     }
   })
 
-  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and a is only reported as added', async () => {
+  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and a is only reported as modified', async () => {
     // Arrange
     const to = refs.classCaseRenamed
 
@@ -296,7 +297,8 @@ describe('Given an Apex class renamed by case only', () => {
     expect(on.packageXml).toBe(off.packageXml)
     expect(on.destructiveXml).toBe(off.destructiveXml)
     expect(payload[ChangeKind.Rename]['ApexClass']).toBeUndefined()
-    expect(payload[ChangeKind.Add]['ApexClass']).toEqual(['a'])
+    expect(payload[ChangeKind.Add]['ApexClass']).toBeUndefined()
+    expect(payload[ChangeKind.Modify]['ApexClass']).toEqual(['a'])
     expect(payload[ChangeKind.Delete]['ApexClass']).toBeUndefined()
   })
 })

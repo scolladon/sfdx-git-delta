@@ -52,6 +52,46 @@ describe('computeTreeIndexScope', () => {
     })
   })
 
+  describe('Given a bot version diff line', () => {
+    const lines = [
+      'A\tforce-app/main/default/bots/TestBot/v1.botVersion-meta.xml',
+    ]
+
+    it('When computed for a run that writes a changes manifest, Then returns the bots type directory', () => {
+      // Act
+      const sut = computeTreeIndexScope(lines, metadata, {
+        changesManifest: 'changes.json',
+      })
+
+      // Assert
+      expect(sut.has('force-app/main/default/bots')).toBe(true)
+      expect(sut.size).toBe(1)
+    })
+
+    it('When computed for a run that writes no changes manifest, Then returns empty set', () => {
+      // Act
+      const sut = computeTreeIndexScope(lines, metadata)
+
+      // Assert
+      expect(sut.size).toBe(0)
+    })
+  })
+
+  describe('Given a standard type diff line and a run that writes a changes manifest', () => {
+    it('When computed, Then returns empty set', () => {
+      // Arrange
+      const lines = ['A\tforce-app/main/default/classes/MyClass.cls']
+
+      // Act
+      const sut = computeTreeIndexScope(lines, metadata, {
+        changesManifest: 'changes.json',
+      })
+
+      // Assert
+      expect(sut.size).toBe(0)
+    })
+  })
+
   describe('Given LWC type diff lines (bundle adapter)', () => {
     it('When computed, Then returns type directory', () => {
       // Arrange

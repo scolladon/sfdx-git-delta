@@ -29,6 +29,15 @@ export default class ResourceHandler extends StandardHandler {
     return await super.collectDeletion()
   }
 
+  // Mirrors collectDeletion's liveness read on the other revision: a file
+  // added to a component `from` already held is a change to that component.
+  protected override _heldAtFrom(): boolean {
+    return (
+      super._heldAtFrom() ||
+      this.ctx.trees.pathExists(this.config.from, this._getMetadataName())
+    )
+  }
+
   protected _collectResourceCopies(copies: CopyOperation[]): void {
     this._collectComponentCopy(copies, this.metadataName!)
   }

@@ -7,8 +7,10 @@ import {
   OBJECT_TYPE,
   PERMISSIONSET_TYPE,
   REPORT_TYPE,
+  VIRTUAL_BOT_TYPE,
 } from '../constant/metadataConstants.js'
 import type { MetadataRepository } from '../metadata/MetadataRepository.js'
+import type { Config } from '../types/config.js'
 import type { Metadata } from '../types/metadata.js'
 import { pathOfLine } from './gitLine.js'
 
@@ -26,11 +28,26 @@ const TREE_INDEX_XML_NAMES = new Set([
   OBJECT_TRANSLATION_TYPE,
 ])
 
-const needsTreeIndex = (type: Metadata): boolean => {
+// Indexed for the review view only: this index decides a change kind, never
+// a manifest entry. A diff that touches nothing else indexed walks no tree
+// at all, so these types join the scope only when a changes manifest is
+// written — the run that asked for the kinds pays for them.
+const REVIEW_ONLY_XML_NAMES: ReadonlySet<string | undefined> = new Set([
+  VIRTUAL_BOT_TYPE,
+])
+
+type ReviewConfig = Pick<Config, 'changesManifest'>
+
+const NO_REVIEW: ReviewConfig = {}
+
+const feedsReview = (type: Metadata, config: ReviewConfig): boolean =>
+  Boolean(config.changesManifest) && REVIEW_ONLY_XML_NAMES.has(type.xmlName)
+
+const needsTreeIndex = (type: Metadata, config: ReviewConfig): boolean => {
   if (type.xmlName && TREE_INDEX_XML_NAMES.has(type.xmlName)) return true
   if (type.inFolder) return true
   if (type.adapter && CONTENT_CONTAINER_ADAPTERS.has(type.adapter)) return true
-  return false
+  return feedsReview(type, config)
 }
 
 // Every tree-index-needing type scopes to its type directory, regardless of
@@ -68,23 +85,25 @@ export const componentListingRoot = (
 
 const scopeForLine = (
   line: string,
-  metadata: MetadataRepository
+  metadata: MetadataRepository,
+  config: ReviewConfig
 ): string | null => {
   const path = pathOfLine(line)
   const indexedType = indexedTypeOf(path, metadata)
-  if (!indexedType || !needsTreeIndex(indexedType)) return null
+  if (!indexedType || !needsTreeIndex(indexedType, config)) return null
 
   return scopeForType(path.split(PATH_SEP), indexedType)
 }
 
 export const computeTreeIndexScope = (
   lines: Iterable<string>,
-  metadata: MetadataRepository
+  metadata: MetadataRepository,
+  config: ReviewConfig = NO_REVIEW
 ): Set<string> => {
   const scope = new Set<string>()
 
   for (const line of lines) {
-    const result = scopeForLine(line, metadata)
+    const result = scopeForLine(line, metadata, config)
     if (result) {
       scope.add(result)
     }
