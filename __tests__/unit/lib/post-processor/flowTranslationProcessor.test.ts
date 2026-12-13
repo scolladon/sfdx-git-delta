@@ -718,6 +718,134 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
+  describe('Given a translation file read from the to revision', () => {
+    const packagedFlow = 'packaged-flow'
+    const labelNamedLikeAPackagedFlow = 'label-named-like-a-packaged-flow'
+    const translationPath = `${FR}.translation${METAFILE_SUFFIX}`
+    const translationDocument = (children: string) =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<Translations xmlns="http://soap.sforce.com/2006/04/metadata">\n${children}\n</Translations>`
+
+    const collectedOutput = async () => {
+      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const result = await sut.transformAndCollect(changes)
+      const copy = result.copies[0]
+      if (copy.kind !== CopyOperationKind.AugmentedContent) {
+        throw new Error('Expected AugmentedContent')
+      }
+      return await drainWriter(copy.writer, undefined)
+    }
+
+    beforeEach(() => {
+      config = getConfig()
+      config.output = 'output'
+      config.repo = './'
+      mockIgnores.mockReturnValue(false)
+      mockedIsSubDir.mockReturnValue(false)
+      mockedPathExists.mockResolvedValue(false as never)
+      mockedGrepContent.mockResolvedValue([translationPath])
+      changes = addChange(
+        addChange(
+          new ChangeSet(),
+          ChangeKind.Modify,
+          FLOW_XML_NAME,
+          packagedFlow
+        ),
+        ChangeKind.Modify,
+        FLOW_XML_NAME,
+        labelNamedLikeAPackagedFlow
+      )
+    })
+
+    it('When the written file splits its flow definitions around another element, Then the merge groups the flow definitions where the first one stood and nothing else is emitted', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationXml([{ fullName: packagedFlow }])
+      )
+      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const collected = await sut.transformAndCollect(changes)
+      const copy = collected.copies[0]
+      if (copy.kind !== CopyOperationKind.AugmentedContent) {
+        throw new Error('Expected AugmentedContent')
+      }
+      const written = translationDocument(
+        '<flowDefinitions><fullName>first</fullName></flowDefinitions>\n  <customApplications><fullName>app</fullName></customApplications>\n  <flowDefinitions><fullName>second</fullName></flowDefinitions>'
+      )
+
+      const expected = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<Translations xmlns="http://soap.sforce.com/2006/04/metadata">',
+        '    <flowDefinitions>',
+        '        <fullName>first</fullName>',
+        '    </flowDefinitions>',
+        '    <flowDefinitions>',
+        '        <fullName>second</fullName>',
+        '    </flowDefinitions>',
+        '    <flowDefinitions>',
+        `        <fullName>${packagedFlow}</fullName>`,
+        '    </flowDefinitions>',
+        '    <customApplications>',
+        '        <fullName>app</fullName>',
+        '    </customApplications>',
+        '</Translations>',
+        '',
+      ].join('\n')
+
+      // Act
+      const result = await drainWriter(copy.writer, written)
+
+      // Assert
+      expect(result).toBe(expected)
+    })
+
+    it('When it is read, Then the translation path and the target revision are the reference', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationXml([{ fullName: packagedFlow }])
+      )
+
+      // Act
+      await collectedOutput()
+
+      // Assert
+      expect(mockedReadPathFromGit).toHaveBeenCalledWith(
+        { path: translationPath, oid: config.to },
+        config
+      )
+    })
+
+    it('When it holds customLabels next to a packaged flow definition, Then only the flow definition is collected', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationDocument(
+          `<customLabels><fullName>${labelNamedLikeAPackagedFlow}</fullName><label>l</label></customLabels>\n  <flowDefinitions><fullName>${packagedFlow}</fullName></flowDefinitions>`
+        )
+      )
+
+      // Act
+      const result = await collectedOutput()
+
+      // Assert
+      expect(result).toContain(packagedFlow)
+      expect(result).not.toContain(labelNamedLikeAPackagedFlow)
+    })
+
+    it('When a flow definition has no fullName, Then it is skipped and the named one beside it is kept', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationDocument(
+          `<flowDefinitions><label>unnamed</label></flowDefinitions>\n  <flowDefinitions><fullName>${packagedFlow}</fullName></flowDefinitions>`
+        )
+      )
+
+      // Act
+      const result = await collectedOutput()
+
+      // Assert
+      expect(result).toContain(packagedFlow)
+      expect(result).not.toContain('unnamed')
+    })
+  })
+
   describe('isCollector', () => {
     it('Given flowTranslationProcessor, When isCollector, Then returns true', () => {
       // Arrange
