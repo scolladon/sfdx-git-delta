@@ -53,7 +53,7 @@ export class MetadataElement {
       return null
     }
 
-    // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator -- equivalent: isFolder distinguishes a path with files inside a folder vs a direct child of the type directory; for the project's metadata corpus the boundary mutants (<= vs <, +1 vs -1) shift the anchor by one position which still produces a valid MetadataElement that downstream tests assert by directoryName/componentName resolution rather than the anchor's exact position
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator -- equivalent: a path-built element always holds its type directory, so parentName, typeDirectoryPath and pathAfterType never read the anchor; componentPath reads it only when the path goes deeper than a direct child of the type directory, which is exactly when isFolder is true, so no input observes the other arm
     const isFolder = dirIndex + 1 < parts.length - 1
     const anchorIndex = isFolder ? dirIndex + 1 : dirIndex
 
