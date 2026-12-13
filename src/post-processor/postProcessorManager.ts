@@ -1,6 +1,6 @@
 'use strict'
 import type { HandlerResult } from '../types/handlerResult.js'
-import { emptyResult, mergeResults } from '../types/handlerResult.js'
+import { mergeResults } from '../types/handlerResult.js'
 import type { RunContext } from '../types/runContext.js'
 import { pushAll } from '../utils/arrayUtils.js'
 import type ChangeSet from '../utils/changeSet.js'
@@ -70,8 +70,7 @@ export default class PostProcessorManager {
       }
     }
 
-    // Stryker disable next-line ConditionalExpression,EqualityOperator -- equivalent: the true flip and the >= 0 flip only differ when results is empty, where mergeResults() with no argument returns three empty arrays, deep-equal to emptyResult(); the false flip and every other operator are killed by the collectAll tests holding collector results
-    return results.length > 0 ? mergeResults(...results) : emptyResult()
+    return mergeResults(...results)
   }
 
   private async _safeProcess(
