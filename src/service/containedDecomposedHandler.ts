@@ -5,7 +5,6 @@ import { METAFILE_SUFFIX } from '../constant/metadataConstants.js'
 import type { CopyOperation, HandlerResult } from '../types/handlerResult.js'
 import { CopyOperationKind } from '../types/handlerResult.js'
 import type { RunContext } from '../types/runContext.js'
-import { readDirs } from '../utils/fsHelper.js'
 import type { MetadataElement } from '../utils/metadataElement.js'
 import StandardHandler from './standardHandler.js'
 
@@ -34,7 +33,7 @@ export default class ContainedDecomposedHandler extends StandardHandler {
     if (!this._isDecomposedFormat()) {
       return await super.collectDeletion()
     }
-    if (await this._hasRelatedContent()) {
+    if (this._hasRelatedContent()) {
       return await this.collectModification()
     }
     return await super.collectDeletion()
@@ -90,9 +89,8 @@ export default class ContainedDecomposedHandler extends StandardHandler {
     return join(this.holderFolder!.dir, this.holderFolder!.base)
   }
 
-  protected async _hasRelatedContent(): Promise<boolean> {
-    const files = await readDirs(this._getHolderPath(), this.ctx)
-    return files.length > 0
+  protected _hasRelatedContent(): boolean {
+    return this.ctx.trees.pathExists(this.config.to, this._getHolderPath())
   }
 
   protected override _getElementName() {

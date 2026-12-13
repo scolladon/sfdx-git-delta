@@ -254,4 +254,37 @@ describe('TreeIndex', () => {
       expect(result).toEqual(['force-app/classes/Foo.cls'])
     })
   })
+
+  describe('Given a fixture index, When pathExists and getFilesPath answer for a directory', () => {
+    it('Then pathExists is true exactly when getFilesPath lists at least one file', () => {
+      // Arrange
+      const files = [
+        'force-app/main/default/permissionsets/Admin/objectSettings/A.objectSettings-meta.xml',
+        'force-app/main/default/permissionsets/Admin/Admin.permissionset-meta.xml',
+        'force-app/main/default/classes/Foo.cls',
+      ]
+      const sut = new TreeIndex()
+      for (const file of files) sut.add(file)
+      const prefixes = files.flatMap(file =>
+        file.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'))
+      )
+      const candidates = [
+        ...prefixes,
+        'force-app/main/default/permissionsets/Other',
+        'force-app/nope',
+      ]
+
+      // Act
+      const result = candidates.map(path => [
+        sut.pathExists(path),
+        sut.getFilesPath(path).length > 0,
+      ])
+
+      // Assert
+      expect(result.length).toBeGreaterThan(files.length)
+      for (const [exists, listsFiles] of result) {
+        expect(exists).toBe(listsFiles)
+      }
+    })
+  })
 })

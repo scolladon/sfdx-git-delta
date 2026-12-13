@@ -16,7 +16,6 @@ import StandardHandler from '../../../../src/service/standardHandler'
 import type { Config } from '../../../../src/types/config'
 import type { RunContext } from '../../../../src/types/runContext'
 import ChangeSet from '../../../../src/utils/changeSet'
-import { readDirs } from '../../../../src/utils/fsHelper'
 import type { MetadataElement } from '../../../../src/utils/metadataElement'
 import { createElement } from '../../../__utils__/testElement'
 import { createMetadataRepositoryMock } from '../../../__utils__/testMetadataRepository'
@@ -31,7 +30,6 @@ const frozen = (element: MetadataElement): MetadataElement =>
   Object.freeze(element) as unknown as MetadataElement
 
 vi.mock('../../../../src/utils/fsHelper')
-const mockedReadDirs = vi.mocked(readDirs)
 
 const { mockMetadataDiffRun } = vi.hoisted(() => ({
   mockMetadataDiffRun: vi.fn(),
@@ -201,7 +199,6 @@ let config: Config
 beforeEach(() => {
   vi.clearAllMocks()
   config = getConfig()
-  mockedReadDirs.mockResolvedValue([])
   mockMetadataDiffRun.mockResolvedValue({
     manifests: { added: [], modified: [], deleted: [] },
     hasPackageContent: false,

@@ -12,14 +12,11 @@ import {
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
-import { readDirs } from '../../../../src/utils/fsHelper'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
 import { getConfig, getContext } from '../../../__utils__/testWork'
 
 vi.mock('../../../../src/utils/fsHelper')
-
-const mockedReadDirs = vi.mocked(readDirs)
 
 let globalMetadata: MetadataRepository
 beforeAll(async () => {
@@ -172,13 +169,6 @@ describe('ContainedDecomposedHandler', () => {
     ])('Given decomposed format for %s', decomposedLine => {
       it('When addition, Then returns Package manifest with holder folder copies', async () => {
         // Arrange
-        const existingFiles = [
-          'force-app/main/default/permissionsets/Admin/Admin.permissionset-meta.xml',
-          'force-app/main/default/permissionsets/Admin/objectSettings/Account.objectSettings-meta.xml',
-          'force-app/main/default/permissionsets/Admin/fieldPermissions/Account.Name.fieldPermissions-meta.xml',
-        ]
-        mockedReadDirs.mockResolvedValue(existingFiles)
-
         const { changeType, element } = createElement(
           `A       ${decomposedLine}`,
           globalMetadata.get('permissionsets')!,
@@ -208,13 +198,6 @@ describe('ContainedDecomposedHandler', () => {
 
       it('When modification, Then returns Package manifest with holder folder copies', async () => {
         // Arrange
-        const existingFiles = [
-          'force-app/main/default/permissionsets/Admin/Admin.permissionset-meta.xml',
-          'force-app/main/default/permissionsets/Admin/objectSettings/Account.objectSettings-meta.xml',
-          'force-app/main/default/permissionsets/Admin/fieldPermissions/Account.Name.fieldPermissions-meta.xml',
-        ]
-        mockedReadDirs.mockResolvedValue(existingFiles)
-
         const { changeType, element } = createElement(
           `M       ${decomposedLine}`,
           globalMetadata.get('permissionsets')!,
@@ -244,12 +227,11 @@ describe('ContainedDecomposedHandler', () => {
 
       it('When deletion with remaining files, Then returns Package manifest (treated as modification)', async () => {
         // Arrange
-        const existingFiles = [
-          'force-app/main/default/permissionsets/Admin/Admin.permissionset-meta.xml',
-          'force-app/main/default/permissionsets/Admin/objectSettings/Account.objectSettings-meta.xml',
-          'force-app/main/default/permissionsets/Admin/fieldPermissions/Account.Name.fieldPermissions-meta.xml',
-        ]
-        mockedReadDirs.mockResolvedValue(existingFiles)
+        const holder = decomposedLine.includes('/marketing/')
+          ? 'force-app/main/default/permissionsets/marketing/Admin'
+          : 'force-app/main/default/permissionsets/Admin'
+        const index = new TreeIndex()
+        index.add(`${holder}/Admin.permissionset-meta.xml`)
 
         const { changeType, element } = createElement(
           `D       ${decomposedLine}`,
@@ -259,7 +241,10 @@ describe('ContainedDecomposedHandler', () => {
         const sut = new ContainedDecomposedHandler(
           changeType,
           element,
-          getContext({ config })
+          getContext({
+            config,
+            trees: createTreeReader(new Map([[config.to, index]])),
+          })
         )
 
         // Act
@@ -280,8 +265,6 @@ describe('ContainedDecomposedHandler', () => {
 
       it('When deletion with no remaining files, Then returns DestructiveChanges manifest', async () => {
         // Arrange
-        mockedReadDirs.mockResolvedValue([])
-
         const { changeType, element } = createElement(
           `D       ${decomposedLine}`,
           globalMetadata.get('permissionsets')!,
@@ -317,11 +300,6 @@ describe('ContainedDecomposedHandler', () => {
       // while first condition is false because base includes '.permissionset'
       const decomposedLine =
         'A       force-app/main/default/permissionsets/Subject/Subject.permissionset'
-      const existingFiles = [
-        'force-app/main/default/permissionsets/Subject/Subject.permissionset',
-        'force-app/main/default/permissionsets/Subject/objectSettings/Account.objectSettings-meta.xml',
-      ]
-      mockedReadDirs.mockResolvedValue(existingFiles)
       const { changeType, element } = createElement(
         decomposedLine,
         globalMetadata.get('permissionsets')!,
