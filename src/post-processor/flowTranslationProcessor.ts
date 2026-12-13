@@ -104,25 +104,17 @@ export default class FlowTranslationProcessor extends BaseProcessor {
   public override async transformAndCollect(
     changes: ChangeSet
   ): Promise<HandlerResult> {
-    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: the processor short-circuits when there are no flow translations to emit; flipping to false continues into _buildFlowDefinitionsMap which gates again on the same condition via packaged === undefined and returns from there, producing the same empty result
-    if (!this._shouldProcess(changes)) {
+    const packaged = changes.forPackageManifest().get(FLOW_XML_NAME)
+    if (packaged === undefined) {
       return emptyResult()
     }
 
-    await this._buildFlowDefinitionsMap(changes)
+    await this._buildFlowDefinitionsMap(packaged)
     return await this._collectFlowTranslations()
   }
 
-  async _buildFlowDefinitionsMap(changes: ChangeSet) {
+  async _buildFlowDefinitionsMap(packaged: Set<string>) {
     this.translations.clear()
-    // Cache the package-flow set once per process() invocation — avoids
-    // re-computing the union-view of ChangeSet for every parsed flow.
-    // _shouldProcess() has already checked has(FLOW_XML_NAME); guard the
-    // narrow explicitly so future code-motion doesn't break the invariant.
-    const packaged = changes.forPackageManifest().get(FLOW_XML_NAME)
-    // Stryker disable next-line ConditionalExpression -- equivalent: see v8 ignore — the gate is unreachable when _shouldProcess passes, which is the precondition for being here
-    /* v8 ignore next -- defensive: _shouldProcess() already gates on FLOW_XML_NAME presence, so packaged is always defined here */
-    if (packaged === undefined) return
     this.packagedFlows = packaged
 
     const pathspecs = this.config.source.map(
@@ -328,9 +320,5 @@ export default class FlowTranslationProcessor extends BaseProcessor {
       this.translations.set(translationPath, list)
     }
     list.push(flowDefinition)
-  }
-
-  protected _shouldProcess(changes: ChangeSet) {
-    return changes.forPackageManifest().has(FLOW_XML_NAME)
   }
 }
