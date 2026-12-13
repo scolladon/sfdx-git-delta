@@ -596,6 +596,22 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
     report('one-kind', found)
   })
 
+  it('When a pair runs, Then every member the manifests list has a change kind', () => {
+    const found = pairs.flatMap(([from, to]) => {
+      const outcome = run(from, to)
+      if (!outcome) return []
+      const { born, modified, gone } = kindsOf(outcome.changes)
+      const listed = union(outcome.pkg, outcome.destructive)
+      const unreported = minus(listed, [...born, ...modified, ...gone])
+      return unreported.length
+        ? [
+            `${key(from, to)} lists ${show(unreported)} with no change kind: ${show(outcome.changes)}`,
+          ]
+        : []
+    })
+    report('every-member-has-a-kind', found)
+  })
+
   it('When a pair runs, Then what it brings is new and what it retires is gone', () => {
     const found = pairs.flatMap(([from, to]) => {
       const outcome = run(from, to)
