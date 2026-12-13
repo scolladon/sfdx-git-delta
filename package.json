@@ -49,7 +49,7 @@
   },
   "dependencies": {
     "@oclif/core": "5.1.17",
-    "@salesforce/core": "9.6.6",
+    "@salesforce/core": "9.8.0",
     "@salesforce/sf-plugins-core": "13.0.14",
     "@salesforce/source-deploy-retrieve": "13.16.3",
     "@scolladon/tsgit": "6.0.0",
@@ -58,12 +58,12 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@ls-lint/ls-lint": "2.3.2",
-    "@oclif/plugin-help": "7.0.12",
-    "@salesforce/cli-plugins-testkit": "5.3.98",
+    "@oclif/plugin-help": "7.0.13",
+    "@salesforce/cli-plugins-testkit": "5.3.100",
     "@salesforce/dev-config": "4.3.3",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
@@ -84,13 +84,7 @@
   "overrides": {
     "glob": "^14.0.2",
     "minimatch": "^11.0.1",
-    "tar": "^8.1.7",
-    "get-uri": {
-      "basic-ftp": "^6.2.3"
-    },
-    "typed-rest-client": {
-      "qs": "^6.15.3"
-    }
+    "tar": "^8.1.7"
   },
   "scripts": {
     "build": "wireit",

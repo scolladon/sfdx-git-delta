@@ -14,11 +14,7 @@ export type MutationReport = Readonly<{
 }>
 
 export type MutationRunVerdict =
-  | 'vacuous'
-  | 'measured'
-  | 'no-coverage'
-  | 'no-mutants'
-  | 'absent'
+  'vacuous' | 'measured' | 'no-coverage' | 'no-mutants' | 'absent'
 
 const isCovered = (mutant: Mutant): boolean =>
   (mutant.coveredBy?.length ?? 0) > 0
