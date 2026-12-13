@@ -686,6 +686,375 @@ describe('SDRMetadataAdapter', () => {
       })
     })
 
+    describe('registry-derived classification', () => {
+      const loadFreshAdapter = async () => {
+        vi.resetModules()
+        vi.doMock('@salesforce/source-deploy-retrieve', () => ({
+          getCurrentApiVersion: vi.fn(),
+          registry: { types: {} },
+        }))
+        const { SDRMetadataAdapter: Fresh } = await import(
+          '../../../../src/metadata/sdrMetadataAdapter'
+        )
+        return Fresh
+      }
+
+      it('Given a registry of one type, When converting, Then returns exactly one entry', () => {
+        // Arrange
+        const mockRegistry: MockRegistry = {
+          types: {
+            test: { id: 'test', name: 'Test', directoryName: 'tests' },
+          },
+        }
+        const sut = new SDRMetadataAdapter(mockRegistry as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        expect(result).toHaveLength(1)
+        expect(result[0]?.xmlName).toBe('Test')
+      })
+
+      it('Given a type whose folderType is not flagged inFolder, When converting, Then it is not treated as a folder type', () => {
+        // Arrange
+        const mockRegistry: MockRegistry = {
+          types: {
+            territory2model: {
+              id: 'territory2model',
+              name: 'Territory2Model',
+              directoryName: 'territory2Models',
+              suffix: 'territory2Model',
+              folderType: 'territory2model',
+            },
+          },
+        }
+        const sut = new SDRMetadataAdapter(mockRegistry as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        expect(result.map(m => m.xmlName)).toEqual(['Territory2Model'])
+      })
+
+      it('Given an inFolder type outside the content-array types, When converting, Then it has no content array', () => {
+        // Arrange
+        const mockRegistry: MockRegistry = {
+          types: {
+            document: {
+              id: 'document',
+              name: 'Document',
+              directoryName: 'documents',
+              inFolder: true,
+              folderType: 'documentfolder',
+              suffix: 'document',
+            },
+            documentfolder: {
+              id: 'documentfolder',
+              name: 'DocumentFolder',
+              directoryName: 'documents',
+              suffix: 'documentFolder',
+            },
+          },
+        }
+        const sut = new SDRMetadataAdapter(mockRegistry as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        const document = result.find(m => m.xmlName === 'Document')
+        expect(document).not.toHaveProperty('content')
+      })
+
+      it('Given a type without strategies, When converting, Then metaFile is false', () => {
+        // Arrange
+        const mockRegistry: MockRegistry = {
+          types: {
+            flow: { id: 'flow', name: 'Flow', directoryName: 'flows' },
+          },
+        }
+        const sut = new SDRMetadataAdapter(mockRegistry as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        expect(result[0]?.metaFile).toBe(false)
+      })
+
+      it.each([
+        'matchingContentFile',
+        'mixedContent',
+        'bundle',
+        'decomposed',
+        'digitalExperience',
+      ])(
+        'Given a type with the %s adapter, When converting a freshly loaded adapter, Then metaFile is true',
+        async adapter => {
+          // Arrange
+          const Fresh = await loadFreshAdapter()
+          const mockRegistry: MockRegistry = {
+            types: {
+              test: {
+                id: 'test',
+                name: 'Test',
+                directoryName: 'tests',
+                strategies: { adapter },
+              },
+            },
+          }
+          const sut = new Fresh(mockRegistry as never)
+
+          // Act
+          const result = sut.toInternalMetadata()
+
+          // Assert
+          expect(result[0]?.metaFile).toBe(true)
+        }
+      )
+
+      it('Given a type with the default adapter, When converting a freshly loaded adapter, Then adapter is absent', async () => {
+        // Arrange
+        const Fresh = await loadFreshAdapter()
+        const mockRegistry: MockRegistry = {
+          types: {
+            test: {
+              id: 'test',
+              name: 'Test',
+              directoryName: 'tests',
+              strategies: { adapter: 'default' },
+            },
+          },
+        }
+        const sut = new Fresh(mockRegistry as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        expect(result[0]).not.toHaveProperty('adapter')
+      })
+
+      it.each([
+        ['dashboard', 'dashboardfolder'],
+        ['report', 'reportfolder'],
+        ['emailtemplate', 'emailfolder'],
+      ])(
+        'Given the %s type with its folder type, When converting a freshly loaded adapter, Then it has a content array',
+        async (id, folderTypeId) => {
+          // Arrange
+          const Fresh = await loadFreshAdapter()
+          const mockRegistry: MockRegistry = {
+            types: {
+              [id]: {
+                id,
+                name: 'Main',
+                directoryName: 'mains',
+                inFolder: true,
+                folderType: folderTypeId,
+                suffix: 'main',
+              },
+              [folderTypeId]: {
+                id: folderTypeId,
+                name: 'MainFolder',
+                directoryName: 'mains',
+                suffix: 'mainFolder',
+              },
+            },
+          }
+          const sut = new Fresh(mockRegistry as never)
+
+          // Act
+          const result = sut.toInternalMetadata()
+
+          // Assert
+          const main = result.find(m => m.xmlName === 'Main')
+          expect(main?.content).toEqual([
+            { suffix: 'main', xmlName: 'Main' },
+            { suffix: 'mainFolder', xmlName: 'MainFolder' },
+          ])
+        }
+      )
+
+      it.each(['Translations', 'CustomObjectTranslation'])(
+        'Given a child of the %s parent, When converting a freshly loaded adapter, Then the child is excluded',
+        async parentName => {
+          // Arrange
+          const Fresh = await loadFreshAdapter()
+          const mockRegistry: MockRegistry = {
+            types: {
+              parent: {
+                id: 'parent',
+                name: parentName,
+                directoryName: 'parents',
+                children: {
+                  types: {
+                    child: { id: 'child', name: 'Child', suffix: 'child' },
+                  },
+                },
+              },
+            },
+          }
+          const sut = new Fresh(mockRegistry as never)
+
+          // Act
+          const result = sut.toInternalMetadata()
+
+          // Assert
+          const child = result.find(m => m.xmlName === 'Child')
+          expect(child?.excluded).toBe(true)
+        }
+      )
+    })
+
+    describe('child type details', () => {
+      const parentWithChild = (
+        parent: Record<string, unknown>,
+        child: Record<string, unknown>
+      ): MockRegistry => ({
+        types: {
+          parent: {
+            id: 'parent',
+            name: 'Parent',
+            directoryName: 'parents',
+            suffix: 'shared',
+            ...parent,
+            children: {
+              types: { child: { id: 'child', name: 'Child', ...child } },
+            },
+          },
+        },
+      })
+
+      it('Given a child that is not in a folder and has no meta file, When converting, Then both flags are false', () => {
+        // Arrange
+        const mockRegistry = parentWithChild({}, { suffix: 'child' })
+        const sut = new SDRMetadataAdapter(mockRegistry as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        const child = result.find(m => m.xmlName === 'Child')
+        expect(child?.inFolder).toBe(false)
+        expect(child?.metaFile).toBe(false)
+      })
+
+      it('Given a child with the parent suffix and the parent directory from the directories map, When converting, Then its suffix is omitted', () => {
+        // Arrange
+        const sut = new SDRMetadataAdapter({
+          types: {
+            parent: {
+              id: 'parent',
+              name: 'Parent',
+              directoryName: 'parents',
+              suffix: 'shared',
+              children: {
+                directories: { parents: 'parents' },
+                types: {
+                  child: {
+                    id: 'child',
+                    name: 'Child',
+                    suffix: 'shared',
+                    xmlElementName: 'parents',
+                  },
+                },
+              },
+            },
+          },
+        } as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        const child = result.find(m => m.xmlName === 'Child')
+        expect(child?.suffix).toBeUndefined()
+      })
+
+      it('Given a child with the parent suffix and its own directory, When converting, Then its suffix is preserved', () => {
+        // Arrange
+        const mockRegistry = parentWithChild(
+          {},
+          { suffix: 'shared', directoryName: 'childDir' }
+        )
+        const sut = new SDRMetadataAdapter(mockRegistry as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        const child = result.find(m => m.xmlName === 'Child')
+        expect(child?.suffix).toBe('shared')
+      })
+
+      it('Given a child whose xmlElementName is a key of the directories map, When converting, Then its directory is that key', () => {
+        // Arrange
+        const sut = new SDRMetadataAdapter({
+          types: {
+            parent: {
+              id: 'parent',
+              name: 'Parent',
+              directoryName: 'parents',
+              children: {
+                directories: { childRules: 'childRules' },
+                types: {
+                  child: {
+                    id: 'child',
+                    name: 'Child',
+                    suffix: 'child',
+                    xmlElementName: 'childRules',
+                    directoryName: 'parents',
+                  },
+                },
+              },
+            },
+          },
+        } as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        const child = result.find(m => m.xmlName === 'Child')
+        expect(child?.directoryName).toBe('childRules')
+      })
+
+      it('Given a child whose xmlElementName is not a key of the directories map, When converting, Then its directory is its own directoryName', () => {
+        // Arrange
+        const sut = new SDRMetadataAdapter({
+          types: {
+            parent: {
+              id: 'parent',
+              name: 'Parent',
+              directoryName: 'parents',
+              children: {
+                directories: { childRules: 'childRules' },
+                types: {
+                  child: {
+                    id: 'child',
+                    name: 'Child',
+                    suffix: 'child',
+                    xmlElementName: 'childRule',
+                    directoryName: 'childRules',
+                  },
+                },
+              },
+            },
+          },
+        } as never)
+
+        // Act
+        const result = sut.toInternalMetadata()
+
+        // Assert
+        const child = result.find(m => m.xmlName === 'Child')
+        expect(child?.directoryName).toBe('childRules')
+      })
+    })
+
     describe('caching', () => {
       it('Given same registry instance, When calling toInternalMetadata twice, Then returns cached result', () => {
         // Arrange

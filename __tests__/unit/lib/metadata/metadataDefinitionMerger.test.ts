@@ -80,6 +80,39 @@ describe('MetadataDefinitionMerger', () => {
       expect(apexClass?.directoryName).toBe('classes')
     })
 
+    it('Given additional metadata with a field the base lacks, When merging the same xmlName, Then the additional-only field is kept', () => {
+      // Arrange
+      const sut = new MetadataDefinitionMerger(baseMetadata)
+      const additional: Metadata[] = [
+        {
+          directoryName: 'otherDir',
+          inFolder: true,
+          metaFile: false,
+          adapter: 'bundle',
+          xmlName: 'ApexClass',
+        },
+      ]
+
+      // Act
+      const result = sut.merge(additional)
+
+      // Assert
+      const apexClass = result.find(m => m.xmlName === 'ApexClass')
+      expect(apexClass?.adapter).toBe('bundle')
+      expect(apexClass?.directoryName).toBe('classes')
+    })
+
+    it('Given a base type absent from additional metadata, When merging, Then the base entry itself is kept', () => {
+      // Arrange
+      const sut = new MetadataDefinitionMerger(baseMetadata)
+
+      // Act
+      const result = sut.merge([])
+
+      // Assert
+      expect(result[0]).toBe(baseMetadata[0])
+    })
+
     it('Given additional metadata without xmlName, When merging, Then it is ignored', () => {
       // Arrange
       const merger = new MetadataDefinitionMerger(baseMetadata)
