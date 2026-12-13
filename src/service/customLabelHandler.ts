@@ -28,7 +28,7 @@ export default class CustomLabelHandler extends InFileHandler {
     return true
   }
 
-  // Stryker disable next-line BlockStatement -- equivalent: the only consumer is the `&&` condition at inFileHandler.ts:101, where the empty body's undefined is falsy like false
+  // Stryker disable next-line BlockStatement -- equivalent: the only consumer is the `_collectsContainer() && …` condition of InFileHandler, where the empty body's undefined is falsy like false
   protected override _collectsContainer() {
     return false
   }
