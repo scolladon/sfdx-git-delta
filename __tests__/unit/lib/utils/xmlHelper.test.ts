@@ -1,8 +1,14 @@
 'use strict'
-import { describe, expect, it } from 'vitest'
+import { parse as txmlParse } from 'txml/txml'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { parseXml } from '../../../../src/utils/txmlAdapter'
 import { escapeXmlText } from '../../../../src/utils/xmlHelper'
+
+vi.mock('txml/txml', async importOriginal => {
+  const actual = await importOriginal<typeof import('txml/txml')>()
+  return { ...actual, parse: vi.fn(actual.parse) }
+})
 
 describe('xmlHelper', () => {
   describe('parseXml', () => {
@@ -254,6 +260,74 @@ describe('xmlHelper', () => {
 
       // Assert — root parses cleanly with no leakage from the whitespace
       expect(sut).toEqual({ Root: 'x' })
+    })
+  })
+
+  describe('Given txmlAdapter shapes a mutation could collapse', () => {
+    beforeEach(() => {
+      vi.mocked(txmlParse).mockClear()
+    })
+
+    it('When an element holds only a comment, Then it stays an object carrying the comment', () => {
+      // Arrange
+      const xml = '<root><b><!--only--></b></root>'
+
+      // Act
+      const sut = parseXml(xml)
+
+      // Assert
+      expect(
+        (sut as Record<string, Record<string, unknown>>)['root']['b']
+      ).toEqual({
+        '#comment': 'only',
+      })
+    })
+
+    it('When an element mixes text and a child element, Then the text is kept under #text next to the child', () => {
+      // Arrange
+      const xml = '<root><c>t<d>1</d></c></root>'
+
+      // Act
+      const sut = parseXml(xml)
+
+      // Assert
+      expect(
+        (sut as Record<string, Record<string, unknown>>)['root']['c']
+      ).toEqual({
+        '#text': 't',
+        d: '1',
+      })
+    })
+
+    it('When non-whitespace text precedes the root element, Then the text is skipped and the root is parsed', () => {
+      // Arrange
+      const xml = 'junk<Root><a>1</a></Root>'
+
+      // Act
+      const sut = parseXml(xml)
+
+      // Assert
+      expect(sut).toEqual({ Root: { a: '1' } })
+    })
+
+    it('When the document repeats the XML declaration, Then the last one wins as a single object', () => {
+      // Arrange
+      const xml = '<?xml version="1.0"?><?xml a="1"?><R/>'
+
+      // Act
+      const sut = parseXml(xml)
+
+      // Assert
+      expect(sut['?xml']).toEqual({ '@_a': '1' })
+    })
+
+    it('When the content is empty, Then the parser is not called', () => {
+      // Act
+      const sut = parseXml('')
+
+      // Assert
+      expect(sut).toStrictEqual({})
+      expect(txmlParse).not.toHaveBeenCalled()
     })
   })
 
