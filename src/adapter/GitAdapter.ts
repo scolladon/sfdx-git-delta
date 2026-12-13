@@ -795,7 +795,6 @@ const peekHead = async (
 ): Promise<Buffer> => {
   const parts: Uint8Array[] = []
   let length = 0
-  // Stryker disable next-line EqualityOperator -- equivalent: `<=` only shifts where the peek stops versus what the caller's remaining-chunk yield* / accumulatePointer picks up; the same total bytes reach the output either way, so the streamed output is byte-identical
   while (length < LFS_MAGIC.length) {
     const result = await chunks.next()
     if (result.done) break

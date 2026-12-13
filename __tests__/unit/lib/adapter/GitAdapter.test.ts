@@ -2015,6 +2015,44 @@ describe('GitAdapter', () => {
       )
     })
 
+    it('When the first chunk is exactly as long as the LFS magic, Then the blob iterator is not advanced past it', async () => {
+      // Arrange
+      const sut = GitAdapter.getInstance(makeConfig())
+      fakeRepo.revParse.mockResolvedValue(revParsed('commit-oid'))
+      fakeRepo.primitives.readObject.mockResolvedValue(asCommit('tree-oid'))
+      fakeRepo.primitives.flattenTree.mockResolvedValue(
+        flatten([['force-app/foo.cls', { mode: '100644', id: 'blob-1' }]])
+      )
+      const firstChunk = Buffer.alloc(LFS_MAGIC.length, 0x61)
+      const secondChunk = Buffer.from('tail')
+      const chunks = [firstChunk, secondChunk]
+      let pulls = 0
+      fakeRepo.primitives.streamBlob.mockResolvedValue({
+        [Symbol.asyncIterator]: () => ({
+          next: async () => {
+            pulls++
+            const value = chunks.shift()
+            return value === undefined
+              ? { done: true, value: undefined }
+              : { done: false, value }
+          },
+        }),
+      })
+
+      // Act
+      const stream = sut.streamContent({
+        path: 'force-app/foo.cls',
+        oid: 'HEAD',
+      })
+      await once(stream, 'readable')
+
+      // Assert
+      expect(pulls).toBe(1)
+      expect(await drain(stream)).toEqual(
+        Buffer.concat([firstChunk, secondChunk])
+      )
+    })
+
     it('When the blob starts with the LFS pointer magic, Then it pipes content from the resolved LFS object file', async () => {
       // Arrange
       const sut = GitAdapter.getInstance(makeConfig({ repo: '/repo' }))
