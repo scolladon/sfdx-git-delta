@@ -39,15 +39,14 @@ const FOO_MOVED_PATHS = FOO.map(({ path }) =>
   path.replace(DEFAULT_ROOT, MOVED_ROOT)
 )
 const FOO_MOVE = movesOf(FOO, DEFAULT_ROOT, MOVED_ROOT)
+const FOO_MOVE_EDITED = [
+  ...FOO_MOVE,
+  add(FOO_MOVED_PATHS[0] as string, CLASS_BODY_CHANGED),
+]
 const FOO_DEPLOYED: Partial<Outcome> = {
   pkg: ['ApexClass:Foo'],
   copied: FOO_MOVED_PATHS,
   changes: ['modify:ApexClass:Foo'],
-}
-
-const FOO_DEPLOYED_AS_ADDED: Partial<Outcome> = {
-  ...FOO_DEPLOYED,
-  changes: ['add:ApexClass:Foo'],
 }
 
 describe('Given a class moved between two directories of one package directory', () => {
@@ -298,7 +297,7 @@ const componentCases: readonly Case[] = [
     base: [PROJECT, ...FOO],
     change: FOO_MOVE,
     ignore: ['force-app/main/'],
-    expected: FOO_DEPLOYED_AS_ADDED,
+    expected: FOO_DEPLOYED,
   },
   {
     title:
@@ -311,11 +310,53 @@ const componentCases: readonly Case[] = [
   },
   {
     title:
-      'a class moved out of a directory only the destructive ignore file covers',
+      'a class moved out of a directory only the destructive ignore file covers is neither deployed nor copied',
     base: [PROJECT, ...FOO],
     change: FOO_MOVE,
     ignoreDestructive: ['force-app/main/'],
-    expected: FOO_DEPLOYED_AS_ADDED,
+    expected: {},
+  },
+  {
+    title: 'a class moved out of a directory under both ignore files',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE,
+    ignore: ['force-app/main/'],
+    ignoreDestructive: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory the ignore file covers, with no destructive ignore file',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignore: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory the ignore file covers, with an unrelated destructive ignore file',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignore: ['force-app/main/'],
+    ignoreDestructive: ['unrelated/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory only the destructive ignore file covers',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignoreDestructive: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory under both ignore files',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignore: ['force-app/main/'],
+    ignoreDestructive: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
   },
   {
     title:
@@ -347,6 +388,41 @@ describe.each(componentCases)(
     })
   }
 )
+
+describe('Given a class added under a directory the ignore file covers, then moved out of it unchanged', () => {
+  let additionRefs: ScenarioRefs
+  let moveRefs: ScenarioRefs
+  beforeAll(() => {
+    additionRefs = build(
+      'seq-add',
+      [PROJECT],
+      FOO.map(({ path, content }) => add(path, content))
+    )
+    moveRefs = build('seq-move', [PROJECT, ...FOO], FOO_MOVE)
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  it('When sgd runs over the addition, Then nothing is deployed, destructed or copied', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs: additionRefs,
+      overrides: await patternOverrides({ ignore: ['force-app/main/'] }),
+    })
+
+    // Assert
+    expectOutcome(result, {})
+  })
+
+  it('When sgd runs over the move, Then the class is deployed as modified', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs: moveRefs,
+      overrides: await patternOverrides({ ignore: ['force-app/main/'] }),
+    })
+
+    // Assert
+    expectOutcome(result, FOO_DEPLOYED)
+  })
+})
 
 describe('Given a class renamed while moving', () => {
   let refs: ScenarioRefs

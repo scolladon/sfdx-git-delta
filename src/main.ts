@@ -105,7 +105,7 @@ export default async (configInput: ConfigInput): Promise<Work> => {
       metadata,
       trees,
       unions: NO_UNIONS,
-      relocated: new Set(cancelled.map(({ name }) => name)),
+      relocated: repoGitDiffHelper.getRelocatedNames(),
       parentDiffs: createParentDiffMemo(),
     }
     const moves = await new PureMoveResolver(baseCtx, gitAdapter).resolve(

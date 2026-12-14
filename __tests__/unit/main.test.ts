@@ -15,7 +15,11 @@ import {
   type ManifestElement,
   ManifestTarget,
 } from '../../src/types/handlerResult'
-import { NO_UNIONS, type RunContext } from '../../src/types/runContext'
+import {
+  NO_RELOCATIONS,
+  NO_UNIONS,
+  type RunContext,
+} from '../../src/types/runContext'
 import type ChangeSet from '../../src/utils/changeSet'
 import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import type RepoGitDiff from '../../src/utils/repoGitDiff'
@@ -30,6 +34,7 @@ const {
   mockGetUnmatchedSourceScopes,
   mockGetHeldAdditionProbeFailure,
   mockGetCancelledDeletions,
+  mockGetRelocatedNames,
   mockResolve,
   mockProcess,
   mockCollectAll,
@@ -49,6 +54,7 @@ const {
   mockGetHeldAdditionProbeFailure:
     vi.fn<() => { candidateCount: number } | undefined>(),
   mockGetCancelledDeletions: vi.fn<RepoGitDiff['getCancelledDeletions']>(),
+  mockGetRelocatedNames: vi.fn<RepoGitDiff['getRelocatedNames']>(),
   mockResolve: vi.fn(),
   mockProcess: vi.fn<(lines: string[]) => Promise<HandlerResult>>(),
   mockCollectAll: vi.fn<(changes: ChangeSet) => Promise<HandlerResult>>(),
@@ -110,6 +116,7 @@ vi.mock('../../src/utils/repoGitDiff', async () => {
         getUnmatchedSourceScopes: mockGetUnmatchedSourceScopes,
         getHeldAdditionProbeFailure: mockGetHeldAdditionProbeFailure,
         getCancelledDeletions: mockGetCancelledDeletions,
+        getRelocatedNames: mockGetRelocatedNames,
       }
     }),
   }
@@ -191,6 +198,7 @@ beforeEach(() => {
   mockGetUnmatchedSourceScopes.mockReturnValue([])
   mockGetHeldAdditionProbeFailure.mockReturnValue(undefined)
   mockGetCancelledDeletions.mockReturnValue([])
+  mockGetRelocatedNames.mockReturnValue(NO_RELOCATIONS)
   mockResolve.mockImplementation(async (lines: readonly string[]) => ({
     lines,
     unions: NO_UNIONS,
@@ -988,11 +996,9 @@ describe('external library inclusion', () => {
       expect(ioCtx?.unions).toBe(unions)
     })
 
-    it('Given the diff cancelled deletions, When sgd runs, Then the interpreter ctx carries their names as relocated', async () => {
+    it('Given the diff reader relocated names, When sgd runs, Then the interpreter ctx carries them as relocated', async () => {
       // Arrange
-      mockGetCancelledDeletions.mockReturnValueOnce([
-        { line: 'D\tz', name: 'z' },
-      ])
+      mockGetRelocatedNames.mockReturnValueOnce(new Set(['z']))
       const sut = MOVE_CONFIG
 
       // Act
@@ -1003,7 +1009,7 @@ describe('external library inclusion', () => {
       expect(interpreterCtx?.relocated).toEqual(new Set(['z']))
     })
 
-    it('Given the diff cancelled no deletion, When sgd runs, Then the interpreter ctx carries no relocated name', async () => {
+    it('Given the diff reader relocated no name, When sgd runs, Then the interpreter ctx carries no relocated name', async () => {
       // Arrange
       const sut = MOVE_CONFIG
 

@@ -10,7 +10,7 @@ import type {
   ManifestElement,
 } from '../../src/types/handlerResult'
 import { ChangeKind, ManifestTarget } from '../../src/types/handlerResult'
-import { NO_UNIONS } from '../../src/types/runContext'
+import { NO_RELOCATIONS, NO_UNIONS } from '../../src/types/runContext'
 import type { Manifest } from '../../src/types/work'
 import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import PackageBuilder from '../../src/utils/packageHelper'
@@ -98,6 +98,7 @@ vi.mock('../../src/utils/repoGitDiff', async () => {
         getUnmatchedSourceScopes: mockGetUnmatchedSourceScopes,
         getHeldAdditionProbeFailure: mockGetHeldAdditionProbeFailure,
         getCancelledDeletions: () => [],
+        getRelocatedNames: () => NO_RELOCATIONS,
       }
     }),
   }

@@ -7,9 +7,11 @@ import { TAB } from '../constant/cliConstants.js'
 import { ADDITION, DELETION, RENAMED } from '../constant/gitConstants.js'
 import { MetadataRepository } from '../metadata/MetadataRepository.js'
 import type { Config } from '../types/config.js'
+import { NO_RELOCATIONS, type RelocatedNames } from '../types/runContext.js'
 
 import { comparisonName } from './comparisonName.js'
-import { additionLineOf, lineOf } from './gitLine.js'
+import { isKept } from './componentMove.js'
+import { additionLineOf, lineOf, pathOfLine } from './gitLine.js'
 import { buildIgnoreHelper, type IgnoreHelper } from './ignoreHelper.js'
 import { Logger, lazy } from './LoggingService.js'
 
@@ -25,12 +27,14 @@ type PendingCancellation = Readonly<{
   additionNames: Set<string>
   heldAdditionNames: Set<string>
   deferredDeletions: DeferredDeletion[]
+  departures: DeferredDeletion[]
 }>
 
 export default class RepoGitDiff {
   protected readonly gitAdapter: GitAdapter
   private renamePairs: RenamePathPair[] = []
   private cancelledDeletions: DeferredDeletion[] = []
+  private relocatedNames: RelocatedNames = NO_RELOCATIONS
   // The field initialiser only zeroes this once, at construction.
   // getLines() can be called more than once on the same instance (see the
   // renamePairs reset below), so the verdict is reset explicitly at the
@@ -72,6 +76,8 @@ export default class RepoGitDiff {
       additionNames: new Set<string>(),
       heldAdditionNames: new Set<string>(),
       deferredDeletions: [],
+      // Stryker disable next-line ArrayDeclaration -- equivalent: a seeded string entry has no name, so no addition name matches it and it settles nothing
+      departures: [],
     }
 
     for await (const rawLine of this.gitAdapter.streamDiffLines({
@@ -85,6 +91,13 @@ export default class RepoGitDiff {
       }
     }
 
+    yield* this._drainDeferred(pending, ignoreHelper)
+  }
+
+  private async *_drainDeferred(
+    pending: PendingCancellation,
+    ignoreHelper: IgnoreHelper
+  ): AsyncGenerator<string> {
     const vouching = await this._vouchingHeldNames(
       pending.heldAdditionNames,
       pending.deferredDeletions,
@@ -98,11 +111,13 @@ export default class RepoGitDiff {
         yield deletion.line
       }
     }
+    this._settleDepartures(pending, ignoreHelper)
   }
 
   private _resetRunState(): void {
     this.renamePairs = []
     this.cancelledDeletions = []
+    this.relocatedNames = NO_RELOCATIONS
     this.diffScopeVerdict.changesSeen = 0
     this.diffScopeVerdict.linesYielded = 0
     this.probeFailure = undefined
@@ -121,7 +136,7 @@ export default class RepoGitDiff {
     if (expanded.startsWith(ADDITION)) {
       return this._routeAddition(expanded, ignoreHelper, pending)
     }
-    if (!ignoreHelper.keep(expanded)) return undefined
+    if (!ignoreHelper.keep(expanded)) return this._dropped(expanded, pending)
     if (!expanded.startsWith(DELETION)) return expanded
     // Defer: the D line might cancel against an A line we haven't
     // seen yet (rename-collapse case).
@@ -130,6 +145,33 @@ export default class RepoGitDiff {
       name: this._extractComparisonName(expanded),
     })
     return undefined
+  }
+
+  // A deletion the ignore files drop may still be half of a move: it is kept
+  // aside until the drained diff tells whether its component was re-added.
+  private _dropped(line: string, pending: PendingCancellation): undefined {
+    if (line.startsWith(DELETION)) {
+      pending.departures.push({ line, name: this._extractComparisonName(line) })
+    }
+    return undefined
+  }
+
+  // A departure whose component a kept addition re-registered was relocated.
+  // It is judged as a move only when the global ignore keeps its source: the
+  // tool deployed it, so a move that changed nothing redeploys nothing.
+  private _settleDepartures(
+    pending: PendingCancellation,
+    ignoreHelper: IgnoreHelper
+  ): void {
+    const moved = pending.departures.filter(({ name }) =>
+      pending.additionNames.has(name)
+    )
+    this.cancelledDeletions.push(
+      ...moved.filter(({ line }) => isKept(pathOfLine(line), ignoreHelper))
+    )
+    this.relocatedNames = new Set(
+      [...this.cancelledDeletions, ...moved].map(({ name }) => name)
+    )
   }
 
   // An ignored addition is held rather than dropped: it may be the
@@ -157,6 +199,11 @@ export default class RepoGitDiff {
   // Meaningful only once the diff is drained, like getUnmatchedSourceScopes().
   public getCancelledDeletions(): readonly DeferredDeletion[] {
     return this.cancelledDeletions
+  }
+
+  // Meaningful only once the diff is drained, like getUnmatchedSourceScopes().
+  public getRelocatedNames(): RelocatedNames {
+    return this.relocatedNames
   }
 
   // Meaningful only once the diff is drained, like getUnmatchedSourceScopes().
