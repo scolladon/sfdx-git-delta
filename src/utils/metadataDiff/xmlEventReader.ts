@@ -141,7 +141,7 @@ const parsePrologue = (xml: string): Prologue | null => {
   const xmlHeader = declaration ? parseDeclaration(declaration) : undefined
 
   const rootStart = skipPrologueMisc(xml, declaration.length)
-  // Stryker disable next-line ConditionalExpression -- equivalent for the false flip: matchRootOpenTag reads a null start as lastIndex 0, and a null rootStart means offset 0 holds whitespace, the declaration or an unterminated <! construct, never a root open tag, so the sticky match fails and it returns null as well; the true flip shares the mutator name and returns null for every document
+  // Stryker disable next-line ConditionalExpression -- equivalent for the false flip: matchRootOpenTag reads a null start as lastIndex 0, and a null rootStart means offset 0 holds whitespace, the declaration, a comment or a `<!` declaration, never a root open tag, so the sticky match fails and it returns null as well; the true flip shares the mutator name and returns null for every document
   if (rootStart === null) return null
   const rootTag = matchRootOpenTag(xml, rootStart)
   if (rootTag === null) return null

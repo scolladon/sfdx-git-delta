@@ -262,7 +262,7 @@ export default class GitAdapter implements GitBlobReader {
       const repo = await handle
       await repo.dispose()
     } catch (error) {
-      // Stryker disable next-line CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`GitAdapter.close: releasing '${this.key}' failed: ${() => getErrorMessage(error)}`
@@ -310,7 +310,7 @@ export default class GitAdapter implements GitBlobReader {
       }
       return index
     } catch (error) {
-      // Stryker disable next-line CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`buildTreeIndex: tree walk for '${revision}' failed: ${() => getErrorMessage(error)}`
@@ -683,7 +683,7 @@ export default class GitAdapter implements GitBlobReader {
         selectCandidates(blobIds, paths)
       )
     } catch (error) {
-      // Stryker disable next-line CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`grepBlobs: grep for '${pattern}' in '${path}' at '${revision}' failed: ${() => getErrorMessage(error)}`
