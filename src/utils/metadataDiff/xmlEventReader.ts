@@ -92,8 +92,8 @@ const skipPrologueMisc = (xml: string, start: number): number | null => {
 const matchRootOpenTag = (xml: string, start: number): RootOpenTag | null => {
   ROOT_OPEN_RE.lastIndex = start
   const rootMatch = ROOT_OPEN_RE.exec(xml)
-  // Stryker disable next-line ConditionalExpression -- equivalent: rootMatch validation; flipping to false continues with rootMatch undefined which throws on the next destructure — but the prologue function returns null in either case (the throw is caught by driveParse which surfaces it)
-  if (!rootMatch || rootMatch.index !== start) return null
+  // The sticky flag anchors exec at start: it matches there or not at all.
+  if (!rootMatch) return null
   const [full, rootName, attrsRaw] = rootMatch
   return {
     rootName: rootName!,
@@ -141,7 +141,7 @@ const parsePrologue = (xml: string): Prologue | null => {
   const xmlHeader = declaration ? parseDeclaration(declaration) : undefined
 
   const rootStart = skipPrologueMisc(xml, declaration.length)
-  // Stryker disable next-line ConditionalExpression -- the false-flip is equivalent: matchRootOpenTag receives null, and its `rootMatch.index !== start` guard can never match null, so it returns null as well. The true-flip is suppressed as a side effect; the always-return-null behaviour it produces is killed through the EqualityOperator mutant on the same condition
+  // Stryker disable next-line ConditionalExpression -- equivalent for the false flip: matchRootOpenTag reads a null start as lastIndex 0, and a null rootStart means offset 0 holds whitespace, the declaration or an unterminated <! construct, never a root open tag, so the sticky match fails and it returns null as well; the true flip shares the mutator name and returns null for every document
   if (rootStart === null) return null
   const rootTag = matchRootOpenTag(xml, rootStart)
   if (rootTag === null) return null
@@ -283,7 +283,7 @@ const driveParse = (
   options: { strict: boolean },
   childParser: ChildParser
 ): RootCapture | null => {
-  // Stryker disable next-line ConditionalExpression,StringLiteral -- equivalent: source string-vs-buffer dispatch; flipping to false (Buffer path) on a string source returns the same string (Buffer.from then toString roundtrips for ASCII), and tests pass both string and Buffer sources separately to verify each path
+  // Stryker disable next-line ConditionalExpression,StringLiteral -- equivalent: the false flip and the 'string' → "" flip send a string source down the Buffer arm, where String.prototype.toString ignores its argument and returns the same string, for every string; 'utf8' → "" shares the mutator name and is killed by the Buffer-source tests
   const payload = typeof source === 'string' ? source : source.toString('utf8')
   const prologue = parsePrologue(payload)
   if (prologue === null) return null

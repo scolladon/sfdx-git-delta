@@ -23,16 +23,11 @@ export const FLUSH_THRESHOLD = 8 * 1024
 // on first miss so deeper inputs still work without an upfront bound.
 const indentCache: string[] = ['']
 const indent = (depth: number): string => {
-  let cached = indentCache[depth]
-  // Stryker disable next-line ConditionalExpression -- equivalent: cache short-circuit; flipping to true always extends the cache (idempotent because the inner loop only fills missing slots), so the resulting indent string is the same
-  if (cached === undefined) {
-    // Stryker disable next-line UpdateOperator -- unaffordable rather than equivalent: d-- never advances the loop towards depth, so the run times out
-    for (let d = indentCache.length; d <= depth; d++) {
-      indentCache[d] = indentCache[d - 1] + INDENT
-    }
-    cached = indentCache[depth]
+  // Stryker disable next-line UpdateOperator -- unaffordable rather than equivalent: d-- never advances the loop towards depth, so the run times out
+  for (let d = indentCache.length; d <= depth; d++) {
+    indentCache[d] = indentCache[d - 1] + INDENT
   }
-  return cached!
+  return indentCache[depth]!
 }
 
 type ElementEntry = readonly [key: string, value: unknown]
