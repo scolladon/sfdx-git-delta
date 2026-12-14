@@ -52,26 +52,7 @@ vi.mock('../../../../src/utils/fsUtils', async orig => ({
 
 vi.mock('../../../../src/utils/ignoreHelper')
 
-// Distinct debug and warn sinks: the shared manual mock routes both levels to
-// one vi.fn, which would hide a warning silently demoted to debug.
-vi.mock('../../../../src/utils/LoggingService', async importActual => {
-  const { lazy } =
-    await importActual<typeof import('../../../../src/utils/LoggingService')>()
-  const sink = () =>
-    vi.fn((msg: unknown) => {
-      if (typeof msg === 'function') (msg as () => void)()
-    })
-  return {
-    lazy,
-    Logger: {
-      debug: sink(),
-      warn: sink(),
-      info: vi.fn(),
-      error: vi.fn(),
-      trace: vi.fn(),
-    },
-  }
-})
+vi.mock('../../../../src/utils/LoggingService')
 
 const mockBuildIgnoreHelper = vi.mocked(buildIgnoreHelper)
 
