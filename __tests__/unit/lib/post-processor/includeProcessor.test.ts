@@ -503,4 +503,53 @@ describe('IncludeProcessor', () => {
       })
     })
   })
+
+  describe('Given an include-destructive member the diff added', () => {
+    const instructed = {
+      ...includedManifest,
+      target: ManifestTarget.DestructiveChanges,
+      changeKind: ChangeKind.Delete as ChangeKind.Delete,
+    }
+
+    beforeEach(() => {
+      config.includeDestructive = '.sgdincludedestructive'
+      mockKeep.mockImplementation((line: string) => !line.startsWith('D\t'))
+      mockFilesUnder.mockReturnValue(['src/included.cls'])
+      mockProcess.mockResolvedValueOnce({
+        elements: [instructed],
+        copies: [],
+        warnings: [],
+      })
+    })
+
+    it('When the include passes run, Then the instructed element keeps the add kind of the diff', async () => {
+      // Arrange
+      const sut = new IncludeProcessor(
+        getContext({ config, metadata, trees: treeReader })
+      )
+
+      // Act
+      const result = await sut.transformAndCollect(
+        ChangeSet.from([includedManifest])
+      )
+
+      // Assert
+      expect(elementsOf(result)).toEqual([
+        { ...instructed, changeKind: ChangeKind.Add },
+      ])
+    })
+
+    it('When the diff did not touch the member, Then the instructed element stays delete', async () => {
+      // Arrange
+      const sut = new IncludeProcessor(
+        getContext({ config, metadata, trees: treeReader })
+      )
+
+      // Act
+      const result = await sut.transformAndCollect(new ChangeSet())
+
+      // Assert
+      expect(elementsOf(result)).toEqual([instructed])
+    })
+  })
 })

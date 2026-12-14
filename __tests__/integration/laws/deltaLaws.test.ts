@@ -469,13 +469,6 @@ const BY_DESIGN: readonly DesignRule[] = [
     kits: ['class-include-destructive'],
     matches: / deletes \[ApexClass:Foo\] that \S+ still holds$/,
   },
-  {
-    rule: 'an include-destructive member the diff adds is reported modified',
-    law: 'modified-held-on-both-sides',
-    kits: ['class-include-destructive'],
-    matches:
-      /^absent>(moved-)?v[12] reports \[ApexClass:Foo\] as modified, absent does not hold it$/,
-  },
 ]
 const designRuleOf = (law: string, kit: string, detail: string): boolean =>
   BY_DESIGN.some(

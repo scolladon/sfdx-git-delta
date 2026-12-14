@@ -89,6 +89,10 @@ export default class ChangeSet {
     this._vote(element)
   }
 
+  kindOf(type: string, member: string): AddKind | undefined {
+    return this.kinds.get(type)?.get(member)
+  }
+
   // Two distinct votes can only come from one proving `to` holds the member
   // and one proving `from` held it: that is what modify means.
   private _vote({ type, member, changeKind }: ManifestElement): void {
@@ -315,7 +319,7 @@ export default class ChangeSet {
   }
 
   private _isVotedModify(type: string, member: string): boolean {
-    return this.kinds.get(type)?.get(member) === ChangeKind.Modify
+    return this.kindOf(type, member) === ChangeKind.Modify
   }
 
   // One pass over the folded kinds: a pass per kind would walk every member
