@@ -126,7 +126,7 @@ Two exclusions survive because a path-derived key genuinely cannot bridge them: 
 
 `IgnoreHelper` wraps the `ignore` library (gitignore spec) with a dual-instance pattern:
 
-- **globalIgnore**: applied to all diff lines
+- **globalIgnore**: applied to all diff lines. `IOExecutor` skips a copy whose path the global ignore covers unless the include file names it (`src/utils/copyFilter.ts`)
 - **destructiveIgnore**: applied only to deletions; falls back to globalIgnore if `--ignore-destructive-file` is not provided; carries user patterns only — no hard-coded pattern is added. The Salesforce API limitation on undeletable types (today `RecordType`) is enforced downstream instead, as a type-level strip in `ChangeSet.forDestructiveManifest()` keyed on `UNDELETABLE_TYPES` (`src/constant/metadataConstants.ts`). That is the one code path every route converges on, including `--include-destructive-file`, which never reaches `RepoGitDiff._routeLine`'s ignore gate at all. One consumer applies it past the line gate: `InFileHandler` checks it (as a synthetic `D\t<path>` line) before emitting the sub-components its `MetadataDiff` found deleted inside a **modified** file — an `M` line the gate only ever matched against globalIgnore. It skips the check on `D` lines: the main diff already filtered those, and the include-destructive pass's must win over the ignore.
 
 The repository's own end-to-end baseline is the live proof of the held-addition ordering: `e2e/expected/` is both sgd's output directory and the committed baseline, and it sits inside the `e2e/base..e2e/head` range under the ignored `/expected` pattern, so every regenerated copy is an ignored addition sharing its key with a component still alive under `test/`. A regeneration that reaches a fixed point — a second run changes nothing — shows those copies did not vouch; a baseline that appears, disappears and reappears across runs is the signature of an ignored copy cancelling a real deletion.
@@ -506,7 +506,7 @@ Package.xml remains byte-identical to the pre-feature output because `InFileHand
 Three cases keep the answer of the diff line, because no presence fact of the other revision is available to the handler:
 
 - the elements of an in-file file (labels, workflow…) moved to another package directory are reported `add`: such a move is not a union, and the new file is compared with nothing;
-- members named by `--include-file` / `--include-destructive-file` are reported `add` / `delete`: the include passes compare against the empty tree and run with `relocated` reset;
+- members named by `--include-file` are reported `add`; a member named by `--include-destructive-file` is reported `delete` unless the diff adds or changes it, which keeps the diff's kind (`ChangeSet.kindOf`): the include passes compare against the empty tree and run with `relocated` reset;
 - a component moved out of a directory an ignore file covers gets its kind from whether its deletion line was cancelled, so it depends on the destructive ignore file.
 
 ---
