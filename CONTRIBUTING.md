@@ -232,7 +232,8 @@ Mutation testing runs via Stryker against the unit-test bucket. The
 configured thresholds are `break: 90`, `low: 90`, `high: 95`. The CI job
 is opt-in via the `mutation-testing` label and advisory
 (`continue-on-error: true`) — a low score never blocks a PR, but a run
-that executes no tests against a covered mutant is reported as an
+that executes no tests against a covered mutant, or holds a mutant
+Stryker could not run (`RuntimeError`, `CompileError`), is reported as an
 **error**, never as a score: a runner defect must not be mistaken for a
 regression.
 
@@ -253,6 +254,12 @@ When a mutant survives:
   next-line directive cannot attach — e.g. multi-line literals). Each
   rationale should reference the upstream guarantee or test fixture
   that makes the mutant unobservable.
+- **If it is not equivalent but cannot be killed**, keep the directive
+  and say why: `-- unaffordable rather than equivalent: <why it hangs>`
+  for a mutant that never advances a loop and times out, or
+  `-- not equivalent, but perTest coverage cannot kill it: plain vitest
+  kills it in <suite> › <test title>` for a mutant in code that runs
+  once per worker. Never call either one equivalent.
 - **Pure-constant modules** (e.g. `src/constant/libConstant.ts`) are
   excluded from `mutate` in `stryker.conf.mjs` because perTest with
   `ignoreStatic: true` cannot kill module-level const-binding mutants.
