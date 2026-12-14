@@ -8,7 +8,7 @@ import {
   getInFileAttributes,
   getSharedFolderMetadata,
 } from '../metadata/metadataManager.js'
-import type { Metadata, SharedFileMetadata } from '../types/metadata.js'
+import type { InFileAttributes, Metadata } from '../types/metadata.js'
 
 export class MetadataElement {
   public readonly fullPath: string
@@ -149,7 +149,7 @@ export class MetadataElement {
     return getSharedFolderMetadata(this.metadataRepo)
   }
 
-  getInFileAttributes(): Map<string, SharedFileMetadata> {
+  getInFileAttributes(): InFileAttributes {
     return getInFileAttributes(this.metadataRepo)
   }
 }

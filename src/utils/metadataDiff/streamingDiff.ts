@@ -2,7 +2,7 @@
 import type { Writable } from 'node:stream'
 
 import type { ManifestElement } from '../../types/handlerResult.js'
-import type { SharedFileMetadata } from '../../types/metadata.js'
+import type { InFileAttributes } from '../../types/metadata.js'
 import type { XmlContent } from '../xmlHelper.js'
 import { deepEqualJson } from './deepEqualJson.js'
 import type { RootCapture, SubTypeElementHandler } from './xmlEventReader.js'
@@ -95,7 +95,7 @@ export class StreamingDiff {
   private hasSurvivingChange = false
 
   constructor(
-    private readonly attributes: Map<string, SharedFileMetadata>,
+    private readonly attributes: InFileAttributes,
     private readonly generateDelta: boolean
   ) {}
 

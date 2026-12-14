@@ -5,10 +5,10 @@ import {
   type BaseMetadata,
   type Metadata,
   MetadataArraySchema,
-  type SharedFileMetadata,
   type SharedFolderMetadata,
 } from '../schemas/metadata.js'
 import type { Config } from '../types/config.js'
+import type { InFileAttribute, InFileAttributes } from '../types/metadata.js'
 import { MetadataRegistryError } from '../utils/errorUtils.js'
 import { readFile } from '../utils/fsUtils.js'
 import internalRegistry from './internalRegistry.js'
@@ -17,7 +17,7 @@ import { MetadataRepositoryImpl } from './MetadataRepositoryImpl.js'
 import { MetadataDefinitionMerger } from './metadataDefinitionMerger.js'
 import { SDRMetadataAdapter } from './sdrMetadataAdapter.js'
 
-let inFileMetadata = new Map<string, SharedFileMetadata>()
+let inFileMetadata = new Map<string, InFileAttribute>()
 let sharedFolderMetadata = new Map<string, string>()
 let packableByXmlName = new Map<string, boolean>()
 
@@ -98,7 +98,9 @@ const granularExcludedTypes = new Set([
   'GlobalValueSetTranslation',
 ])
 
-export const getInFileAttributes = (metadata: MetadataRepository) => {
+export const getInFileAttributes = (
+  metadata: MetadataRepository
+): InFileAttributes => {
   if (inFileMetadata.size) return inFileMetadata
   for (const meta of metadata.values()) {
     if (!meta.xmlTag || !meta.xmlName) continue
@@ -107,7 +109,7 @@ export const getInFileAttributes = (metadata: MetadataRepository) => {
       granularExcludedTypes.has(meta.parentXmlName || '') ||
       granularExcludedTypes.has(meta.xmlName) ||
       !!meta.excluded
-    const entry: SharedFileMetadata = {
+    const entry: InFileAttribute = {
       xmlName: meta.xmlName,
       key: meta.key,
       excluded: isExcluded,
