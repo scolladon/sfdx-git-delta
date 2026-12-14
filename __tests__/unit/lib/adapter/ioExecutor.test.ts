@@ -996,30 +996,6 @@ describe('IOExecutor', () => {
       expect(outputFile).not.toHaveBeenCalled()
       expect(executor.warnings()).toEqual([])
     })
-
-    it('When executed, Then the swallowed error is reported once at debug level', async () => {
-      // Arrange
-      const work = getWork()
-      work.config.to = 'abc123'
-      work.config.output = 'output'
-      const sut = new IOExecutor(
-        getContext({ config: work.config, trees: treeReader })
-      )
-      mockFilesUnder.mockReturnValue(['permissionsets/MyPS/file1.xml'])
-      mockGetBufferContent.mockRejectedValue(new Error('dir error'))
-
-      // Act
-      await sut.execute([
-        {
-          kind: CopyOperationKind.GitDirCopy,
-          path: 'permissionsets/MyPS',
-          revision: 'abc123',
-        },
-      ])
-
-      // Assert
-      expect(Logger.debug).toHaveBeenCalledTimes(1)
-    })
   })
 
   describe('Given a GitDirCopy operation with ignored child files', () => {

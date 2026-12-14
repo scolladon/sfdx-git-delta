@@ -237,6 +237,7 @@ export default class IOExecutor {
         this.processedPaths.add(filePath)
       }
     } catch (error) {
+      // Stryker disable next-line CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`IOExecutor gitDirCopy failed for ${op.path}: ${() => getErrorMessage(error)}`

@@ -247,7 +247,8 @@ When a mutant survives:
 - **If it is killable**, prefer adding a test assertion. The existing
   test surface intentionally avoids log-content assertions, so
   observability-only mutants on lazy `Logger.debug(...)` calls are
-  documented as equivalent rather than killed via log spies.
+  documented with an `observability only:` reason rather than killed via
+  log assertions.
 - **If it is equivalent or unreachable in practice**, document it
   inline with `// Stryker disable next-line <Mutator,...> -- equivalent: <why>`
   (or a `// Stryker disable … // Stryker restore` block when a single

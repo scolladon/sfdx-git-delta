@@ -32,6 +32,11 @@ const config = {
   ],
   // Documented survivors, keyed by symbol rather than by line (line numbers
   // rot, and nothing verifies them):
+  //   - IOExecutor._executeGitDirCopy, the BlockStatement mutant that empties
+  //     its `catch` body. The body only logs the swallowed failure at debug
+  //     level, and log calls are not asserted. Biome joins the closing `}` of
+  //     the `try` with `catch`, so no `// Stryker disable next-line` comment
+  //     can sit on its own line before the body.
   //   - RepoGitDiff._vouchingHeldNames, the `if (vouching.size > 0)` guard
   //     around the "held addition(s) survive" Logger.debug call (its
   //     ConditionalExpression, EqualityOperator and BlockStatement variants,
