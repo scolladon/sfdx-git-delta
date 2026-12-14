@@ -1,7 +1,6 @@
 'use strict'
 import { PassThrough, Readable, Writable } from 'node:stream'
 
-import type { Ignore } from 'ignore'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EscalateToStreamingSignal } from '../../../../src/adapter/gitBlobReader'
 import IOExecutor from '../../../../src/adapter/ioExecutor'
@@ -12,12 +11,9 @@ import {
 } from '../../../../src/adapter/treeReader'
 import type { CopyOperation } from '../../../../src/types/handlerResult'
 import { CopyOperationKind } from '../../../../src/types/handlerResult'
+import { buildCopyFilter } from '../../../../src/utils/copyFilter'
 import { OutputWriteError } from '../../../../src/utils/errorUtils'
 import { outputFile, readFile } from '../../../../src/utils/fsUtils'
-import {
-  buildIgnoreHelper,
-  IgnoreHelper,
-} from '../../../../src/utils/ignoreHelper'
 import { failingOpenStream } from '../../../__utils__/outputStreams'
 import { getContext, getWork } from '../../../__utils__/testWork'
 
@@ -50,11 +46,11 @@ vi.mock('../../../../src/utils/fsUtils', async orig => ({
   readFile: vi.fn(),
 }))
 
-vi.mock('../../../../src/utils/ignoreHelper')
+vi.mock('../../../../src/utils/copyFilter')
 
 vi.mock('../../../../src/utils/LoggingService')
 
-const mockBuildIgnoreHelper = vi.mocked(buildIgnoreHelper)
+const mockBuildCopyFilter = vi.mocked(buildCopyFilter)
 
 const mockGetBufferContent =
   vi.fn<(forRef: { path: string; oid: string }) => Promise<Buffer>>()
@@ -98,11 +94,7 @@ beforeEach(() => {
     getBufferContentOrEscalate: mockGetBufferContentOrEscalate,
     streamContent: mockStreamContent,
   })
-  mockBuildIgnoreHelper.mockResolvedValue({
-    globalIgnore: {
-      ignores: () => false,
-    } as unknown as Ignore,
-  } as unknown as IgnoreHelper)
+  mockBuildCopyFilter.mockResolvedValue({ hides: () => false })
   mockMkdir.mockResolvedValue()
   mockRename.mockResolvedValue()
   mockUnlink.mockResolvedValue()
@@ -391,11 +383,9 @@ describe('IOExecutor', () => {
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: (p: string) => p.endsWith('a.js'),
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({
+        hides: (p: string) => p.endsWith('a.js'),
+      })
       mockFilesUnder.mockReturnValue([
         'staticresources/Lib/a.js',
         'staticresources/Lib.resource-meta.xml',
@@ -514,11 +504,9 @@ describe('IOExecutor', () => {
           trees: readerOf(['lwc/.eslintrc.json', 'lwc/jsconfig.json']),
         })
       )
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: (p: string) => p.endsWith('.eslintrc.json'),
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({
+        hides: (p: string) => p.endsWith('.eslintrc.json'),
+      })
       mockGetBufferContentOrEscalate.mockResolvedValue(Buffer.from('content'))
 
       // Act
@@ -547,11 +535,9 @@ describe('IOExecutor', () => {
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: (p: string) => p === 'staticresources/Lib',
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({
+        hides: (p: string) => p === 'staticresources/Lib',
+      })
       mockFilesUnder.mockReturnValue(['staticresources/Lib/a.js'])
       mockGetBufferContentOrEscalate.mockResolvedValue(Buffer.from('content'))
 
@@ -577,11 +563,7 @@ describe('IOExecutor', () => {
       const executor = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: () => true,
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({ hides: () => true })
 
       // Act
       await executor.execute([
@@ -974,11 +956,9 @@ describe('IOExecutor', () => {
         'permissionsets/MyPS/ignored.xml',
       ])
       mockGetBufferContent.mockResolvedValue(Buffer.from('content'))
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: (path: string) => path.includes('ignored'),
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({
+        hides: (path: string) => path.includes('ignored'),
+      })
 
       // Act
       await executor.execute([
@@ -1156,11 +1136,7 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: () => true,
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({ hides: () => true })
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
@@ -1441,11 +1417,7 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: () => true,
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({ hides: () => true })
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
@@ -1692,11 +1664,9 @@ describe('IOExecutor', () => {
     it('When archive yields ignored entry, Then it is skipped and its stream is destroyed', async () => {
       // Arrange
       const knownPaths = makeFilePaths(26)
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: (p: string) => p.includes('f0.xml'),
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({
+        hides: (p: string) => p.includes('f0.xml'),
+      })
       const { sut, resumeSpies, destroySpies } = makeArchiveSut(knownPaths, [
         { path: knownPaths[0]! }, // ignored
         { path: knownPaths[1]! }, // not ignored
@@ -2159,11 +2129,7 @@ describe('IOExecutor', () => {
       work.config.output = 'output'
       const filePaths = Array.from({ length: 30 }, (_, i) => `bundle/f${i}.xml`)
       mockFilesUnder.mockReturnValue(filePaths)
-      mockBuildIgnoreHelper.mockResolvedValue({
-        globalIgnore: {
-          ignores: () => false,
-        } as unknown as Ignore,
-      } as unknown as IgnoreHelper)
+      mockBuildCopyFilter.mockResolvedValue({ hides: () => false })
       const streamArchiveSpy = vi.fn(async function* () {
         for (const path of filePaths) {
           yield { path, stream: Readable.from([Buffer.from('x')]) }

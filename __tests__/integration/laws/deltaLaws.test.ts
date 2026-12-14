@@ -181,6 +181,14 @@ const CLASS_STATES: readonly State[] = [
   state('moved-v2', ...classAt(MOVED_ROOT, CLASS_BODY_CHANGED)),
 ]
 
+const LABELS_STATES: readonly State[] = [
+  ABSENT,
+  state('l1', labels('main/default', [L1])),
+  state('l1-changed', labels('main/default', [L1_CHANGED])),
+  state('l1-l2', labels('main/default', [L1, L2])),
+  state('l2', labels('main/default', [L2])),
+]
+
 const KITS: readonly Kit[] = [
   {
     name: 'ui-bundle',
@@ -217,6 +225,21 @@ const KITS: readonly Kit[] = [
     options: { includeDestructive: FOO },
   },
   {
+    name: 'class-included',
+    states: CLASS_STATES,
+    options: { include: FOO },
+  },
+  {
+    name: 'labels-included',
+    states: LABELS_STATES,
+    options: { include: ['**/*.labels-meta.xml'] },
+  },
+  {
+    name: 'class-included-ignored-dir',
+    states: CLASS_STATES,
+    options: { include: FOO, ignore: ['force-app/main/'] },
+  },
+  {
     name: 'lwc',
     states: [
       ABSENT,
@@ -248,13 +271,7 @@ const KITS: readonly Kit[] = [
   },
   {
     name: 'labels',
-    states: [
-      ABSENT,
-      state('l1', labels('main/default', [L1])),
-      state('l1-changed', labels('main/default', [L1_CHANGED])),
-      state('l1-l2', labels('main/default', [L1, L2])),
-      state('l2', labels('main/default', [L2])),
-    ],
+    states: LABELS_STATES,
   },
   {
     name: 'labels-two-dirs',
@@ -438,6 +455,11 @@ type DesignRule = Readonly<{
 const INCLUDE_DESTRUCTIVE =
   'an include-destructive member is retired whatever the diff'
 const IN_FILE_KITS = ['workflow', 'sharing-rules']
+const INCLUDED_KITS = [
+  'class-included',
+  'class-included-ignored-dir',
+  'labels-included',
+]
 const BY_DESIGN: readonly DesignRule[] = [
   {
     rule: 'a container that only lost elements is not copied, the destructive manifest carries the removal',
@@ -468,6 +490,20 @@ const BY_DESIGN: readonly DesignRule[] = [
     law: 'deletes-the-living',
     kits: ['class-include-destructive'],
     matches: / deletes \[ApexClass:Foo\] that \S+ still holds$/,
+  },
+  {
+    rule: 'an included member is listed whatever the diff',
+    law: 'identity',
+    kits: INCLUDED_KITS,
+    matches:
+      /^(\S+)>\1 lists \[(ApexClass:Foo|CustomLabel:L[12](, CustomLabel:L2)?)\]$/,
+  },
+  {
+    rule: 'an included member is reported added whatever from holds',
+    law: 'kind-matches-presence',
+    kits: INCLUDED_KITS,
+    matches:
+      / reports \[(ApexClass:Foo|CustomLabel:L[12](, CustomLabel:L2)?)\] as added, \S+ already holds it$/,
   },
 ]
 const designRuleOf = (law: string, kit: string, detail: string): boolean =>

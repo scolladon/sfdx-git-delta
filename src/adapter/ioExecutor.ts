@@ -18,9 +18,9 @@ import {
 } from '../utils/componentCopies.js'
 import { eachLimit } from '../utils/concurrency/index.js'
 import { getConcurrencyThreshold } from '../utils/concurrencyUtils.js'
+import { buildCopyFilter, type CopyFilter } from '../utils/copyFilter.js'
 import { getErrorMessage, OutputWriteError } from '../utils/errorUtils.js'
 import { isSubDir, outputFile, readFile } from '../utils/fsUtils.js'
-import { buildIgnoreHelper, type IgnoreHelper } from '../utils/ignoreHelper.js'
 import { Logger, lazy } from '../utils/LoggingService.js'
 import {
   asOutputWrite,
@@ -66,7 +66,7 @@ export default class IOExecutor {
   protected readonly writtenDestinations: Set<string> = new Set()
   private readonly failedDestinations: Set<string> = new Set()
   private readonly outputWarnings: OutputWriteError[] = []
-  protected ignoreHelper!: IgnoreHelper
+  protected copyFilter!: CopyFilter
 
   constructor(
     protected readonly ctx: RunContext,
@@ -84,7 +84,7 @@ export default class IOExecutor {
   }
 
   public async execute(copies: readonly CopyOperation[]): Promise<void> {
-    this.ignoreHelper = await buildIgnoreHelper(this.config)
+    this.copyFilter = await buildCopyFilter(this.config)
     const { trees } = this.ctx
     const fileCopies = expandComponentCopies(
       expandTypeDirCompanionCopies(copies, trees),
@@ -105,7 +105,7 @@ export default class IOExecutor {
   protected async _executeAugment(
     op: AugmentedContentOperation
   ): Promise<void> {
-    if (this.ignoreHelper.globalIgnore.ignores(op.path)) {
+    if (this.copyFilter.hides(op.path)) {
       return
     }
     const dst = join(this.config.output, op.path)
@@ -146,7 +146,7 @@ export default class IOExecutor {
     }
     this.processedPaths.add(op.path)
 
-    if (this.ignoreHelper.globalIgnore.ignores(op.path)) {
+    if (this.copyFilter.hides(op.path)) {
       return
     }
 
@@ -220,7 +220,7 @@ export default class IOExecutor {
         return
       }
       for (const filePath of filePaths) {
-        if (this.ignoreHelper.globalIgnore.ignores(filePath)) {
+        if (this.copyFilter.hides(filePath)) {
           continue
         }
         const dst = join(this.config.output, filePath)
@@ -278,7 +278,7 @@ export default class IOExecutor {
   ): string | undefined {
     if (!wanted.has(path)) return undefined
     if (this.processedPaths.has(path)) return undefined
-    if (this.ignoreHelper.globalIgnore.ignores(path)) return undefined
+    if (this.copyFilter.hides(path)) return undefined
     const dst = join(this.config.output, path)
     return this._isWithinOutput(dst) ? dst : undefined
   }
