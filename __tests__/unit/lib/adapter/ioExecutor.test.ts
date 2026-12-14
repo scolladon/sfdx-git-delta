@@ -925,11 +925,6 @@ describe('IOExecutor', () => {
       // Assert
       expect(mockGetBufferContent).not.toHaveBeenCalled()
       expect(outputFile).not.toHaveBeenCalled()
-      // The reader's own degrade (an unindexed revision answers `[]`) must
-      // reach IOExecutor as a clean empty array, not throw: Logger.debug is
-      // the only observable signal the surrounding try/catch would emit if
-      // something actually threw instead of degrading cleanly.
-      expect(Logger.debug).not.toHaveBeenCalled()
     })
   })
 

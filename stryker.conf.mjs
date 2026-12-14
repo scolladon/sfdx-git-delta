@@ -37,6 +37,14 @@ const config = {
   //     level, and log calls are not asserted. Biome joins the closing `}` of
   //     the `try` with `catch`, so no `// Stryker disable next-line` comment
   //     can sit on its own line before the body.
+  //   - GitAdapter.close, the BlockStatement mutant that empties its `catch`
+  //     body. The body only logs the swallowed release failure at debug
+  //     level, and log calls are not asserted. Same Biome layout as above.
+  //   - GitAdapter.buildTreeIndex, the BlockStatement mutant that empties its
+  //     `catch` body. The body only logs the swallowed tree-walk failure at
+  //     debug level before `return undefined`; the emptied body falls off to
+  //     the same implicit `undefined`, so no test can tell them apart. Same
+  //     Biome layout as above.
   //   - RepoGitDiff._vouchingHeldNames, the `if (vouching.size > 0)` guard
   //     around the "held addition(s) survive" Logger.debug call (its
   //     ConditionalExpression, EqualityOperator and BlockStatement variants,
