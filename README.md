@@ -533,7 +533,7 @@ Labels are different, because a `CustomLabels` file holds many components. When 
 <!-- after:  force-app/shared/labels/CustomLabels.labels-meta.xml has L1     -->
 ```
 
-The file moved and `L2` was removed: `package.xml` stays empty and `destructiveChanges.xml` lists `CustomLabel/L2`. Merging two moved labels files into one gives the same result: only the labels that were changed or added reach `package.xml`, only the labels that vanished reach `destructiveChanges.xml`. Labels files edited in place, with no file moved, are compared file by file, as before.
+The file moved and `L2` was removed: `package.xml` stays empty and `destructiveChanges.xml` lists `CustomLabel/L2`. Merging two moved labels files into one gives the same result: only the labels that were changed or added reach `package.xml`, only the labels that vanished reach `destructiveChanges.xml`. When a labels file is added or deleted without a counterpart, SGD compares all the labels files of its package directory the same way, so a label that only moved between files is not redeployed. Labels files only edited in place are compared file by file, as before.
 
 A label moved to a file of another package directory is not a move: every label of the moved file deploys. With `--ignore-file [-i]`, a labels file matched by the pattern is out of the comparison and a label moved into it emits nothing; with `--ignore-destructive-file [-D]`, only the deletions are filtered: a labels file moved out of a directory only `-D` covers is compared like any moved labels file. A labels file whose package directory changed between `--from` and `--to` is left out of the comparison. Other types stored in one file (workflows, sharing rules...) follow the same rule file by file.
 
