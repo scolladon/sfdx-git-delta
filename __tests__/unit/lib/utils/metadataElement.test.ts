@@ -648,7 +648,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('fromPath isFolder boundary (L52, L56)', () => {
+  describe('fromPath anchor', () => {
     it('Given dirIndex = 0 (directory at first segment), When fromPath, Then returns non-null element', () => {
       // dirIndex = 0, which is >= 0 (not < 0) so no null return
       // Mutant "dirIndex <= 0" would return null here
@@ -658,41 +658,33 @@ describe('MetadataElement', () => {
       expect(sut!.componentName).toBe('MyClass')
     })
 
-    it('Given file directly in type dir (not folder), When fromPath, Then isFolder is false (anchorIndex = dirIndex)', () => {
-      // dirIndex+1 = 4, parts.length-1 = 4 → 4 < 4 is false → isFolder=false → anchorIndex=dirIndex
-      // Mutant "dirIndex + 1 <= parts.length - 1" same as "dirIndex+1 < parts.length" but on boundary
+    it('Given file directly in type dir (not folder), When fromPath, Then pathAfterType holds only the file', () => {
       const path = 'force-app/main/default/classes/MyClass.cls'
       const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
       // pathAfterType = ['MyClass.cls'] → length 1
       expect(sut.pathAfterType).toHaveLength(1)
     })
 
-    it('Given file one level deep in type dir (folder type), When fromPath, Then isFolder is true (anchorIndex = dirIndex+1)', () => {
+    it('Given file one level deep in type dir (folder type), When fromPath, Then componentPath stops at the component folder', () => {
       // path: .../staticresources/MyResource/logo.png
-      // dirIndex+1 = 4, parts.length-1 = 5 → 4 < 5 = true → isFolder → anchorIndex = dirIndex+1
-      // Mutant "dirIndex - 1" would give wrong anchorIndex
       const path = 'force-app/main/default/staticresources/MyResource/logo.png'
       const sut = MetadataElement.fromPath(
         path,
         staticResourceType,
         globalMetadata
       )!
-      // componentPath should reflect anchor at 'MyResource'
       expect(sut.componentPath).toBe(
         'force-app/main/default/staticresources/MyResource'
       )
     })
 
-    it('Given isFolder boundary at exactly parts.length-1 position, When fromPath with ArithOp mutation, Then correct behavior', () => {
-      // Mutant "parts.length + 1" would flip isFolder incorrectly
-      // dirIndex+1 exactly equals parts.length-1 means only one file in dir (not folder)
+    it('Given a single segment after the type dir, When fromPath, Then pathAfterType holds only that segment', () => {
       const path = 'force-app/main/default/staticresources/MyResource.resource'
       const sut = MetadataElement.fromPath(
         path,
         staticResourceType,
         globalMetadata
       )!
-      // one part after type dir → not folder → pathAfterType.length = 1
       expect(sut.pathAfterType).toHaveLength(1)
     })
   })
@@ -707,8 +699,7 @@ describe('MetadataElement', () => {
     })
 
     it('Given dirIndex = 0, anchorIndex >= 2, When parentName accessed via fromScan fallback, Then returns parts[anchorIndex-2]', () => {
-      // fromPath: dirIndex=0 < 1 → skip first branch
-      // anchorIndex = dirIndex = 0 < 2 → skip second → return ''
+      // dirIndex=0 < 1 → skip first branch; anchor 1 < 2 → return ''
       const path = 'classes/MyClass.cls'
       const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
       expect(sut.parentName).toBe('')
@@ -746,6 +737,42 @@ describe('MetadataElement', () => {
       const path = 'classes/MyClass.cls'
       const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
       expect(sut.pathAfterType).toEqual(['MyClass.cls'])
+    })
+  })
+
+  describe('Given a scan-built element whose type directory is not the parent of its component', () => {
+    it('When the type directory is the first segment, Then typeDirectoryPath and pathAfterType are cut at it', () => {
+      // Arrange
+      const sut = MetadataElement.fromScan(
+        'classes/sub/MyClass/MyClass.cls',
+        apexClassType,
+        globalMetadata,
+        'MyClass'
+      )
+
+      // Act
+      const typeDirectoryPath = sut.typeDirectoryPath
+      const pathAfterType = sut.pathAfterType
+
+      // Assert
+      expect(typeDirectoryPath).toBe('classes')
+      expect(pathAfterType).toEqual(['sub', 'MyClass', 'MyClass.cls'])
+    })
+
+    it('When the type directory is the second segment, Then parentName is the segment before it', () => {
+      // Arrange
+      const sut = MetadataElement.fromScan(
+        'parent/classes/sub/MyClass/MyClass.cls',
+        apexClassType,
+        globalMetadata,
+        'MyClass'
+      )
+
+      // Act
+      const parentName = sut.parentName
+
+      // Assert
+      expect(parentName).toBe('parent')
     })
   })
 
