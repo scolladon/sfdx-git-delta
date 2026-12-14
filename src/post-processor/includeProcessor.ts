@@ -55,11 +55,9 @@ export default class IncludeProcessor extends BaseProcessor {
       gitChanges.forEach((changeType: GitChange) => {
         const changedLine = `${changeType}${TAB}${line}`
         if (!includeHelper.keep(changedLine)) {
-          if (!includeLines.has(changeType)) {
-            includeLines.set(changeType, [])
-          }
-          // Stryker disable next-line OptionalChaining -- equivalent: defensive optional chain; the preceding `if (!includeLines.has(changeType))` guarantees the slot is set before this push, so the optional chain is unreachable
-          includeLines.get(changeType)?.push(changedLine)
+          const changed = includeLines.get(changeType) ?? []
+          changed.push(changedLine)
+          includeLines.set(changeType, changed)
         }
       })
     }

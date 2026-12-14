@@ -87,7 +87,7 @@ export default class FlowTranslationProcessor extends BaseProcessor {
   protected readonly translations: Map<string, FlowDefinition[]> = new Map()
   protected ignoreHelper: IgnoreHelper | undefined
   protected isOutputEqualsToRepo: boolean | undefined
-  protected packagedFlows: Set<string> = new Set()
+  protected packagedFlows: ReadonlySet<string | undefined> = new Set()
 
   override get isCollector(): boolean {
     return true
@@ -226,8 +226,7 @@ export default class FlowTranslationProcessor extends BaseProcessor {
       }
       orderedChildren[idx]![1].push(element)
       if (subType === FLOW_DEFINITIONS_KEY) {
-        // Stryker disable next-line OptionalChaining -- equivalent: the reader emits an object ({} for an empty element) or a string for a flowDefinitions child, never null or undefined, so the chain never short-circuits
-        seenFullNames.add((element as FlowDefinition)?.fullName)
+        seenFullNames.add((element as FlowDefinition).fullName)
       }
     })
     if (capture === null) return emptyTranslationMerge()
@@ -268,11 +267,9 @@ export default class FlowTranslationProcessor extends BaseProcessor {
       merge.flowsIndex
     ]![1] as FlowDefinition[]
     for (const flowDef of actualFlowDefinitions) {
-      // Stryker disable next-line OptionalChaining -- equivalent: flowDef is always an object; _addFlowPerTranslation only receives definitions whose fullName passed the checks of _parseTranslationFile
-      if (merge.seenFullNames.has(flowDef?.fullName)) continue
+      if (merge.seenFullNames.has(flowDef.fullName)) continue
       bucket.push(flowDef)
-      // Stryker disable next-line OptionalChaining -- equivalent: flowDef is always an object; _addFlowPerTranslation only receives definitions whose fullName passed the checks of _parseTranslationFile
-      merge.seenFullNames.add(flowDef?.fullName)
+      merge.seenFullNames.add(flowDef.fullName)
     }
   }
 
@@ -293,8 +290,6 @@ export default class FlowTranslationProcessor extends BaseProcessor {
     await parseFromSideSwallowing(source, (subType, element) => {
       if (subType !== FLOW_DEFINITIONS_KEY) return
       const flowDefinition = element as FlowDefinition
-      // Stryker disable next-line ConditionalExpression -- equivalent: only the false flip is unobservable (the true flip is killed by every collection test); a flow definition with no fullName gives has(undefined) and one with an empty fullName element parses to {} giving has({}), both false because packagedFlows only holds manifest member names, so the next line skips it either way
-      if (!flowDefinition.fullName) return
       if (!this.packagedFlows.has(flowDefinition.fullName)) return
       this._addFlowPerTranslation({ translationPath, flowDefinition })
     })
