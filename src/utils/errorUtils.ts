@@ -58,7 +58,13 @@ export const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
     return error.message
   }
-  return String(error)
+  try {
+    return String(error)
+  } catch {
+    // String() throws on a value with no usable toString or valueOf; a
+    // failure being reported must not raise a second one.
+    return Object.prototype.toString.call(error)
+  }
 }
 
 export const wrapError = (message: string, cause: unknown): SgdError => {
