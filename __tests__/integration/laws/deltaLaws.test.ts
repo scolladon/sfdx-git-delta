@@ -27,6 +27,7 @@ import {
 } from '../../__utils__/pureMoveFixtureRepo'
 import {
   type Outcome,
+  type PatternOptions,
   usePureMoveHarness,
 } from '../../__utils__/pureMoveHarness'
 
@@ -50,7 +51,11 @@ const BYSTANDER: readonly FixtureFile[] = [
 ]
 
 type State = Readonly<{ name: string; files: readonly FixtureFile[] }>
-type Kit = Readonly<{ name: string; states: readonly State[] }>
+type Kit = Readonly<{
+  name: string
+  states: readonly State[]
+  options?: PatternOptions
+}>
 
 const state = (name: string, ...files: FixtureFile[]): State => ({
   name,
@@ -167,6 +172,15 @@ const UI_BUNDLE_JSON = at(
 const uiSource = (name: string, content: string): FixtureFile =>
   at(`uiBundles/myApp/src/${name}.ts`, content)
 
+const FOO = ['**/Foo.cls', '**/Foo.cls-meta.xml']
+const CLASS_STATES: readonly State[] = [
+  ABSENT,
+  state('v1', ...classAt(DEFAULT_ROOT, CLASS_BODY)),
+  state('v2', ...classAt(DEFAULT_ROOT, CLASS_BODY_CHANGED)),
+  state('moved-v1', ...classAt(MOVED_ROOT, CLASS_BODY)),
+  state('moved-v2', ...classAt(MOVED_ROOT, CLASS_BODY_CHANGED)),
+]
+
 const KITS: readonly Kit[] = [
   {
     name: 'ui-bundle',
@@ -195,13 +209,12 @@ const KITS: readonly Kit[] = [
   },
   {
     name: 'class',
-    states: [
-      ABSENT,
-      state('v1', ...classAt(DEFAULT_ROOT, CLASS_BODY)),
-      state('v2', ...classAt(DEFAULT_ROOT, CLASS_BODY_CHANGED)),
-      state('moved-v1', ...classAt(MOVED_ROOT, CLASS_BODY)),
-      state('moved-v2', ...classAt(MOVED_ROOT, CLASS_BODY_CHANGED)),
-    ],
+    states: CLASS_STATES,
+  },
+  {
+    name: 'class-include-destructive',
+    states: CLASS_STATES,
+    options: { includeDestructive: FOO },
   },
   {
     name: 'lwc',
@@ -422,6 +435,8 @@ type DesignRule = Readonly<{
   kits: readonly string[]
   matches: RegExp
 }>
+const INCLUDE_DESTRUCTIVE =
+  'an include-destructive member is retired whatever the diff'
 const IN_FILE_KITS = ['workflow', 'sharing-rules']
 const BY_DESIGN: readonly DesignRule[] = [
   {
@@ -429,6 +444,37 @@ const BY_DESIGN: readonly DesignRule[] = [
     law: 'changed-files-copied',
     kits: ['labels', ...IN_FILE_KITS],
     matches: /^(l1-l2>l[12]|a1-a2>a[12]|r1-r2>r[12]) /,
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'identity',
+    kits: ['class-include-destructive'],
+    matches: /^(\S+)>\1 lists \[ApexClass:Foo\]$/,
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'reversal-delete',
+    kits: ['class-include-destructive'],
+    matches: /^\S+>\S+ deletes \[ApexClass:Foo\] that /,
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'kind-matches-presence',
+    kits: ['class-include-destructive'],
+    matches: / reports \[ApexClass:Foo\] as deleted, \S+ still holds it$/,
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'deletes-the-living',
+    kits: ['class-include-destructive'],
+    matches: / deletes \[ApexClass:Foo\] that \S+ still holds$/,
+  },
+  {
+    rule: 'an include-destructive member the diff adds is reported modified',
+    law: 'modified-held-on-both-sides',
+    kits: ['class-include-destructive'],
+    matches:
+      /^absent>(moved-)?v[12] reports \[ApexClass:Foo\] as modified, absent does not hold it$/,
   },
 ]
 const designRuleOf = (law: string, kit: string, detail: string): boolean =>
@@ -439,7 +485,7 @@ const designRuleOf = (law: string, kit: string, detail: string): boolean =>
       entry.matches.test(detail)
   )
 
-const { build, outcomeOf } = usePureMoveHarness('laws')
+const { build, outcomeOf, patternOverrides } = usePureMoveHarness('laws')
 
 const minus = (left: readonly string[], right: readonly string[]): string[] =>
   left.filter(member => !right.includes(member))
@@ -525,18 +571,19 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
       )
       commits.set(name, build(`${kit.name}-${name}`, tree, []).from)
     }
+    const overrides = await patternOverrides(kit.options ?? {})
     for (const [from, to] of pairs) {
       const refs = {
         from: commits.get(from) as string,
         to: commits.get(to) as string,
       }
       try {
-        const outcome = await outcomeOf({ refs })
+        const outcome = await outcomeOf({ refs, overrides })
         withDelta.set(key(from, to), outcome)
         await releaseRunState()
         const { pkg, destructive } = await outcomeOf({
           refs,
-          overrides: { generateDelta: false },
+          overrides: { ...overrides, generateDelta: false },
         })
         withoutDelta.set(key(from, to), { pkg, destructive })
       } catch (error) {

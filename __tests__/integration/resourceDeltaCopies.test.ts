@@ -24,7 +24,7 @@ import {
 } from '../__utils__/pureMoveHarness'
 
 const PROJECT = file(PROJECT_FILE, projectJson(['force-app']))
-const { build, outcomeOf, copiedContentOf, ignoreOverrides } =
+const { build, outcomeOf, copiedContentOf, patternOverrides } =
   usePureMoveHarness('resource-copies')
 
 const at = (path: string, content: string): FixtureFile =>
@@ -445,7 +445,7 @@ describe.each(cases)('Given $title', testCase => {
     refs = build(testCase.title.slice(0, 40), base, change)
     overrides = {
       ...(generateDelta === false ? { generateDelta } : {}),
-      ...(await ignoreOverrides(ignore ? { ignore } : {})),
+      ...(await patternOverrides(ignore ? { ignore } : {})),
     }
   }, FIXTURE_HOOK_BUDGET_MS)
 

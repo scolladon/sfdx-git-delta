@@ -36,7 +36,8 @@ import {
 } from '../__utils__/pureMoveHarness'
 
 const PROJECT = file(PROJECT_FILE, projectJson(['force-app']))
-const { build, outcomeOf, ignoreOverrides } = usePureMoveHarness('labels-union')
+const { build, outcomeOf, patternOverrides } =
+  usePureMoveHarness('labels-union')
 
 const L1_CHANGED: LabelEntry = ['L1', 'one changed']
 const A2: LabelEntry = ['A2', 'a2']
@@ -333,7 +334,7 @@ describe.each(labelsCases)(
       // Act
       const result = await outcomeOf({
         refs,
-        overrides: await ignoreOverrides(ignores),
+        overrides: await patternOverrides(ignores),
       })
 
       // Assert

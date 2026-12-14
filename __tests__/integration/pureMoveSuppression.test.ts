@@ -32,7 +32,7 @@ import {
 
 const SINGLE_ENTRY = projectJson(['force-app'])
 const PROJECT = file(PROJECT_FILE, SINGLE_ENTRY)
-const { build, outcomeOf, ignoreOverrides } = usePureMoveHarness('pure-move')
+const { build, outcomeOf, patternOverrides } = usePureMoveHarness('pure-move')
 
 const FOO = classFiles(DEFAULT_ROOT, 'Foo')
 const FOO_MOVED_PATHS = FOO.map(({ path }) =>
@@ -339,7 +339,7 @@ describe.each(componentCases)(
       // Act
       const result = await outcomeOf({
         refs,
-        overrides: await ignoreOverrides(ignores),
+        overrides: await patternOverrides(ignores),
       })
 
       // Assert
