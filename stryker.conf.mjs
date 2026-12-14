@@ -45,6 +45,11 @@ const config = {
   //     debug level before `return undefined`; the emptied body falls off to
   //     the same implicit `undefined`, so no test can tell them apart. Same
   //     Biome layout as above.
+  //   - PureMoveResolver.probe, the BlockStatement mutant that empties its
+  //     `catch` body. The body only logs the swallowed probe failure at debug
+  //     level before `return undefined`; the emptied body falls off to the
+  //     same implicit `undefined`, so no test can tell them apart. Same Biome
+  //     layout as above.
   //   - RepoGitDiff._vouchingHeldNames, the `if (vouching.size > 0)` guard
   //     around the "held addition(s) survive" Logger.debug call (its
   //     ConditionalExpression, EqualityOperator and BlockStatement variants,
