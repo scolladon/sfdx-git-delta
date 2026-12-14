@@ -215,6 +215,7 @@ export default class PureMoveResolver {
   ): Promise<void> {
     await eachLimit(lines, getConcurrencyThreshold(), async line => {
       const probe = await this.probe(line)
+      // Stryker disable next-line ConditionalExpression -- equivalent: the flip stores an undefined probe, and the only reads are probes.get, which answers undefined for an absent key and for a stored undefined alike; the guard stays because the map holds Probe, not Probe | undefined; the other flip (never store) also falls under this directive and is killed by 'Given a class pair moved inside one package directory with identical blobs'
       if (probe) probes.set(line, probe)
     })
   }

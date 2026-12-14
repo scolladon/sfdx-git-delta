@@ -218,6 +218,17 @@ describe('PureMoveResolver', () => {
       // Assert
       expect(result.lines).toEqual([lines[1], lines[3]])
     })
+
+    it('When resolve runs, Then each line of the move is probed once', async () => {
+      // Arrange
+      const sut = newSut()
+
+      // Act
+      await sut.resolve(lines, [...cancelled(), deletion(OLD_CLS)])
+
+      // Assert
+      expect(mockGetTypeHandler).toHaveBeenCalledTimes(4)
+    })
   })
 
   describe('Given a move that is not pure', () => {
