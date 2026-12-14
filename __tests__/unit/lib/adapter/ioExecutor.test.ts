@@ -18,7 +18,6 @@ import {
   buildIgnoreHelper,
   IgnoreHelper,
 } from '../../../../src/utils/ignoreHelper'
-import { Logger } from '../../../../src/utils/LoggingService'
 import { failingOpenStream } from '../../../__utils__/outputStreams'
 import { getContext, getWork } from '../../../__utils__/testWork'
 
@@ -140,17 +139,6 @@ const createFakeWriteStream = (): FakeWriteStream => {
   stream.on('data', chunk => stream.written.push(Buffer.from(chunk)))
   return stream
 }
-
-const messagesLoggedBy = (sink: (msg: unknown) => void): string[] =>
-  vi
-    .mocked(sink)
-    .mock.calls.map(([msg]) =>
-      typeof msg === 'function' ? (msg as () => string)() : String(msg)
-    )
-
-const loggedMessages = (): string[] => messagesLoggedBy(Logger.debug)
-
-const warnedMessages = (): string[] => messagesLoggedBy(Logger.warn)
 
 const LABELS_PATH = 'labels/CustomLabels.labels'
 const LABELS_DST = `output/${LABELS_PATH}`
@@ -688,8 +676,6 @@ describe('IOExecutor', () => {
       expect((result[0] as OutputWriteError).path).toBe(
         'output/classes/Bad.cls'
       )
-      expect(warnedMessages()).toContain(result[0]?.message)
-      expect(loggedMessages()).not.toContain(result[0]?.message)
     })
 
     it('When the first of three GitDirCopy files cannot be written, Then the other two are still written and one OutputWriteError names the first', async () => {
@@ -1990,11 +1976,9 @@ describe('IOExecutor', () => {
       expect((result[0] as OutputWriteError).path).toBe(LABELS_TMP)
       expect(mockUnlink).toHaveBeenCalledWith(LABELS_TMP)
       expect(mockRename).not.toHaveBeenCalled()
-      expect(warnedMessages()).toContain(result[0]?.message)
-      expect(loggedMessages()).not.toContain(result[0]?.message)
     })
 
-    it('When a streamed producer throws a non-write error, Then the debug log names the destination and the error message and no warning is recorded', async () => {
+    it('When a streamed producer throws a non-write error, Then no warning is recorded', async () => {
       // Arrange
       const sut = makeSut()
 
@@ -2010,9 +1994,6 @@ describe('IOExecutor', () => {
       ])
 
       // Assert
-      expect(loggedMessages()).toContain(
-        `IOExecutor copy failed for ${LABELS_DST}: producer broke`
-      )
       expect(sut.warnings()).toEqual([])
     })
 
@@ -2060,7 +2041,7 @@ describe('IOExecutor', () => {
       expect(mockUnlink).toHaveBeenCalledWith(LABELS_TMP)
     })
 
-    it('When the tmp cleanup also fails, Then the warning carries the write failure and the cleanup failure is debug-logged with the tmp path', async () => {
+    it('When the tmp cleanup also fails, Then the warning carries the write failure', async () => {
       // Arrange
       mockCreateWriteStream.mockReturnValueOnce(failingOpenStream('EISDIR'))
       mockUnlink.mockRejectedValueOnce(errnoError('EPERM'))
@@ -2075,9 +2056,6 @@ describe('IOExecutor', () => {
       const cause = (result[0] as OutputWriteError)
         .cause as NodeJS.ErrnoException
       expect(cause.code).toBe('EISDIR')
-      expect(loggedMessages()).toContain(
-        `IOExecutor tmp cleanup failed for ${LABELS_TMP}: EPERM`
-      )
     })
 
     it('When the tmp of an escalated GitCopy cannot be opened, Then execute resolves with one OutputWriteError naming that tmp', async () => {

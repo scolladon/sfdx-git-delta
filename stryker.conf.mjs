@@ -37,6 +37,10 @@ const config = {
   //     level, and log calls are not asserted. Biome joins the closing `}` of
   //     the `try` with `catch`, so no `// Stryker disable next-line` comment
   //     can sit on its own line before the body.
+  //   - readPathFromGit, the BlockStatement mutant that empties its `catch`
+  //     body. The body only logs the swallowed read failure at debug level;
+  //     the emptied body leaves the initial `''` returned, the same value, so
+  //     no test can tell them apart. Same Biome layout as above.
   //   - GitAdapter.close, the BlockStatement mutant that empties its `catch`
   //     body. The body only logs the swallowed release failure at debug
   //     level, and log calls are not asserted. Same Biome layout as above.

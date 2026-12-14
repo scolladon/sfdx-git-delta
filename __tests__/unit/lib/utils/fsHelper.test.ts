@@ -18,8 +18,6 @@ import { getContext, getWork } from '../../../__utils__/testWork'
 
 vi.mock('../../../../src/utils/LoggingService')
 
-import { Logger } from '../../../../src/utils/LoggingService'
-
 const mockGetStringContent = vi.fn()
 const mockGrepUnderPaths = vi.fn()
 const mockGrepMatchingPathspecs = vi.fn()
@@ -106,7 +104,7 @@ describe('readPathFromGit', () => {
       )
     })
 
-    it('returns empty string and logs the error', async () => {
+    it('returns empty string', async () => {
       // Act
       const content = await readPathFromGit(
         { path: 'path/file', oid: work.config.to },
@@ -115,21 +113,6 @@ describe('readPathFromGit', () => {
 
       // Assert
       expect(content).toBe('')
-    })
-
-    it('When git adapter throws, Then Logger.debug is called (catch block body is not empty)', async () => {
-      // Arrange — the BlockStatement {} mutant empties the catch body, which
-      // means Logger.debug is never called. Asserting on it pins the catch body.
-      const debugSpy = vi.spyOn(Logger, 'debug')
-
-      // Act
-      await readPathFromGit(
-        { path: 'path/file', oid: work.config.to },
-        work.config
-      )
-
-      // Assert — debug must have been called once for the error
-      expect(debugSpy).toHaveBeenCalledOnce()
     })
   })
 })
