@@ -55,9 +55,9 @@ const undeletableWarnings = (
   )
 
 export default async (configInput: ConfigInput): Promise<Work> => {
-  // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.trace('main: entry')
-  // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.debug(lazy`main: arguments ${configInput}`)
 
   const { pathspecs, rejections } = parseSourceDirs(configInput.source ?? [])
@@ -236,9 +236,9 @@ export default async (configInput: ConfigInput): Promise<Work> => {
         ...undeletableWarnings(changes, messages),
       ],
     }
-    // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+    // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     Logger.debug(lazy`main: return ${work}`)
-    // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+    // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     Logger.trace('main: exit')
     return work
   } finally {

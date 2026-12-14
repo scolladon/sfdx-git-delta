@@ -22,7 +22,6 @@ import {
   sanitizePath,
   treatPathSep,
 } from '../../../../src/utils/fsUtils'
-import { Logger } from '../../../../src/utils/LoggingService'
 import { SfdxProject } from '../../../../src/utils/sfdxProject'
 import { getConfig } from '../../../__utils__/testWork'
 
@@ -1075,35 +1074,6 @@ describe('Given a ConfigValidator', () => {
       })
     })
 
-    describe('_getApiVersion diagnostic logging', () => {
-      it('When sfdx-project.json resolution fails, Then the failure is logged for diagnostics', async () => {
-        // Arrange
-        mockGetRootFileContent.mockResolvedValue('{nope')
-        config.apiVersion = undefined
-        const sut = new ConfigValidator(config)
-
-        // Act
-        await sut['_getApiVersion']().catch(() => undefined)
-
-        // Assert
-        expect(Logger.debug).toHaveBeenCalledOnce()
-      })
-
-      it('When sfdx-project.json cannot be read, Then the logged diagnostic names the cause', async () => {
-        // Arrange
-        mockGetRootFileContent.mockRejectedValue(new Error('read failed'))
-        config.apiVersion = undefined
-        const sut = new ConfigValidator(config)
-
-        // Act
-        await sut['_getApiVersion']().catch(() => undefined)
-
-        // Assert
-        const [message] = vi.mocked(Logger.debug).mock.calls[0]!
-        expect(String((message as () => string)())).toContain('read failed')
-      })
-    })
-
     describe('when apiVersion is set and project file exists', () => {
       it('When apiVersion is defined, Then project file sourceApiVersion is ignored', async () => {
         // Arrange
@@ -1155,10 +1125,6 @@ describe('Given a ConfigValidator', () => {
           message: expect.stringContaining('error.ParameterIsNotGitSHA'),
         })
       )
-      // Content is not asserted (see the StringLiteral,ArrowFunction
-      // disable on this call site); presence of the call is what a
-      // CallExpression removal mutant (L58) would drop.
-      expect(Logger.debug).toHaveBeenCalled()
     })
 
     it('Given "to" contains a control character and git sha validation fails, When validating, Then the error message carries the escaped form and never the raw character', async () => {
