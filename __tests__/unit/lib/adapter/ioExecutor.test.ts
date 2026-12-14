@@ -599,7 +599,7 @@ describe('IOExecutor', () => {
   })
 
   describe('Given a GitCopy operation that fails', () => {
-    it('When executed, Then logs the error and continues', async () => {
+    it('When executed, Then nothing is written and no warning is recorded', async () => {
       // Arrange
       const work = getWork()
       work.config.to = 'abc123'
@@ -929,7 +929,7 @@ describe('IOExecutor', () => {
   })
 
   describe('Given a GitDirCopy operation that fails', () => {
-    it('When executed, Then logs the error and continues', async () => {
+    it('When executed, Then nothing is written and no warning is recorded', async () => {
       // Arrange — the failure is triggered from getBufferContent (real git
       // blob I/O, genuinely throwing/rejecting), not from getFilesPath: the
       // latter is a pure synchronous TreeIndex trie walk that cannot throw,

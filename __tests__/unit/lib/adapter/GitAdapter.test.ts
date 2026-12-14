@@ -389,8 +389,7 @@ describe('GitAdapter', () => {
       // Act
       await sut.close()
 
-      // Assert — the early return must skip the disposal path outright, not
-      // fall into it and rely on the catch to absorb a null handle.
+      // Assert
       expect(fakeRepo.dispose).not.toHaveBeenCalled()
     })
 

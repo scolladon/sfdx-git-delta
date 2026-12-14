@@ -1,10 +1,12 @@
 'use strict'
 import { Config } from '@oclif/core'
+import { Spinner } from '@salesforce/sf-plugins-core'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import SourceDeltaGenerate from '../../../../../../src/commands/sgd/source/delta'
 import { CHANGES_MANIFEST_BARE_MARKER } from '../../../../../../src/constant/cliConstants'
 import sgd from '../../../../../../src/main'
+import { MessageService } from '../../../../../../src/utils/MessageService'
 import { getWork } from '../../../../../__utils__/testWork'
 
 vi.mock('../../../../../../src/main')
@@ -116,6 +118,40 @@ describe('SourceDeltaGenerate._expandBareChangesManifest', () => {
   })
 })
 
+const messages = new MessageService()
+
+const EVERY_FLAG = [
+  '--from',
+  'HEAD~1',
+  '--to',
+  'main',
+  '--merge-base',
+  '--generate-delta',
+  '--output-dir',
+  '__tests__',
+  '--repo-dir',
+  'src',
+  '--source-dir',
+  'src',
+  '--source-dir',
+  '__tests__',
+  '--ignore-file',
+  'package.json',
+  '--ignore-destructive-file',
+  'tsconfig.json',
+  '--include-file',
+  'biome.json',
+  '--include-destructive-file',
+  'knip.config.ts',
+  '--additional-metadata-registry',
+  'stryker.conf.mjs',
+  '--changes-manifest',
+  'reports/changes.json',
+  '--ignore-whitespace',
+  '--api-version',
+  '60.0',
+]
+
 describe('SourceDeltaGenerate.run', () => {
   let config: Config
 
@@ -129,14 +165,79 @@ describe('SourceDeltaGenerate.run', () => {
     vi.restoreAllMocks()
   })
 
-  it('Given a bare -c, an api version and an output dir, When run runs, Then sgd receives the mapped config and the result names the output dir', async () => {
+  it('Given every flag, When run runs, Then sgd receives the whole mapped config', async () => {
+    // Arrange
+    vi.mocked(sgd).mockResolvedValue(getWork())
+    const sut = SourceDeltaGenerate
+
+    // Act
+    await sut.run(EVERY_FLAG, config)
+
+    // Assert
+    expect(vi.mocked(sgd).mock.calls).toStrictEqual([
+      [
+        {
+          apiVersion: 60,
+          additionalMetadataRegistryPath: 'stryker.conf.mjs',
+          changesManifest: 'reports/changes.json',
+          from: 'HEAD~1',
+          generateDelta: true,
+          ignore: 'package.json',
+          ignoreDestructive: 'tsconfig.json',
+          ignoreWhitespace: true,
+          include: 'biome.json',
+          includeDestructive: 'knip.config.ts',
+          mergeBase: true,
+          output: '__tests__',
+          repo: 'src',
+          source: ['src', '__tests__'],
+          to: 'main',
+        },
+      ],
+    ])
+  })
+
+  it('Given only --from, When run runs, Then sgd receives the defaults and nothing else', async () => {
+    // Arrange
+    vi.mocked(sgd).mockResolvedValue(getWork())
+    const sut = SourceDeltaGenerate
+
+    // Act
+    const result = await sut.run(['--from', 'HEAD~1'], config)
+
+    // Assert
+    expect(result).toEqual({ 'output-dir': './output' })
+    expect(vi.mocked(sgd).mock.calls).toStrictEqual([
+      [
+        {
+          apiVersion: undefined,
+          additionalMetadataRegistryPath: undefined,
+          changesManifest: undefined,
+          from: 'HEAD~1',
+          generateDelta: undefined,
+          ignore: undefined,
+          ignoreDestructive: undefined,
+          ignoreWhitespace: undefined,
+          include: undefined,
+          includeDestructive: undefined,
+          mergeBase: undefined,
+          output: './output',
+          repo: './',
+          source: ['./'],
+          to: 'HEAD',
+        },
+      ],
+    ])
+  })
+
+  it('Given a bare -c and an output dir, When run runs, Then the changes manifest defaults under the output dir', async () => {
     // Arrange
     vi.mocked(sgd).mockResolvedValue(getWork())
     const sut = SourceDeltaGenerate
 
     // Act
     const result = await sut.run(
-      ['--from', 'HEAD~1', '-c', '--api-version', '60.0', '-o', '__tests__'],
+      ['--from', 'HEAD~1', '-c', '-o', '__tests__'],
       config
     )
 
@@ -144,15 +245,30 @@ describe('SourceDeltaGenerate.run', () => {
     expect(result).toEqual({ 'output-dir': '__tests__' })
     expect(sgd).toHaveBeenCalledWith(
       expect.objectContaining({
-        apiVersion: 60,
         changesManifest: '__tests__/changes.manifest.json',
-        from: 'HEAD~1',
-        output: '__tests__',
-        repo: './',
-        source: ['./'],
-        to: 'HEAD',
       })
     )
+  })
+
+  it('Given sgd resolves, When run runs, Then the sponsorship line is printed and the spinner stops on the success message', async () => {
+    // Arrange
+    vi.mocked(sgd).mockResolvedValue(getWork())
+    const stop = vi.spyOn(Spinner.prototype, 'stop')
+    const info = vi
+      .spyOn(SourceDeltaGenerate.prototype, 'info')
+      .mockImplementation(() => undefined)
+    const sut = SourceDeltaGenerate
+
+    // Act
+    await sut.run(['--from', 'HEAD~1'], config)
+
+    // Assert
+    expect(info.mock.calls).toEqual([
+      [messages.getMessage('info.EncourageSponsorship')],
+    ])
+    expect(stop.mock.calls).toEqual([
+      [messages.getMessage('info.CommandSuccess')],
+    ])
   })
 
   it('Given sgd resolves with warnings, When run runs, Then each warning is passed to this.warn', async () => {
@@ -173,9 +289,10 @@ describe('SourceDeltaGenerate.run', () => {
     expect(warn.mock.calls).toEqual([['first'], ['second']])
   })
 
-  it('Given sgd rejects with an Error, When run runs, Then the result carries its message and the exit code is 1', async () => {
+  it('Given sgd rejects with an Error, When run runs, Then the result carries its message, the spinner stops on the failure and the exit code is 1', async () => {
     // Arrange
     vi.mocked(sgd).mockRejectedValue(new Error('boom'))
+    const stop = vi.spyOn(Spinner.prototype, 'stop')
     const sut = SourceDeltaGenerate
 
     // Act
@@ -183,6 +300,9 @@ describe('SourceDeltaGenerate.run', () => {
 
     // Assert
     expect(result).toEqual({ 'output-dir': './output', error: 'boom' })
+    expect(stop.mock.calls).toEqual([
+      [`${messages.getMessage('info.CommandFailure')}: boom`],
+    ])
     expect(process.exitCode).toBe(1)
   })
 
@@ -197,19 +317,5 @@ describe('SourceDeltaGenerate.run', () => {
     // Assert
     expect(result).toEqual({ 'output-dir': './output' })
     expect(process.exitCode).toBe(1)
-  })
-
-  it('Given no api version, When run runs, Then sgd receives apiVersion undefined', async () => {
-    // Arrange
-    vi.mocked(sgd).mockResolvedValue(getWork())
-    const sut = SourceDeltaGenerate
-
-    // Act
-    await sut.run(['--from', 'HEAD~1'], config)
-
-    // Assert
-    expect(sgd).toHaveBeenCalledWith(
-      expect.objectContaining({ apiVersion: undefined })
-    )
   })
 })

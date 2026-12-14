@@ -698,7 +698,7 @@ describe('MetadataElement', () => {
       expect(sut.parentName).toBe('parent')
     })
 
-    it('Given dirIndex = 0, anchorIndex >= 2, When parentName accessed via fromScan fallback, Then returns parts[anchorIndex-2]', () => {
+    it('Given the type directory as first segment, When parentName accessed, Then returns empty string', () => {
       // dirIndex=0 < 1 → skip first branch; anchor 1 < 2 → return ''
       const path = 'classes/MyClass.cls'
       const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
