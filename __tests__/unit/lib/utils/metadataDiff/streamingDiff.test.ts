@@ -7,7 +7,6 @@ import {
   getDefinition,
   getInFileAttributes,
 } from '../../../../../src/metadata/metadataManager'
-import type { SharedFileMetadata } from '../../../../../src/types/metadata'
 import {
   CARDINALITY_SAFETY_LIMIT,
   StreamingDiff,
@@ -21,7 +20,7 @@ const buildRoot = (): RootCapture => ({
 })
 
 const findPackageableKeyedSubType = (
-  attrs: Map<string, SharedFileMetadata>
+  attrs: ReturnType<typeof getInFileAttributes>
 ): { tag: string; xmlName: string } => {
   for (const [tag, attr] of attrs.entries()) {
     if (
@@ -50,7 +49,7 @@ const drainWriter = async (
 }
 
 describe('StreamingDiff', () => {
-  let inFileAttributes: Map<string, SharedFileMetadata>
+  let inFileAttributes: ReturnType<typeof getInFileAttributes>
   beforeAll(async () => {
     const metadata = await getDefinition({})
     inFileAttributes = getInFileAttributes(metadata)

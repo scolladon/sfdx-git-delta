@@ -7,7 +7,6 @@ import {
   getDefinition,
   getInFileAttributes,
 } from '../../../src/metadata/metadataManager'
-import type { SharedFileMetadata } from '../../../src/types/metadata'
 import type { Work } from '../../../src/types/work'
 import { readPathFromGit } from '../../../src/utils/fsHelper'
 import {
@@ -266,7 +265,7 @@ type Outcome = {
 }
 
 describe('childReuseParity', () => {
-  let inFileAttributes: Map<string, SharedFileMetadata>
+  let inFileAttributes: ReturnType<typeof getInFileAttributes>
   let work: Work
 
   beforeAll(async () => {

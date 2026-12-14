@@ -7,7 +7,6 @@ import {
   getDefinition,
   getInFileAttributes,
 } from '../../../../../src/metadata/metadataManager'
-import type { SharedFileMetadata } from '../../../../../src/types/metadata'
 import type { Work } from '../../../../../src/types/work'
 import { readPathFromGit } from '../../../../../src/utils/fsHelper'
 import MetadataDiff from '../../../../../src/utils/metadataDiff/index.js'
@@ -28,7 +27,7 @@ const XML_HEADER = `<?xml version="1.0" encoding="UTF-8"?>`
 const NAMESPACE = `xmlns="http://soap.sforce.com/2006/04/metadata"`
 
 describe('MetadataDiff.run', () => {
-  let inFileAttributes: Map<string, SharedFileMetadata>
+  let inFileAttributes: ReturnType<typeof getInFileAttributes>
   let work: Work
 
   beforeAll(async () => {
