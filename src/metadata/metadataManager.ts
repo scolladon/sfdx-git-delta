@@ -101,12 +101,11 @@ const granularExcludedTypes = new Set([
 export const getInFileAttributes = (metadata: MetadataRepository) => {
   if (inFileMetadata.size) return inFileMetadata
   for (const meta of metadata.values()) {
-    if (!meta.xmlTag) continue
+    if (!meta.xmlTag || !meta.xmlName) continue
     const isExcluded =
       // Stryker disable next-line StringLiteral -- equivalent: type narrow; Set<string>.has needs a string and no member of granularExcludedTypes is a fallback text, so the fallback and undefined both miss the set
       granularExcludedTypes.has(meta.parentXmlName || '') ||
-      // Stryker disable next-line StringLiteral -- equivalent: type narrow; same reasoning as the parentXmlName fallback above
-      granularExcludedTypes.has(meta.xmlName || '') ||
+      granularExcludedTypes.has(meta.xmlName) ||
       !!meta.excluded
     const entry: SharedFileMetadata = {
       xmlName: meta.xmlName,
@@ -114,10 +113,7 @@ export const getInFileAttributes = (metadata: MetadataRepository) => {
       excluded: isExcluded,
     }
     inFileMetadata.set(meta.xmlTag, entry)
-    // Stryker disable next-line ConditionalExpression -- equivalent for the true flip: a type narrow; an entry with an xmlTag and no xmlName would only add a packability entry under the key undefined, which isPackable is never asked for; the false flip is killed by the packability tests
-    if (meta.xmlName) {
-      packableByXmlName.set(meta.xmlName, !isExcluded)
-    }
+    packableByXmlName.set(meta.xmlName, !isExcluded)
   }
   return inFileMetadata
 }

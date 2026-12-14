@@ -220,12 +220,7 @@ describe('Given metadata definitions', () => {
       xmlName: 'ValueTranslation',
       excluded: true,
     })
-    expect(inFileAttributes.has('noXmlName')).toBe(true)
-    expect(inFileAttributes.get('noXmlName')).toEqual({
-      xmlName: undefined,
-      key: 'fullName',
-      excluded: false,
-    })
+    expect(inFileAttributes.has('noXmlName')).toBe(false)
 
     // Act
     const otherInFileAttributes = getInFileAttributes(metadata)
