@@ -193,12 +193,7 @@ const labelsCases: readonly Case[] = [
       labelsAdd('e', [D1], OTHER),
     ],
     ignoreDestructive: ['force-app/d/'],
-    expected: {
-      changes: ['add:CustomLabel:D1'],
-      pkg: labelMembers(['D1']),
-      copied: [labelsPath('e', OTHER)],
-      elements: { [labelsPath('e', OTHER)]: asPairs([D1]) },
-    },
+    expected: {},
   },
   {
     title: 'a label that reappears as a decomposed label file',
@@ -236,12 +231,7 @@ const labelsCases: readonly Case[] = [
     base: [PROJECT, labels('a', [L1, L2])],
     change: [moveLabels('a', 'x')],
     ignoreDestructive: ['force-app/a/'],
-    expected: {
-      changes: ['add:CustomLabel:L1', 'add:CustomLabel:L2'],
-      pkg: labelMembers(['L1', 'L2']),
-      copied: [labelsPath('x')],
-      elements: { [labelsPath('x')]: asPairs([L1, L2]) },
-    },
+    expected: {},
   },
   {
     title:

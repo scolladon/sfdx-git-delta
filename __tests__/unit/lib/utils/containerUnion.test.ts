@@ -141,7 +141,7 @@ describe('Given containerUnion path rules', () => {
       ['present at --to and kept for deletions', true, true, true, true],
       ['present at --to and ignored for deletions', true, false, true, false],
       ['deleted and kept for deletions', false, true, true, true],
-      ['deleted and ignored for deletions', false, false, false, false],
+      ['deleted and ignored for deletions', false, false, true, false],
     ])(
       'When a from file is %s, Then in the addition base: %s, in the deletion base: %s, deletion within addition',
       (_title, present, keptForDeletion, inAddition, inDeletion) => {

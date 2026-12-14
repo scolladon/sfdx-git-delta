@@ -152,10 +152,10 @@ const keeps = (
 const staysInEntry = (input: UnionSpecInput, path: string): boolean =>
   !input.to.blobIds.has(path) || entryOf(input.to, path) === input.entry
 
-// A deleted file under the destructive ignore cannot vouch for additions.
+// A from file vouches for additions when the global ignore keeps it, deleted
+// or not: a deleted one is then a move source the tool deployed.
 const vouchesForAdditions = (input: UnionSpecInput, path: string): boolean =>
-  keeps(input.ignore, ADDITION, path) &&
-  (input.to.blobIds.has(path) || keeps(input.ignore, DELETION, path))
+  keeps(input.ignore, ADDITION, path)
 
 const vouchesForDeletions = (input: UnionSpecInput, path: string): boolean =>
   keeps(input.ignore, ADDITION, path) && keeps(input.ignore, DELETION, path)

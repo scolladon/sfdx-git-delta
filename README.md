@@ -494,7 +494,7 @@ $ sf sgd source delta --from commit --ignore-destructive-file destructiveignore
 
 `--ignore-destructive-file [-D]` also covers sub-components deleted inside a modified file (a label removed from `CustomLabels.labels-meta.xml`, a workflow rule removed from a `.workflow-meta.xml`, etc.), while the additions and modifications of that same file still reach `package.xml`. Patterns match file paths, so a pattern matching `CustomLabels.labels-meta.xml` keeps every label deleted from that file out of `destructiveChanges.xml`, not a single label.
 
-`--ignore-destructive-file [-D]` does not affect the move detection described above. Whether a moved addition can cancel its deletion is decided purely against the `--ignore-file [-i]` patterns — the same file that held the addition in the first place — never the destructive-only one. A permissive `--ignore-destructive-file [-D]` does not turn the move back into a destructive change: as long as the component has no file outside `--ignore-file [-i]`'s patterns at `--to`, the deletion still cancels.
+`--ignore-destructive-file [-D]` does not affect the move detection described above. A move out of a directory only `--ignore-destructive-file [-D]` covers is a move (see Moved components). Whether a moved addition can cancel its deletion is decided purely against the `--ignore-file [-i]` patterns — the same file that held the addition in the first place — never the destructive-only one. A permissive `--ignore-destructive-file [-D]` does not turn the move back into a destructive change: as long as the component has no file outside `--ignore-file [-i]`'s patterns at `--to`, the deletion still cancels.
 
 If SGD cannot read the file listing at `--to`, the move check is skipped, the deletion is reported as usual, and SGD emits a warning noting the check could not run.
 
@@ -514,7 +514,7 @@ A component moved to another directory is not a change: SGD recognizes the move 
 - every file is identical byte for byte, and the files keep the same layout relative to each other;
 - the component is complete: the move carries every file of the component;
 - the component stays in the same package directory of `sfdx-project.json`, each side being read at its own revision (when neither revision has an `sfdx-project.json`, all paths count as one package directory);
-- the source is visible to the ignore files: a source under `--ignore-file [-i]`, or only under `--ignore-destructive-file [-D]`, is deployed as usual. A destination under `--ignore-destructive-file [-D]` alone is still suppressed.
+- the source is visible to `--ignore-file [-i]`: a source under it is deployed as usual. A source only `--ignore-destructive-file [-D]` covers moves like any other. A destination under `--ignore-destructive-file [-D]` alone is still suppressed.
 
 ```sh
 $ git mv force-app/main/default/classes/AccountService.cls force-app/shared/classes/AccountService.cls
@@ -524,7 +524,7 @@ $ git commit -m "move AccountService"
 $ sf sgd source delta --from HEAD~1
 ```
 
-Both manifests are empty. A move that also edits a file, leaves a file behind, or crosses package directories is not a pure move: it is reported as an addition and a deletion, as before.
+Both manifests are empty. A move that also edits a file, leaves a file behind, or crosses package directories is not a pure move: it is reported as an addition and a deletion, as before. A component moved with an edit out of a directory an ignore file covers is reported as modified.
 
 Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved inside a package directory (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files of that package directory before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
 
@@ -535,7 +535,7 @@ Labels are different, because a `CustomLabels` file holds many components. When 
 
 The file moved and `L2` was removed: `package.xml` stays empty and `destructiveChanges.xml` lists `CustomLabel/L2`. Merging two moved labels files into one gives the same result: only the labels that were changed or added reach `package.xml`, only the labels that vanished reach `destructiveChanges.xml`. Labels files edited in place, with no file moved, are compared file by file, as before.
 
-A label moved to a file of another package directory is not a move: every label of the moved file deploys. With `--ignore-file [-i]`, a labels file matched by the pattern is out of the comparison and a label moved into it emits nothing; with `--ignore-destructive-file [-D]`, labels still deploy and only the deletions are filtered. A labels file whose package directory changed between `--from` and `--to` is left out of the comparison. Other types stored in one file (workflows, sharing rules...) follow the same rule file by file.
+A label moved to a file of another package directory is not a move: every label of the moved file deploys. With `--ignore-file [-i]`, a labels file matched by the pattern is out of the comparison and a label moved into it emits nothing; with `--ignore-destructive-file [-D]`, only the deletions are filtered: a labels file moved out of a directory only `-D` covers is compared like any moved labels file. A labels file whose package directory changed between `--from` and `--to` is left out of the comparison. Other types stored in one file (workflows, sharing rules...) follow the same rule file by file.
 
 If `sfdx-project.json` or the file listing cannot be read at either revision, the move check is skipped for the run, moved components are deployed as if they had changed, and SGD emits a warning that names the cause.
 

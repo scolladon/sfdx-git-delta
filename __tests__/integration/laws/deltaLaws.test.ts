@@ -240,6 +240,21 @@ const KITS: readonly Kit[] = [
     options: { include: FOO, ignore: ['force-app/main/'] },
   },
   {
+    name: 'class-ignored-dir',
+    states: CLASS_STATES,
+    options: { ignore: ['force-app/main/'] },
+  },
+  {
+    name: 'class-ignored-dir-unrelated-destructive',
+    states: CLASS_STATES,
+    options: { ignore: ['force-app/main/'], ignoreDestructive: ['unrelated/'] },
+  },
+  {
+    name: 'class-destructive-ignored-dir',
+    states: CLASS_STATES,
+    options: { ignoreDestructive: ['force-app/main/'] },
+  },
+  {
     name: 'lwc',
     states: [
       ABSENT,
@@ -460,6 +475,12 @@ const INCLUDED_KITS = [
   'class-included-ignored-dir',
   'labels-included',
 ]
+const CLASS_IGNORE_KITS = [
+  'class-ignored-dir',
+  'class-ignored-dir-unrelated-destructive',
+]
+const FOO_FILES_LEFT =
+  / leaves \[force-app\/main\/default\/classes\/Foo\.cls[^\]]*\] out of the copy$/
 const BY_DESIGN: readonly DesignRule[] = [
   {
     rule: 'a container that only lost elements is not copied, the destructive manifest carries the removal',
@@ -504,6 +525,25 @@ const BY_DESIGN: readonly DesignRule[] = [
     kits: INCLUDED_KITS,
     matches:
       / reports \[(ApexClass:Foo|CustomLabel:L[12](, CustomLabel:L2)?)\] as added, \S+ already holds it$/,
+  },
+  {
+    rule: 'a component moved out of a directory the ignore file covers is modified, the tree held it',
+    law: 'modified-held-on-both-sides',
+    kits: CLASS_IGNORE_KITS,
+    matches:
+      /^v[12]>moved-v[12] reports \[ApexClass:Foo\] as modified, v[12] does not hold it$/,
+  },
+  {
+    rule: 'a file under the ignore file is not copied',
+    law: 'changed-files-copied',
+    kits: CLASS_IGNORE_KITS,
+    matches: FOO_FILES_LEFT,
+  },
+  {
+    rule: 'a deletion the destructive ignore file keeps is not mirrored by an addition the global ignore file drops',
+    law: 'reversal-delete',
+    kits: ['class-ignored-dir-unrelated-destructive'],
+    matches: /^v[12]>absent deletes \[ApexClass:Foo\]/,
   },
 ]
 const designRuleOf = (law: string, kit: string, detail: string): boolean =>
