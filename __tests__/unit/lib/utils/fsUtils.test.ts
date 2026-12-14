@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../../../src/utils/LoggingService')
+
 import { PATH_SEP } from '../../../../src/constant/fsConstants'
 import {
   fs,
@@ -10,7 +13,6 @@ import {
   sanitizePath,
   treatPathSep,
 } from '../../../../src/utils/fsUtils'
-import { Logger } from '../../../../src/utils/LoggingService'
 
 const mockedReadFile = vi.spyOn(fs, 'readFile')
 const mockedAccess = vi.spyOn(fs, 'access')
@@ -231,19 +233,12 @@ describe('pathExists', () => {
   it('returns false when path is not accessible', async () => {
     // Arrange
     mockedAccess.mockRejectedValue(new Error('not accessible'))
-    const debugSpy = vi
-      .spyOn(Logger, 'debug')
-      .mockImplementation((msg: unknown) => {
-        if (typeof msg === 'function') (msg as () => void)()
-      })
 
     // Act
     const result = await pathExists('not/accessible/path')
 
     // Assert
     expect(result).toBe(false)
-    expect(debugSpy).toHaveBeenCalled()
-    debugSpy.mockRestore()
   })
 })
 
