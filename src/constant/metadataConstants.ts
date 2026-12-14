@@ -14,11 +14,8 @@ export const DIGITAL_EXPERIENCE_ADAPTER = 'digitalExperience'
 // bundle, DigitalExperienceBundle via digitalExperience). When such a type is
 // matched while resolving a path, deeper segments are user-named content — not
 // metadata directories — so type resolution must stop there.
-export const CONTENT_CONTAINER_ADAPTERS = new Set([
-  'bundle',
-  DIGITAL_EXPERIENCE_ADAPTER,
-  'mixedContent',
-])
+export const CONTENT_CONTAINER_ADAPTERS: ReadonlySet<string | undefined> =
+  new Set(['bundle', DIGITAL_EXPERIENCE_ADAPTER, 'mixedContent'])
 export const DIGITAL_EXPERIENCE_BUNDLE_TYPE = 'DigitalExperienceBundle'
 // SDR's canonical layout below `digitalExperiences/` is
 // `<baseType>/<spaceApiName>/<contentType>/<contentApiName>/<file>`: the

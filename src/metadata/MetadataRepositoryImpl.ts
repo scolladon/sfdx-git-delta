@@ -183,9 +183,7 @@ export class MetadataRepositoryImpl implements MetadataRepository {
   private isContentContainer(
     metadata: Metadata
   ): metadata is Metadata & { adapter: string } {
-    const adapter = metadata.adapter
-    // Stryker disable next-line ConditionalExpression -- equivalent: only the true flip of the `adapter !== undefined` operand is open; Set<string>.has(undefined) is already false, so the operand only narrows string | undefined to string for the type checker (the false flip makes every container answer false and is killed by the content-container suites)
-    return adapter !== undefined && CONTENT_CONTAINER_ADAPTERS.has(adapter)
+    return CONTENT_CONTAINER_ADAPTERS.has(metadata.adapter)
   }
 
   // A type declares nested content when its `content[]` lists suffix-keyed

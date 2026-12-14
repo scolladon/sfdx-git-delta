@@ -128,8 +128,7 @@ export class SDRMetadataAdapter {
               sdrType.name,
               skipSuffix,
               childDirName,
-              // Stryker disable next-line StringLiteral -- equivalent: parentDirName only feeds the childDirName === parentDirName test in convertChildType, whose outcome selects between '' and childDirName; for a parent without directoryName the sole child directory equal to the fallback is '' itself, so both outcomes return ''; the ?? narrows the optional field to string for the compiler
-              sdrType.directoryName ?? ''
+              sdrType.directoryName
             )
           )
         }
@@ -191,7 +190,7 @@ export class SDRMetadataAdapter {
     parentXmlName: string,
     skipSuffix: boolean,
     childDirName: string,
-    parentDirName: string
+    parentDirName: string | undefined
   ): Metadata {
     // Skip directoryName for child types when it matches parent to avoid
     // directory lookup returning child type instead of parent
