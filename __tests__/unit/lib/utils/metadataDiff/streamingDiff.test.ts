@@ -27,8 +27,7 @@ const findPackageableKeyedSubType = (
       !attr.excluded &&
       attr.key &&
       attr.key !== '<array>' &&
-      attr.key !== '<object>' &&
-      attr.xmlName
+      attr.key !== '<object>'
     ) {
       return { tag, xmlName: attr.xmlName }
     }
@@ -201,7 +200,7 @@ describe('StreamingDiff', () => {
   it('Given a non-packageable keyed subType is deleted in to, When finalize runs, Then deleted manifest is empty', () => {
     // Arrange - fieldPermissions is keyed but excluded in the registry.
     // A from-only fieldPermission must not emit a deletion manifest entry,
-    // covering the !isPackageable early-continue in drainDeletions.
+    // covering the excluded-flag early-continue in drainDeletions.
     const sut = new StreamingDiff(inFileAttributes, true)
     sut.onFromElement('fieldPermissions', {
       field: 'Account.ExcludedOnly',
@@ -281,7 +280,7 @@ describe('StreamingDiff', () => {
     expect(outcome.hasPackageContent).toBe(false)
   })
 
-  it('Given keyed deletion with `excluded` subType, When drainDeletions runs, Then no manifest entry is produced (optional-chain on excluded)', () => {
+  it('Given keyed deletion with `excluded` subType, When drainDeletions runs, Then no manifest entry is produced', () => {
     // Arrange — fieldPermissions.excluded is true in the registry
     const sut = new StreamingDiff(inFileAttributes, true)
     sut.onFromElement('fieldPermissions', {
@@ -293,7 +292,7 @@ describe('StreamingDiff', () => {
     // Act
     const outcome = sut.finalize()
 
-    // Assert — excluded means isPackageable returns false → no delete emitted
+    // Assert — the excluded flag skips the subType → no delete emitted
     expect(outcome.deleted).toEqual([])
   })
 
@@ -455,7 +454,7 @@ describe('StreamingDiff', () => {
   })
 
   it('Given a packageable keyed element is modified, When finalize runs, Then modified carries the member', () => {
-    // Kills the isPackageable guards in recordAdded/recordModified
+    // Kills the excluded-flag guards in recordAdded/recordModified
     const packageableSubType = findPackageableKeyedSubType(inFileAttributes)
     const sut = new StreamingDiff(inFileAttributes, true)
     const keyField = inFileAttributes.get(packageableSubType.tag)!.key!
@@ -812,7 +811,7 @@ describe('StreamingDiff', () => {
     expect(bKeyMatches).toBe(1)
   })
 
-  it('Given a non-packageable keyed addition, When finalize runs, Then added stays empty (kills recordAdded isPackageable mutant)', () => {
+  it('Given a non-packageable keyed addition, When finalize runs, Then added stays empty (kills the recordAdded excluded guard)', () => {
     // fieldPermissions is keyed-but-excluded in the registry. An add must
     // flip hasSurvivingChange (via retainSubTypeElement) but must NOT
     // appear in the manifests.added list.

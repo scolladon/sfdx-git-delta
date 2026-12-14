@@ -2,7 +2,11 @@
 import type { Writable } from 'node:stream'
 
 import type { ManifestElement } from '../../types/handlerResult.js'
-import type { InFileAttributes } from '../../types/metadata.js'
+import type {
+  InFileAttribute,
+  InFileAttributes,
+  KeyedInFileAttribute,
+} from '../../types/metadata.js'
 import type { XmlContent } from '../xmlHelper.js'
 import { deepEqualJson } from './deepEqualJson.js'
 import type { RootCapture, SubTypeElementHandler } from './xmlEventReader.js'
@@ -37,8 +41,13 @@ type PassTwoBuckets = {
   toUnknown: Map<string, XmlContent[]>
 }
 
+type KeyedIndex = {
+  readonly attribute: KeyedInFileAttribute
+  readonly elements: Map<string, XmlContent>
+}
+
 type PassOneBuckets = {
-  fromKeyed: Map<string, Map<string, XmlContent>>
+  fromKeyed: Map<string, KeyedIndex>
   fromArrays: Map<string, XmlContent[]>
   fromObjectFingerprints: Map<string, Set<string>>
   fromKeyless: Map<string, XmlContent[]>
@@ -100,16 +109,16 @@ export class StreamingDiff {
   ) {}
 
   public onFromElement: SubTypeElementHandler = (subType, element) => {
-    if (!this.attributes.has(subType)) {
+    const attribute = this.attributes.get(subType)
+    if (attribute === undefined) {
       this.appendBounded(this.passOne.fromUnknown, subType, element)
       return
     }
-    // Stryker disable next-line OptionalChaining -- equivalent: the attributes.has gate above guarantees the entry exists, so the chain never short-circuits
-    const keyField = this.attributes.get(subType)?.key
-    if (keyField === undefined) {
+    if (attribute.key === undefined) {
       this.appendBounded(this.passOne.fromKeyless, subType, element)
       return
     }
+    const keyField = attribute.key
     if (keyField === ARRAY_SPECIAL_KEY) {
       this.appendBounded(this.passOne.fromArrays, subType, element)
       return
@@ -124,33 +133,35 @@ export class StreamingDiff {
     }
     const key = element[keyField] as string | undefined
     if (key === undefined) return
-    const map = this.passOne.fromKeyed.get(subType) ?? new Map()
-    map.set(key, element)
-    this.passOne.fromKeyed.set(subType, map)
-    this.guardCardinality(map.size, subType)
+    const index = this.passOne.fromKeyed.get(subType) ?? {
+      attribute,
+      elements: new Map<string, XmlContent>(),
+    }
+    index.elements.set(key, element)
+    this.passOne.fromKeyed.set(subType, index)
+    this.guardCardinality(index.elements.size, subType)
   }
 
   public onToElement: SubTypeElementHandler = (subType, element) => {
     this.trackToOrder(subType)
-    if (!this.attributes.has(subType)) {
+    const attribute = this.attributes.get(subType)
+    if (attribute === undefined) {
       this.appendBounded(this.passTwo.toUnknown, subType, element)
       return
     }
-    // Stryker disable next-line OptionalChaining -- equivalent: the attributes.has gate above guarantees the entry exists, so the chain never short-circuits
-    const keyField = this.attributes.get(subType)?.key
-    if (keyField === undefined) {
+    if (attribute.key === undefined) {
       this.appendBounded(this.passTwo.toKeyless, subType, element)
       return
     }
-    if (keyField === ARRAY_SPECIAL_KEY) {
+    if (attribute.key === ARRAY_SPECIAL_KEY) {
       this.appendBounded(this.passTwo.toArrays, subType, element)
       return
     }
-    if (keyField === OBJECT_SPECIAL_KEY) {
+    if (attribute.key === OBJECT_SPECIAL_KEY) {
       this.appendObjectFingerprint(subType, element)
       return
     }
-    this.classifyKeyedElement(subType, element, keyField)
+    this.classifyKeyedElement(subType, element, attribute)
   }
 
   private trackToOrder(subType: string): void {
@@ -202,45 +213,32 @@ export class StreamingDiff {
   private classifyKeyedElement(
     subType: string,
     element: XmlContent,
-    keyField: string
+    attribute: KeyedInFileAttribute
   ): void {
-    const key = element[keyField] as string | undefined
+    const key = element[attribute.key] as string | undefined
     if (key === undefined) return
-    const fromMap = this.passOne.fromKeyed.get(subType)
+    const fromMap = this.passOne.fromKeyed.get(subType)?.elements
     const fromElem = fromMap?.get(key)
     // Stryker disable next-line ConditionalExpression -- equivalent for the flip of the first operand to false: fromElem is read through fromMap?.get, so it is undefined whenever fromMap is, and the second operand already routes that case; every other flip is killed by the added/modified classification tests of streamingDiff.test.ts
     if (fromMap === undefined || fromElem === undefined) {
-      this.recordAdded(subType, key)
+      this.recordAdded(attribute, key)
       this.retainSubTypeElement(subType, element)
       return
     }
     fromMap.delete(key)
     if (deepEqualJson(fromElem, element)) return
-    this.recordModified(subType, key)
+    this.recordModified(attribute, key)
     this.retainSubTypeElement(subType, element)
   }
 
-  private recordAdded(subType: string, member: string): void {
-    if (this.isPackageable(subType)) {
-      this.added.push({ type: this.xmlNameOf(subType), member })
-    }
+  private recordAdded(attribute: InFileAttribute, member: string): void {
+    if (attribute.excluded) return
+    this.added.push({ type: attribute.xmlName, member })
   }
 
-  private recordModified(subType: string, member: string): void {
-    if (this.isPackageable(subType)) {
-      this.modified.push({ type: this.xmlNameOf(subType), member })
-    }
-  }
-
-  private isPackageable(subType: string): boolean {
-    // Stryker disable next-line OptionalChaining -- equivalent: every caller (classifyKeyedElement, drainDeletions) only reaches a subType that passed the attributes.has gate, so the entry exists
-    return !this.attributes.get(subType)?.excluded
-  }
-
-  private xmlNameOf(subType: string): string {
-    // Stryker disable next-line OptionalChaining,StringLiteral -- the fallback is unreachable: every built-in in-file registry entry carries xmlName and StrictMetadataSchema rejects an additional-registry entry without one
-    /* v8 ignore next -- the fallback is unreachable: every built-in in-file registry entry carries xmlName and StrictMetadataSchema rejects an additional-registry entry without one */
-    return this.attributes.get(subType)?.xmlName ?? ''
+  private recordModified(attribute: InFileAttribute, member: string): void {
+    if (attribute.excluded) return
+    this.modified.push({ type: attribute.xmlName, member })
   }
 
   private retainSubTypeElement(subType: string, element: XmlContent): void {
@@ -307,24 +305,18 @@ export class StreamingDiff {
   }
 
   private drainDeletions(): void {
-    for (const [subType, remaining] of this.passOne.fromKeyed.entries()) {
+    for (const { attribute, elements } of this.passOne.fromKeyed.values()) {
       // Stryker disable next-line ConditionalExpression -- equivalent for the flip to false: with size===0 the inner for-of iterates nothing, so the continue is a fast path with no observable effect; the flip to true is killed by the deletion tests of streamingDiff.test.ts
-      if (remaining.size === 0) continue
-      if (!this.isPackageable(subType)) continue
-      // Stryker disable next-line OptionalChaining -- equivalent: fromKeyed is only populated for subTypes that passed the attributes.has gate, so the entry exists
-      const keyField = this.attributes.get(subType)?.key
-      /* v8 ignore start -- defensive: passOne.fromKeyed is only populated for subTypes whose key field is defined */
-      // Stryker disable next-line ConditionalExpression
-      if (keyField === undefined) continue
-      /* v8 ignore stop */
-      for (const [, element] of remaining.entries()) {
-        this.recordDeleted(subType, element[keyField] as string)
+      if (elements.size === 0) continue
+      if (attribute.excluded) continue
+      for (const element of elements.values()) {
+        this.recordDeleted(attribute, element[attribute.key] as string)
       }
     }
   }
 
-  private recordDeleted(subType: string, member: string): void {
-    this.deleted.push({ type: this.xmlNameOf(subType), member })
+  private recordDeleted(attribute: InFileAttribute, member: string): void {
+    this.deleted.push({ type: attribute.xmlName, member })
   }
 
   private appendBounded(
