@@ -198,10 +198,9 @@ export default class PureMoveResolver {
       ],
       probes
     )
+    // Only the head line of a spanning group is probed so far.
     const comparing = [...spanning].filter(group =>
-      linesOf(group)
-        .slice(0, 1)
-        .some(line => probes.get(line)?.comparesElements)
+      linesOf(group).some(line => probes.get(line)?.comparesElements)
     )
     await this.probeLines(
       comparing.flatMap(group => linesOf(group).slice(1)),
@@ -248,7 +247,6 @@ export default class PureMoveResolver {
     const pure = [...candidates].filter(([group, candidate]) =>
       isPure(group.name, candidate, view, indexes)
     )
-    const pureGroups = new Set(pure.map(([group]) => group))
     // Stryker disable next-line ArrowFunction -- observability only: the labels only feed the suppression log line; no return value, warning or written byte depends on them, and log text is not asserted
     const labels = pure.map(([, candidate]) => candidate.label)
     // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement -- observability only: the guard only decides whether the suppression line is logged; no return value, warning or written byte depends on it, and log calls are not asserted
@@ -261,9 +259,8 @@ export default class PureMoveResolver {
     }
     return {
       dropped: new Set(pure.flatMap(([group]) => group.additions)),
-      triggers: groups
-        .filter(group => !pureGroups.has(group))
-        .flatMap(group => triggersOf(group, probes, view, env)),
+      // A pure group holds no element-comparing probe, so it yields no trigger.
+      triggers: groups.flatMap(group => triggersOf(group, probes, view, env)),
     }
   }
 

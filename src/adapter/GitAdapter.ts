@@ -356,8 +356,13 @@ export default class GitAdapter implements GitBlobReader {
   private async resolveSingleRevision(revision: string): Promise<ObjectId> {
     const repo = await this.getRepo()
     const entries = await repo.revParse(revision)
-    const [entry] = entries
-    if (entries.length !== 1 || entry?.kind !== 'object' || entry.negated) {
+    const [entry, ...others] = entries
+    if (
+      !entry ||
+      others.length > 0 ||
+      entry.kind !== 'object' ||
+      entry.negated
+    ) {
       throw new Error(`'${revision}' does not name a single revision`)
     }
     return entry.id
