@@ -25,13 +25,9 @@ export type SubTypeElementHandler = (
   element: XmlContent
 ) => void
 
-// Stryker disable next-line Regex -- not equivalent, but perTest coverage cannot kill it: the literal is built once when the module loads, so a mutant activated for a single test never reaches it. Every variant fails plain vitest: dropping `^` through the declaration-inside-the-root-body test, `^\S*` through the whitespace-before-the-declaration test, the rest through every test with a declaration
 const XML_DECL_RE = /^\s*<\?xml\b[^?]*\?>/
-// Stryker disable next-line Regex -- not equivalent, but perTest coverage cannot kill it: the literal is built once when the module loads, so a mutant activated for a single test never reaches it. Plain vitest kills every variant, e.g. in xmlEventReader.test.ts › parseFromSideSwallowing › Given a leading <!-- comment --> before the root, When parseFromSideSwallowing runs, Then skipPrologueMisc advances past it
 const COMMENT_RE = /^<!--[\s\S]*?-->/
-// Stryker disable next-line Regex -- dropping `^` is not equivalent, but perTest coverage cannot kill it: the literal is built once when the module loads, so plain vitest kills it in childReuse.test.ts › Given a ReusingChildParser over recorded from-side children › When comments sit between children, Then reuse continues across them. `^\s` is equivalent: it consumes one whitespace character per pass of the skipPrologueMisc loop, which reaches the same offset as `^\s+`
 const WS_RE = /^\s+/
-// Stryker disable next-line Regex -- not equivalent, but perTest coverage cannot kill it: the literal is built once when the module loads, so a mutant activated for a single test never reaches it. Plain vitest kills every variant, e.g. in childReuse.test.ts › Given a ReusingChildParser over recorded from-side children › When a to child is identical, Then it is reused
 const ROOT_OPEN_RE = /<([A-Za-z_:][\w.:-]*)([^>]*)>/y
 
 type Prologue = {
@@ -189,7 +185,6 @@ const parseChildAt = (xml: string, lt: number): ParsedChild => {
   }
 }
 
-// Stryker disable next-line ObjectLiteral -- not equivalent, but a load-time mutant perTest coverage cannot kill: the emptied object makes every child parse throw, which plain vitest catches in childReuse.test.ts › Given a ReusingChildParser over recorded from-side children › When a to child is identical, Then it is reused
 export const PLAIN_CHILD_PARSER: ChildParser = { parseAt: parseChildAt }
 
 // Returns the offset after the child, or the end of input when the parser made

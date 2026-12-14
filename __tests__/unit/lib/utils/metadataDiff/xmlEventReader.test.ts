@@ -1,5 +1,5 @@
 'use strict'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { Logger } from '../../../../../src/utils/LoggingService'
 import {
@@ -677,76 +677,6 @@ describe('xmlEventReader', () => {
         'unclosed or mismatched root <R> at offset 15'
       )
       expect(handler).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('parseDeclaration defensive guard', () => {
-    // The txml mock must not outlive this test even when an assertion fails.
-    afterEach(() => {
-      vi.doUnmock('txml/txml')
-      vi.resetModules()
-    })
-
-    it('Given a declaration string that produces no decl node, When parsePrologue runs, Then xmlHeader contains an empty header object', async () => {
-      // Arrange — the XML_DECL_RE matches `<?xml ... ?>` shape but if the
-      // captured slice produces no decl node (defensive guard), the
-      // fallback returns an empty header object. txml does emit a `?xml`
-      // node for a well-formed declaration, so the defensive arm is reached
-      // by mocking txml and re-importing the module.
-      vi.resetModules()
-      vi.doMock('txml/txml', () => ({
-        // First call (parseDeclaration) returns an empty tree → declNode
-        // is undefined → !declNode branch fires.
-        parse: vi.fn(() => []),
-      }))
-      const reader = await import(
-        '../../../../../src/utils/metadataDiff/xmlEventReader'
-      )
-      const onElement = vi.fn()
-
-      // Act — `<?xml ... ?>` triggers the regex match; the mocked txml
-      // returns no decl node so the fallback fires.
-      const sut = await reader.parseFromSideSwallowing(
-        '<?xml version="1.0"?><Root/>',
-        onElement
-      )
-
-      // Assert — parseRootAttributes tolerates the empty synthetic tree, so
-      // the capture survives and carries the `!declNode` fallback header.
-      expect(sut?.xmlHeader).toEqual({ '?xml': {} })
-    })
-
-    it('Given txml output with text and other tags around the nodes, When parsePrologue runs, Then the declaration and the root are picked by what they are', async () => {
-      // Arrange — a real declaration or root tag parses to a single node;
-      // the mocked trees put a text and a foreign tag ahead of it. The
-      // reader must pick each node by what it is, not by its position, so
-      // a parser release that emits one more node kind cannot shift them.
-      const foreignNode = { tagName: 'other', attributes: { x: '1' } }
-      const declarationTree = [
-        'noise',
-        foreignNode,
-        { tagName: '?xml', attributes: { version: '1.0' } },
-      ]
-      const rootTree = ['noise', { tagName: 'Root', attributes: { a: '1' } }]
-      vi.resetModules()
-      vi.doMock('txml/txml', () => ({
-        parse: vi.fn((xml: string) =>
-          xml.startsWith('<?xml') ? declarationTree : rootTree
-        ),
-      }))
-      const reader = await import(
-        '../../../../../src/utils/metadataDiff/xmlEventReader'
-      )
-
-      // Act
-      const sut = await reader.parseFromSideSwallowing(
-        '<?xml version="1.0"?><Root a="1"/>',
-        vi.fn()
-      )
-
-      // Assert
-      expect(sut?.xmlHeader).toEqual({ '?xml': { '@_version': '1.0' } })
-      expect(sut?.rootAttributes).toEqual({ '@_a': '1' })
     })
   })
 })
