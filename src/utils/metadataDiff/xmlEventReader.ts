@@ -318,7 +318,7 @@ export const parseFromSideSwallowing = async (
   onElement: SubTypeElementHandler,
   childParser: ChildParser = PLAIN_CHILD_PARSER
 ): Promise<RootCapture | null> => {
-  // Stryker disable next-line ConditionalExpression -- observability only: without this guard, a null or undefined source makes driveParse throw and the catch below returns the same null with a debug log, and an empty one finds no prologue and returns null; only that log differs, and log calls are not asserted
+  // Stryker disable next-line ConditionalExpression -- observability only for the false flip: without this guard, a null or undefined source makes driveParse throw and the catch below returns the same null with a debug log, and an empty one finds no prologue and returns null; only that log differs, and log calls are not asserted; the true flip shares the mutator name and is killed by every test that parses a from side
   if (!source) return null
   try {
     // Stryker disable next-line ObjectLiteral -- equivalent: { strict: false } toggles tail validation in driveParse; an empty literal {} has strict undefined which is falsy in the boolean check, observably the same as { strict: false }

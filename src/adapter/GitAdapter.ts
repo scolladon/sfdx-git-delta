@@ -250,7 +250,7 @@ export default class GitAdapter implements GitBlobReader {
   }
 
   public async close(): Promise<void> {
-    // Stryker disable next-line ConditionalExpression -- observability only: without the guard the missing handle throws inside the try and the catch swallows it, so only the debug log differs; log text is not asserted
+    // Stryker disable next-line ConditionalExpression -- observability only for the false flip: without the guard the missing handle throws inside the try and the catch swallows it, so only the debug log differs, and log calls are not asserted; the true flip shares the mutator name and is killed by the close tests that expect dispose to be called
     if (!this.repoHandle) return
     const handle = this.repoHandle
     // A failed open is cached like any other handle, so awaiting it here
