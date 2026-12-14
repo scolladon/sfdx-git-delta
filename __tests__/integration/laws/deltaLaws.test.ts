@@ -540,6 +540,13 @@ const BY_DESIGN: readonly DesignRule[] = [
     matches: FOO_FILES_LEFT,
   },
   {
+    rule: 'a labels file whose labels all moved unchanged is not copied',
+    law: 'changed-files-copied',
+    kits: ['labels-two-dirs'],
+    matches:
+      /^b-l1>a-l1\+b-l2 leaves \[force-app\/a\/labels\/CustomLabels\.labels-meta\.xml\] out of the copy$/,
+  },
+  {
     rule: 'a deletion the destructive ignore file keeps is not mirrored by an addition the global ignore file drops',
     law: 'reversal-delete',
     kits: ['class-ignored-dir-unrelated-destructive'],

@@ -360,6 +360,11 @@ describe('pure-move-resolver-folder-component', () => {
 const REPO_ROOT = await createTempDir('sgd-bench-labels-union-')
 const refs = buildLabelsUnionRepo(REPO_ROOT, LABELS_FILES, LABELS_PER_FILE)
 
+afterAll(async () => {
+  await GitAdapter.closeAll()
+  await rm(REPO_ROOT, { recursive: true, force: true })
+})
+
 describe('pure-move-resolver-labels-union', () => {
   const config: Config = {
     ...baseConfig,
@@ -374,11 +379,6 @@ describe('pure-move-resolver-labels-union', () => {
   ]
   let sut: PureMoveResolver
 
-  afterAll(async () => {
-    await GitAdapter.closeAll()
-    await rm(REPO_ROOT, { recursive: true, force: true })
-  })
-
   const ceiling = ceiled('labels-union-20-files-5k-labels')
   perfBench(
     'labels-union-20-files-5k-labels',
@@ -387,6 +387,33 @@ describe('pure-move-resolver-labels-union', () => {
     },
     {
       afterRun: ceiling.afterRun,
+      beforeEach: async () => {
+        await GitAdapter.closeAll()
+        sut = new PureMoveResolver(
+          contextOf(config),
+          GitAdapter.getInstance(config)
+        )
+      },
+    }
+  )
+})
+
+describe('pure-move-resolver-labels-union-lone-addition', () => {
+  const config: Config = {
+    ...baseConfig,
+    from: refs.from,
+    to: refs.to,
+    repo: REPO_ROOT,
+  }
+  const addition = `${ADDITION}${TAB}${refs.movedTo}`
+  let sut: PureMoveResolver
+
+  perfBench(
+    'labels-union-lone-addition',
+    async () => {
+      await sut.resolve([addition], [])
+    },
+    {
       beforeEach: async () => {
         await GitAdapter.closeAll()
         sut = new PureMoveResolver(

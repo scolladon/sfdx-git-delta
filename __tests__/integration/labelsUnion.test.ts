@@ -310,6 +310,43 @@ const labelsCases: readonly Case[] = [
       ],
     },
   },
+  {
+    title:
+      'a label moved unchanged to an added labels file while its old file gains another label',
+    base: [PROJECT, labels('b', [L1])],
+    change: [labelsAdd('a', [L1]), labelsAdd('b', [L2])],
+    expected: {
+      changes: ['add:CustomLabel:L2'],
+      pkg: labelMembers(['L2']),
+      copied: [labelsPath('b')],
+      elements: { [labelsPath('b')]: asPairs([L2]) },
+    },
+  },
+  {
+    title:
+      'a label moved with a change to an added labels file while its old file gains another label',
+    base: [PROJECT, labels('b', [L1])],
+    change: [labelsAdd('a', [L1_CHANGED]), labelsAdd('b', [L2])],
+    expected: {
+      changes: ['add:CustomLabel:L2', 'modify:CustomLabel:L1'],
+      pkg: labelMembers(['L1', 'L2']),
+      copied: [labelsPath('a'), labelsPath('b')],
+      elements: {
+        [labelsPath('a')]: asPairs([L1_CHANGED]),
+        [labelsPath('b')]: asPairs([L2]),
+      },
+    },
+  },
+  {
+    title:
+      'a labels file deleted while its label moves unchanged to another labels file that loses one',
+    base: [PROJECT, labels('a', [L1]), labels('b', [L2])],
+    change: [remove(labelsPath('a')), labelsAdd('b', [L1])],
+    expected: {
+      changes: ['delete:CustomLabel:L2'],
+      destructive: labelMembers(['L2']),
+    },
+  },
 ]
 
 describe.each(labelsCases)(

@@ -232,7 +232,7 @@ describe('Given a text file renamed inside the labels folder', () => {
 })
 
 describe('Given the CustomLabels file renamed', () => {
-  it('When the run runs in both modes, Then CustomLabel package is [L1] and destructive is []', async () => {
+  it('When the run runs in both modes, Then CustomLabel package is [] and destructive is []', async () => {
     // Arrange
     const to = refs.labelsFileRenamed
 
@@ -243,14 +243,14 @@ describe('Given the CustomLabels file renamed', () => {
     for (const result of [off, on]) {
       expect(
         members(result.work.changes.forPackageManifest(), 'CustomLabel')
-      ).toEqual(['L1'])
+      ).toEqual([])
       expect(
         members(result.work.changes.forDestructiveManifest(), 'CustomLabel')
       ).toEqual([])
     }
   })
 
-  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and L1 is only reported as modified', async () => {
+  it('When the run also reports a changes manifest, Then both xml manifests are byte-identical to the run without it and no CustomLabel is reported as added, modified, deleted or renamed', async () => {
     // Arrange
     const to = refs.labelsFileRenamed
 
@@ -262,7 +262,7 @@ describe('Given the CustomLabels file renamed', () => {
     expect(on.destructiveXml).toBe(off.destructiveXml)
     expect(payload[ChangeKind.Rename]['CustomLabel']).toBeUndefined()
     expect(payload[ChangeKind.Add]['CustomLabel']).toBeUndefined()
-    expect(payload[ChangeKind.Modify]['CustomLabel']).toEqual(['L1'])
+    expect(payload[ChangeKind.Modify]['CustomLabel']).toBeUndefined()
     expect(payload[ChangeKind.Delete]['CustomLabel']).toBeUndefined()
   })
 })

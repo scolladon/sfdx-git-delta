@@ -1,4 +1,6 @@
 'use strict'
+import { ADDITION, DELETION } from '../constant/gitConstants.js'
+import type { MetadataRepository } from '../metadata/MetadataRepository.js'
 import {
   isKept,
   listingRoots,
@@ -8,7 +10,12 @@ import {
   type Probe,
   probesOf,
 } from './componentMove.js'
-import { unionScopeOf } from './containerUnion.js'
+import {
+  isLabelsContainer,
+  LABELS_UNION_SCOPE,
+  unionScopeOf,
+} from './containerUnion.js'
+import { pathOfLine } from './gitLine.js'
 import { groupByEntry, type RevisionView } from './revisionSide.js'
 import type { PackageDirectoryKey } from './sfdxProject.js'
 
@@ -44,6 +51,49 @@ export const triggersOf = (
       arrived &&
       listingRoots({ deletions: old, additions: arrived }, env.metadata)
     return roots ? [{ scope, entry, roots }] : []
+  })
+}
+
+const isLabelsFileChange =
+  (metadata: MetadataRepository) =>
+  (line: string): boolean =>
+    [ADDITION, DELETION].includes(line.charAt(0)) &&
+    isLabelsContainer(pathOfLine(line), metadata)
+
+export const hasLabelsFileChange = (
+  lines: readonly string[],
+  metadata: MetadataRepository
+): boolean => lines.some(isLabelsFileChange(metadata))
+
+const pathsOfType = (lines: readonly string[], type: string) =>
+  lines.filter(line => line.charAt(0) === type).map(pathOfLine)
+
+// A labels file added or deleted with no counterpart is no move, yet its
+// labels may have moved to or from another labels file of its entry, so the
+// entry is compared as one union.
+export const loneLabelsTriggers = (
+  lines: readonly string[],
+  grouped: ReadonlySet<string>,
+  view: RevisionView,
+  env: MoveEnv
+): readonly UnionTrigger[] => {
+  const lone = lines.filter(
+    line => !grouped.has(line) && isLabelsFileChange(env.metadata)(line)
+  )
+  const deleted = pathsOfType(lone, DELETION).filter(path =>
+    isKept(path, env.ignore)
+  )
+  const removed = groupByEntry(deleted, view.from)
+  const added = groupByEntry(pathsOfType(lone, ADDITION), view.to)
+  return [...new Set([...removed.keys(), ...added.keys()])].flatMap(entry => {
+    const roots = listingRoots(
+      {
+        deletions: removed.get(entry) ?? [],
+        additions: added.get(entry) ?? [],
+      },
+      env.metadata
+    )
+    return roots ? [{ scope: LABELS_UNION_SCOPE, entry, roots }] : []
   })
 }
 

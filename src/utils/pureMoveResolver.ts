@@ -36,6 +36,8 @@ import type { DeferredDeletion } from './repoGitDiff.js'
 import { type RevisionSide, type RevisionView } from './revisionSide.js'
 import { loadSfdxProject } from './sfdxProject.js'
 import {
+  hasLabelsFileChange,
+  loneLabelsTriggers,
   toUnionTargets,
   triggersOf,
   type UnionTarget,
@@ -55,6 +57,11 @@ export type UnionDiffPort = Pick<MetadataDiff, 'runUnion'>
 type Judgement = Readonly<{
   dropped: ReadonlySet<string>
   triggers: readonly UnionTrigger[]
+}>
+
+type JudgementInput = Readonly<{
+  lines: readonly string[]
+  probes: ReadonlyMap<string, Probe>
 }>
 
 type UnionResult = Readonly<{
@@ -100,7 +107,10 @@ export default class PureMoveResolver {
     lines: readonly string[],
     cancelled: readonly DeferredDeletion[]
   ): Promise<MoveResolution> {
-    if (cancelled.length === 0) {
+    if (
+      cancelled.length === 0 &&
+      !hasLabelsFileChange(lines, this.ctx.metadata)
+    ) {
       return { lines, unions: NO_UNIONS, skipCause: undefined }
     }
     try {
@@ -128,7 +138,7 @@ export default class PureMoveResolver {
     }
     const groups = this.groupMoves(lines, cancelled)
     const probes = await this.probeAll(groups, view)
-    const judged = this.judge(groups, probes, view, env)
+    const judged = this.judge(groups, { lines, probes }, view, env)
     const unions = await this.diffUnions(judged.triggers, { lines, view, env })
     const dropped = new Set([...judged.dropped, ...unions.dropped])
     return {
@@ -239,7 +249,7 @@ export default class PureMoveResolver {
 
   private judge(
     groups: readonly MoveGroup[],
-    probes: ReadonlyMap<string, Probe>,
+    { lines, probes }: JudgementInput,
     view: RevisionView,
     env: MoveEnv
   ): Judgement {
@@ -260,8 +270,17 @@ export default class PureMoveResolver {
     }
     return {
       dropped: new Set(pure.flatMap(([group]) => group.additions)),
-      // A pure group holds no element-comparing probe, so it yields no trigger.
-      triggers: groups.flatMap(group => triggersOf(group, probes, view, env)),
+      triggers: [
+        // A pure group holds no element-comparing probe, so it yields no
+        // trigger.
+        ...groups.flatMap(group => triggersOf(group, probes, view, env)),
+        ...loneLabelsTriggers(
+          lines,
+          new Set(groups.flatMap(linesOf)),
+          view,
+          env
+        ),
+      ],
     }
   }
 

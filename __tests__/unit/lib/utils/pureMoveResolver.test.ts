@@ -970,5 +970,42 @@ describe('PureMoveResolver', () => {
       expect(result.lines).toEqual(labelLines)
       expect(result.skipCause).toBeUndefined()
     })
+
+    describe('Given a labels file added with no cancelled deletion', () => {
+      it('When resolve runs, Then the view loads and runUnion receives one labels spec', async () => {
+        // Arrange
+        arrangeLabels({ from: {}, to: { [LABELS_NEW]: 'a1' } })
+        runUnion.mockResolvedValue(new Map([[LABELS_NEW, OUTCOME]]))
+        const labelLines = [`A\t${LABELS_NEW}`]
+        const sut = newSut()
+
+        // Act
+        const result = await sut.resolve(labelLines, [])
+
+        // Assert
+        expect(getBlobIds).toHaveBeenCalledTimes(2)
+        expect(runUnion).toHaveBeenCalledTimes(1)
+        expect(runUnion).toHaveBeenCalledWith(
+          expect.objectContaining({ memberPaths: [LABELS_NEW] })
+        )
+        expect(result.unions).toEqual(new Map([[LABELS_NEW, OUTCOME]]))
+        expect(result.lines).toEqual(labelLines)
+      })
+    })
+
+    describe('Given a labels file only modified with no cancelled deletion', () => {
+      it('When resolve runs, Then no git port is touched and no union runs', async () => {
+        // Arrange
+        arrangeLabels(labelsMove)
+        const sut = newSut()
+
+        // Act
+        await sut.resolve([`M\t${LABELS_NEW}`], [])
+
+        // Assert
+        expect(getBlobIds).not.toHaveBeenCalled()
+        expect(runUnion).not.toHaveBeenCalled()
+      })
+    })
   })
 })
