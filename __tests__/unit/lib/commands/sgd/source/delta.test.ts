@@ -1,8 +1,14 @@
 'use strict'
-import { describe, expect, it } from 'vitest'
+import { Config } from '@oclif/core'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import SourceDeltaGenerate from '../../../../../../src/commands/sgd/source/delta'
 import { CHANGES_MANIFEST_BARE_MARKER } from '../../../../../../src/constant/cliConstants'
+import sgd from '../../../../../../src/main'
+import { getWork } from '../../../../../__utils__/testWork'
+
+vi.mock('../../../../../../src/main')
+vi.mock('../../../../../../src/utils/LoggingService')
 
 // _expandBareChangesManifest is `protected static` — access it via the class
 // indexer for focused argv-surgery coverage.
@@ -107,5 +113,103 @@ describe('SourceDeltaGenerate._expandBareChangesManifest', () => {
         CHANGES_MANIFEST_BARE_MARKER,
       ])
     })
+  })
+})
+
+describe('SourceDeltaGenerate.run', () => {
+  let config: Config
+
+  beforeAll(async () => {
+    config = await Config.load(process.cwd())
+  })
+
+  afterEach(() => {
+    process.exitCode = undefined
+    vi.mocked(sgd).mockReset()
+    vi.restoreAllMocks()
+  })
+
+  it('Given a bare -c, an api version and an output dir, When run runs, Then sgd receives the mapped config and the result names the output dir', async () => {
+    // Arrange
+    vi.mocked(sgd).mockResolvedValue(getWork())
+    const sut = SourceDeltaGenerate
+
+    // Act
+    const result = await sut.run(
+      ['--from', 'HEAD~1', '-c', '--api-version', '60.0', '-o', '__tests__'],
+      config
+    )
+
+    // Assert
+    expect(result).toEqual({ 'output-dir': '__tests__' })
+    expect(sgd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        apiVersion: 60,
+        changesManifest: '__tests__/changes.manifest.json',
+        from: 'HEAD~1',
+        output: '__tests__',
+        repo: './',
+        source: ['./'],
+        to: 'HEAD',
+      })
+    )
+  })
+
+  it('Given sgd resolves with warnings, When run runs, Then each warning is passed to this.warn', async () => {
+    // Arrange
+    vi.mocked(sgd).mockResolvedValue({
+      ...getWork(),
+      warnings: [new Error('first'), new Error('second')],
+    })
+    const warn = vi
+      .spyOn(SourceDeltaGenerate.prototype, 'warn')
+      .mockImplementation(input => input)
+    const sut = SourceDeltaGenerate
+
+    // Act
+    await sut.run(['--from', 'HEAD~1'], config)
+
+    // Assert
+    expect(warn.mock.calls).toEqual([['first'], ['second']])
+  })
+
+  it('Given sgd rejects with an Error, When run runs, Then the result carries its message and the exit code is 1', async () => {
+    // Arrange
+    vi.mocked(sgd).mockRejectedValue(new Error('boom'))
+    const sut = SourceDeltaGenerate
+
+    // Act
+    const result = await sut.run(['--from', 'HEAD~1'], config)
+
+    // Assert
+    expect(result).toEqual({ 'output-dir': './output', error: 'boom' })
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('Given sgd rejects with a non-Error, When run runs, Then the result has no error field and the exit code is 1', async () => {
+    // Arrange
+    vi.mocked(sgd).mockRejectedValue('boom')
+    const sut = SourceDeltaGenerate
+
+    // Act
+    const result = await sut.run(['--from', 'HEAD~1'], config)
+
+    // Assert
+    expect(result).toEqual({ 'output-dir': './output' })
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('Given no api version, When run runs, Then sgd receives apiVersion undefined', async () => {
+    // Arrange
+    vi.mocked(sgd).mockResolvedValue(getWork())
+    const sut = SourceDeltaGenerate
+
+    // Act
+    await sut.run(['--from', 'HEAD~1'], config)
+
+    // Assert
+    expect(sgd).toHaveBeenCalledWith(
+      expect.objectContaining({ apiVersion: undefined })
+    )
   })
 })
