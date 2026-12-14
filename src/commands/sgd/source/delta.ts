@@ -13,6 +13,7 @@ import {
 import sgd from '../../../main.js'
 import type { ConfigInput } from '../../../types/config.js'
 import type { SgdResult } from '../../../types/sgdResult.js'
+import { getErrorMessage } from '../../../utils/errorUtils.js'
 import { log } from '../../../utils/LoggingDecorator.js'
 import { Logger } from '../../../utils/LoggingService.js'
 import { MessageService } from '../../../utils/MessageService.js'
@@ -184,12 +185,9 @@ export default class SourceDeltaGenerate extends SfCommand<SgdResult> {
       this.info(messages.getMessage('info.EncourageSponsorship'))
       Logger.info('run: success')
     } catch (err) {
-      if (err instanceof Error) {
-        finalMessage = `${messages.getMessage('info.CommandFailure')}: ${
-          err.message
-        }`
-        output.error = err.message
-      }
+      const reason = getErrorMessage(err)
+      finalMessage = `${messages.getMessage('info.CommandFailure')}: ${reason}`
+      output.error = reason
       Logger.error('run: error', err)
       process.exitCode = 1
     }

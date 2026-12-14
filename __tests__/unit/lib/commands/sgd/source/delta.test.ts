@@ -306,16 +306,20 @@ describe('SourceDeltaGenerate.run', () => {
     expect(process.exitCode).toBe(1)
   })
 
-  it('Given sgd rejects with a non-Error, When run runs, Then the result has no error field and the exit code is 1', async () => {
+  it('Given sgd rejects with a non-Error, When run runs, Then the result carries the rejection as text, the spinner stops on the failure and the exit code is 1', async () => {
     // Arrange
     vi.mocked(sgd).mockRejectedValue('boom')
+    const stop = vi.spyOn(Spinner.prototype, 'stop')
     const sut = SourceDeltaGenerate
 
     // Act
     const result = await sut.run(['--from', 'HEAD~1'], config)
 
     // Assert
-    expect(result).toEqual({ 'output-dir': './output' })
+    expect(result).toEqual({ 'output-dir': './output', error: 'boom' })
+    expect(stop.mock.calls).toEqual([
+      [`${messages.getMessage('info.CommandFailure')}: boom`],
+    ])
     expect(process.exitCode).toBe(1)
   })
 })
