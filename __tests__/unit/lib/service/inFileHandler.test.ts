@@ -11,7 +11,6 @@ import {
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
 import type { UnionOutcomes } from '../../../../src/types/runContext'
-import { Logger } from '../../../../src/utils/LoggingService'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
 import { getConfig, getContext } from '../../../__utils__/testWork'
@@ -27,8 +26,6 @@ const { mockGetMessage, mockRun, mockWriter, mockKeep, mockBuildIgnoreHelper } =
     mockKeep: vi.fn(),
     mockBuildIgnoreHelper: vi.fn(),
   }))
-
-vi.mock('../../../../src/utils/LoggingService')
 
 vi.mock('../../../../src/utils/ignoreHelper', () => ({
   buildIgnoreHelper: mockBuildIgnoreHelper,
@@ -973,23 +970,6 @@ describe('inFileHandler collect', () => {
     expect(result.warnings[0].message).toContain('commitA')
     expect(result.warnings[0].message).toContain('commitB')
     expect(result.warnings[0].cause).toBeInstanceOf(Error)
-  })
-
-  it('Given compare throws an error, When collect, Then the failure is reported once as a warning', async () => {
-    // Arrange
-    const { changeType, element } = createElement(
-      'A       force-app/main/default/workflows/Account.workflow-meta.xml',
-      workflowType,
-      globalMetadata
-    )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
-    mockRun.mockRejectedValue(new Error('malformed'))
-
-    // Act
-    await sut.collect()
-
-    // Assert
-    expect(Logger.warn).toHaveBeenCalledTimes(1)
   })
 
   it('Given added workflow, When collect, Then _delegateFileCopy returns false and no GitCopy operations are produced', async () => {

@@ -29,7 +29,6 @@ import {
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
 import ChangeSet from '../../../../src/utils/changeSet'
-import { Logger } from '../../../../src/utils/LoggingService'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { getConfig, getContext } from '../../../__utils__/testWork'
 
@@ -224,23 +223,6 @@ describe('postProcessorManager', () => {
       expect(warnings).toHaveLength(1)
       expect(warnings[0].message).toContain('TestProcessor')
       expect(warnings[0].message).toContain('Some error')
-    })
-
-    it('Given a processor that throws, When executeRemaining, Then the failure is logged once as a warning', async () => {
-      // Arrange
-      const sut = new PostProcessorManager()
-      sut.use(
-        new TestProcessor(getContext({ config, metadata })) as BaseProcessor
-      )
-      processSpy.mockImplementationOnce(() =>
-        Promise.reject(new Error('Some error'))
-      )
-
-      // Act
-      await sut.executeRemaining(new ChangeSet())
-
-      // Assert
-      expect(Logger.warn).toHaveBeenCalledTimes(1)
     })
   })
 

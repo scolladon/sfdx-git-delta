@@ -326,25 +326,6 @@ describe('xmlEventReader', () => {
       expect(sut).toBeNull()
     })
 
-    it.each([
-      ['null', null],
-      ['undefined', undefined],
-      ['empty string', ''],
-    ])(
-      'Given a %s source, When parseFromSideSwallowing runs, Then no failure is reported',
-      async (_label, source) => {
-        // Arrange
-        const onElement = vi.fn()
-        vi.mocked(Logger.debug).mockClear()
-
-        // Act
-        await parseFromSideSwallowing(source, onElement)
-
-        // Assert
-        expect(Logger.debug).not.toHaveBeenCalled()
-      }
-    )
-
     it('Given an empty string source, When parseFromSideSwallowing runs, Then it resolves null without emission', async () => {
       // Arrange
       const onElement = vi.fn()

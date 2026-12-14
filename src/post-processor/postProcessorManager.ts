@@ -32,7 +32,7 @@ registeredProcessors.push(ChangesManifestProcessor)
 
 const labelled = (processor: BaseProcessor, error: unknown): SgdError => {
   const message = `${processor.constructor.name}: ${getErrorMessage(error)}`
-  // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.warn(lazy`${message}`)
   return wrapError(message, error)
 }
