@@ -102,10 +102,10 @@ const portsOf = (scenario: Scenario): MovePorts =>
       revision === baseConfig.from ? scenario.from : scenario.to,
   }) as unknown as MovePorts
 
-// Seeded from the first ubuntu-latest CI run of these rows (perf-memory.json
-// means): a developer-machine mean under-measures CI, so the ceilings come
-// from CI only and are re-derived from the gh-pages series once it holds more
-// runs.
+// Each seed is a mean of an ubuntu-latest CI run (perf-memory.json) that timed
+// the code the row times today: a developer-machine mean under-measures CI, so
+// the ceilings come from CI only and are re-derived from the gh-pages series
+// once it holds more runs.
 const WORST_MEAN_MS = {
   'pure-move-2k-components': 97.02,
   'pure-move-2k-components-across-entries': 66.35,

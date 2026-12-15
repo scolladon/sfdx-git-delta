@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { SDRMetadataAdapter } from '../../../../src/metadata/sdrMetadataAdapter'
 
+const ENTRY_LOADED = vi.hoisted(() => 'the package entry was loaded')
+
 // In a file of its own: the other suites need the package entry.
 vi.mock('@salesforce/source-deploy-retrieve', () => {
-  throw new Error('the package entry was loaded')
+  throw new Error(ENTRY_LOADED)
 })
 
 // The SDR registry contains a large number of standard Salesforce types.
@@ -23,7 +25,7 @@ describe('Given the package entry cannot be loaded', () => {
     expect(result.length).toBeGreaterThan(MIN_EXPECTED_SDR_TYPES)
   })
 
-  it('When asking for the latest API version, Then the lookup fails', async () => {
+  it('When asking for the latest API version, Then the lookup goes through the package entry', async () => {
     // Arrange
     const sut = SDRMetadataAdapter.getLatestApiVersion
 
@@ -31,6 +33,8 @@ describe('Given the package entry cannot be loaded', () => {
     const result = sut()
 
     // Assert
-    await expect(result).rejects.toThrow()
+    await expect(result).rejects.toMatchObject({
+      cause: { message: ENTRY_LOADED },
+    })
   })
 })

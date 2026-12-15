@@ -59,15 +59,24 @@ describe('loadRunPatterns', () => {
   })
 
   describe('Given an ignore file and no destructive one', () => {
-    it('When loading, Then it is read once and also drives the deletions', async () => {
-      // Act
-      const result = await sut({ ignore: 'ignore.txt' })
+    it.each([
+      { title: 'absent', files: { ignore: 'ignore.txt' } },
+      {
+        title: 'empty',
+        files: { ignore: 'ignore.txt', ignoreDestructive: '' },
+      },
+    ])(
+      'When loading with the destructive path $title, Then it is read once and also drives the deletions',
+      async ({ files }) => {
+        // Act
+        const result = await sut(files)
 
-      // Assert
-      expect(mockReadFile).toHaveBeenCalledExactlyOnceWith('ignore.txt')
-      expect(matches(result.ignore, ADDITION, 'Ignored')).toBe(true)
-      expect(matches(result.ignore, DELETION, 'Ignored')).toBe(true)
-    })
+        // Assert
+        expect(mockReadFile).toHaveBeenCalledExactlyOnceWith('ignore.txt')
+        expect(matches(result.ignore, ADDITION, 'Ignored')).toBe(true)
+        expect(matches(result.ignore, DELETION, 'Ignored')).toBe(true)
+      }
+    )
   })
 
   describe('Given both ignore files', () => {
