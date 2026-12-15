@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797333603386,
+  "lastUpdate": 1797375082526,
   "repoUrl": "https://github.com/scolladon/sfdx-git-delta",
   "entries": {
     "Memory Benchmark": [
@@ -23527,6 +23527,528 @@ window.BENCHMARK_DATA = {
             "name": "writeXmlDocument-largeProfile",
             "value": 4.4331,
             "range": "±0.76%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "colladonsebastien@gmail.com",
+            "name": "Sebastien",
+            "username": "scolladon"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "72c2eed0d14a0fc069eff012bf415825a29ffd9e",
+          "message": "fix: isolate each sgd() call, compare labels files in both formats and load less at start-up (#1603)",
+          "timestamp": "2026-12-15T23:38:14+01:00",
+          "tree_id": "96f0daa12e8698389865e2edf2f735229555527c",
+          "url": "https://github.com/scolladon/sfdx-git-delta/commit/72c2eed0d14a0fc069eff012bf415825a29ffd9e"
+        },
+        "date": 1797375082484,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "cancellation-key-derivation-cold-plain-type",
+            "value": 3.3618,
+            "range": "±8.94%",
+            "unit": "ms"
+          },
+          {
+            "name": "cancellation-key-derivation-cold-content-container",
+            "value": 5.396,
+            "range": "±16.02%",
+            "unit": "ms"
+          },
+          {
+            "name": "cancellation-key-derivation-cold-in-folder-type",
+            "value": 5.1448,
+            "range": "±0.80%",
+            "unit": "ms"
+          },
+          {
+            "name": "cancellation-key-derivation-cold-nested-content-type",
+            "value": 5.1577,
+            "range": "±12.13%",
+            "unit": "ms"
+          },
+          {
+            "name": "cancellation-key-derivation-cold-composed-type",
+            "value": 5.0079,
+            "range": "±1.17%",
+            "unit": "ms"
+          },
+          {
+            "name": "cancellation-key-derivation-cold-holder-scoped-type",
+            "value": 5.3578,
+            "range": "±19.52%",
+            "unit": "ms"
+          },
+          {
+            "name": "decomposed-holder-deletions-2k",
+            "value": 19.3537,
+            "range": "±0.31%",
+            "unit": "ms"
+          },
+          {
+            "name": "decomposed-holder-deletions-4k",
+            "value": 38.4427,
+            "range": "±1.93%",
+            "unit": "ms"
+          },
+          {
+            "name": "shallow-equal",
+            "value": 0.0002,
+            "range": "±0.95%",
+            "unit": "ms"
+          },
+          {
+            "name": "shallow-different-last-field",
+            "value": 0.0002,
+            "range": "±1.59%",
+            "unit": "ms"
+          },
+          {
+            "name": "nested-equal",
+            "value": 0.0017,
+            "range": "±0.18%",
+            "unit": "ms"
+          },
+          {
+            "name": "nested-different-array-length",
+            "value": 0.0008,
+            "range": "±0.19%",
+            "unit": "ms"
+          },
+          {
+            "name": "array-of-100-elements-equal",
+            "value": 0.0188,
+            "range": "±0.23%",
+            "unit": "ms"
+          },
+          {
+            "name": "array-of-100-elements-last-differs",
+            "value": 0.001,
+            "range": "±0.29%",
+            "unit": "ms"
+          },
+          {
+            "name": "same-reference-short-circuit",
+            "value": 0,
+            "range": "±0.08%",
+            "unit": "ms"
+          },
+          {
+            "name": "resolveCommit-fixture-HEAD~20-and-HEAD",
+            "value": 0.7893,
+            "range": "±5.82%",
+            "unit": "ms"
+          },
+          {
+            "name": "streamDiffLines-fixture-HEAD~20..HEAD",
+            "value": 2.743,
+            "range": "±1.77%",
+            "unit": "ms"
+          },
+          {
+            "name": "getBufferContent-fixture-HEAD~20-and-HEAD",
+            "value": 2.9594,
+            "range": "±2.57%",
+            "unit": "ms"
+          },
+          {
+            "name": "buildTreeIndex-fixture-HEAD-cold",
+            "value": 3.1707,
+            "range": "±4.88%",
+            "unit": "ms"
+          },
+          {
+            "name": "grep-file-specs-500",
+            "value": 3.4595,
+            "range": "±0.29%",
+            "unit": "ms"
+          },
+          {
+            "name": "grep-file-specs-1000",
+            "value": 6.9238,
+            "range": "±0.26%",
+            "unit": "ms"
+          },
+          {
+            "name": "grep-dir-specs-500",
+            "value": 2.6739,
+            "range": "±0.52%",
+            "unit": "ms"
+          },
+          {
+            "name": "grep-dir-specs-1000",
+            "value": 5.4125,
+            "range": "±0.40%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-handler-dispatch-small",
+            "value": 0.1168,
+            "range": "±0.84%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-handler-dispatch-medium",
+            "value": 0.627,
+            "range": "±0.79%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-handler-dispatch-large",
+            "value": 2.4705,
+            "range": "±0.77%",
+            "unit": "ms"
+          },
+          {
+            "name": "visibility-pass-cold-10000-paths",
+            "value": 39.4098,
+            "range": "±8.69%",
+            "unit": "ms"
+          },
+          {
+            "name": "visibility-pass-cold-50000-paths",
+            "value": 196.5226,
+            "range": "±2.31%",
+            "unit": "ms"
+          },
+          {
+            "name": "object-translation-25-children",
+            "value": 4.7891,
+            "range": "±0.99%",
+            "unit": "ms"
+          },
+          {
+            "name": "object-translation-50-children",
+            "value": 9.6793,
+            "range": "±0.74%",
+            "unit": "ms"
+          },
+          {
+            "name": "metadata-registry-load",
+            "value": 0.1149,
+            "range": "±0.47%",
+            "unit": "ms"
+          },
+          {
+            "name": "metadata-lookup-cold-large",
+            "value": 0.6771,
+            "range": "±4.54%",
+            "unit": "ms"
+          },
+          {
+            "name": "fqn-resolution-cold-large",
+            "value": 0.8966,
+            "range": "±0.52%",
+            "unit": "ms"
+          },
+          {
+            "name": "metadata-lookup-warm-small",
+            "value": 0.0035,
+            "range": "±0.11%",
+            "unit": "ms"
+          },
+          {
+            "name": "fqn-resolution-warm-small",
+            "value": 0.0131,
+            "range": "±0.30%",
+            "unit": "ms"
+          },
+          {
+            "name": "metadata-lookup-warm-medium",
+            "value": 0.0248,
+            "range": "±0.30%",
+            "unit": "ms"
+          },
+          {
+            "name": "fqn-resolution-warm-medium",
+            "value": 0.0848,
+            "range": "±0.34%",
+            "unit": "ms"
+          },
+          {
+            "name": "metadata-lookup-warm-large",
+            "value": 0.1041,
+            "range": "±0.17%",
+            "unit": "ms"
+          },
+          {
+            "name": "fqn-resolution-warm-large",
+            "value": 0.3541,
+            "range": "±0.42%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-small-tree-scope",
+            "value": 0.0081,
+            "range": "±0.27%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-small-manifest-aggregation",
+            "value": 0.0009,
+            "range": "±0.43%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-medium-tree-scope",
+            "value": 0.0554,
+            "range": "±0.26%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-medium-manifest-aggregation",
+            "value": 0.0043,
+            "range": "±0.36%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-large-tree-scope",
+            "value": 0.2149,
+            "range": "±0.27%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-large-manifest-aggregation",
+            "value": 0.0187,
+            "range": "±0.31%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-sgd-no-delta-100-bundles",
+            "value": 9.0613,
+            "range": "±9.35%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-sgd-no-delta-1000-bundles",
+            "value": 54.5968,
+            "range": "±4.99%",
+            "unit": "ms"
+          },
+          {
+            "name": "no-candidate-10k-lines",
+            "value": 0.5449,
+            "range": "±0.49%",
+            "unit": "ms"
+          },
+          {
+            "name": "pure-move-2k-components",
+            "value": 69.2783,
+            "range": "±1.29%",
+            "unit": "ms"
+          },
+          {
+            "name": "pure-move-2k-components-across-entries",
+            "value": 70.5711,
+            "range": "±2.18%",
+            "unit": "ms"
+          },
+          {
+            "name": "mixed-moves-and-edits-2k",
+            "value": 71.7902,
+            "range": "±2.10%",
+            "unit": "ms"
+          },
+          {
+            "name": "pure-move-1-in-50k-tree",
+            "value": 44.5131,
+            "range": "±3.09%",
+            "unit": "ms"
+          },
+          {
+            "name": "container-moves-200-in-20k-tree",
+            "value": 21.035,
+            "range": "±3.84%",
+            "unit": "ms"
+          },
+          {
+            "name": "one-folder-component-2k-files-moved",
+            "value": 52.6634,
+            "range": "±1.88%",
+            "unit": "ms"
+          },
+          {
+            "name": "labels-union-20-files-5k-labels",
+            "value": 3.1404,
+            "range": "±3.82%",
+            "unit": "ms"
+          },
+          {
+            "name": "labels-union-lone-addition",
+            "value": 2.8364,
+            "range": "±3.22%",
+            "unit": "ms"
+          },
+          {
+            "name": "labels-union-two-entries",
+            "value": 2.7652,
+            "range": "±0.89%",
+            "unit": "ms"
+          },
+          {
+            "name": "get-lines-mixed-amd-25000-lines",
+            "value": 133.1076,
+            "range": "±2.72%",
+            "unit": "ms"
+          },
+          {
+            "name": "get-lines-all-deletions-25000-lines",
+            "value": 147.743,
+            "range": "±2.69%",
+            "unit": "ms"
+          },
+          {
+            "name": "resource-copies-2k-files",
+            "value": 10.8349,
+            "range": "±5.35%",
+            "unit": "ms"
+          },
+          {
+            "name": "resource-copies-10k-files",
+            "value": 56.3443,
+            "range": "±2.00%",
+            "unit": "ms"
+          },
+          {
+            "name": "resource-copies-2k-components",
+            "value": 12.9009,
+            "range": "±0.76%",
+            "unit": "ms"
+          },
+          {
+            "name": "resource-copies-4k-components",
+            "value": 25.8299,
+            "range": "±2.05%",
+            "unit": "ms"
+          },
+          {
+            "name": "lwc-companions-2k-siblings",
+            "value": 3.1647,
+            "range": "±0.60%",
+            "unit": "ms"
+          },
+          {
+            "name": "lwc-companions-4k-siblings",
+            "value": 6.3295,
+            "range": "±0.63%",
+            "unit": "ms"
+          },
+          {
+            "name": "infolder-copies-2k-documents",
+            "value": 21.6514,
+            "range": "±4.35%",
+            "unit": "ms"
+          },
+          {
+            "name": "infolder-copies-4k-documents",
+            "value": 43.8586,
+            "range": "±2.03%",
+            "unit": "ms"
+          },
+          {
+            "name": "resource-copies-250-nested-components",
+            "value": 2.2868,
+            "range": "±1.04%",
+            "unit": "ms"
+          },
+          {
+            "name": "resource-copies-500-nested-components",
+            "value": 4.6052,
+            "range": "±1.01%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseXml-small",
+            "value": 0.037,
+            "range": "±0.32%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseToSidePropagating-small",
+            "value": 0.0403,
+            "range": "±0.35%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseFromSideSwallowing-small",
+            "value": 0.0406,
+            "range": "±0.31%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseXml-medium",
+            "value": 0.5625,
+            "range": "±0.89%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseToSidePropagating-medium",
+            "value": 0.5643,
+            "range": "±0.40%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseFromSideSwallowing-medium",
+            "value": 0.5691,
+            "range": "±0.46%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseXml-large",
+            "value": 6.2514,
+            "range": "±1.59%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseToSidePropagating-large",
+            "value": 5.5832,
+            "range": "±0.43%",
+            "unit": "ms"
+          },
+          {
+            "name": "parseFromSideSwallowing-large",
+            "value": 5.5987,
+            "range": "±0.43%",
+            "unit": "ms"
+          },
+          {
+            "name": "metadata-diff-reuse-reversed-7k",
+            "value": 21.1717,
+            "range": "±2.51%",
+            "unit": "ms"
+          },
+          {
+            "name": "metadata-diff-reuse-reversed-14k",
+            "value": 41.3788,
+            "range": "±2.10%",
+            "unit": "ms"
+          },
+          {
+            "name": "writeXmlDocument-smallLabels",
+            "value": 0.0253,
+            "range": "±0.51%",
+            "unit": "ms"
+          },
+          {
+            "name": "writeXmlDocument-mediumProfile",
+            "value": 0.3707,
+            "range": "±0.53%",
+            "unit": "ms"
+          },
+          {
+            "name": "writeXmlDocument-largeProfile",
+            "value": 3.8161,
+            "range": "±0.80%",
             "unit": "ms"
           }
         ]
