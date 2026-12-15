@@ -60,7 +60,7 @@ flowchart LR
     Merge --> Repo["MetadataRepositoryImpl"]
 ```
 
-1. **SDR registry** — standard Salesforce metadata types from `@salesforce/source-deploy-retrieve`, adapted via `SdrMetadataAdapter`
+1. **SDR registry** — standard Salesforce metadata types from `@salesforce/source-deploy-retrieve`, adapted via `SdrMetadataAdapter`. Only the registry module of the package is imported at start-up: the package entry loads the deploy and retrieve stack, so it is imported on demand, for the latest API version lookup
 2. **Internal registry** (`src/metadata/internalRegistry.ts`) — SGD-specific overrides and additions (highest priority, overrides SDR by `xmlName`)
 3. **Additional registry** (user-provided via `--additional-metadata-registry`) — custom types, lowest priority
 

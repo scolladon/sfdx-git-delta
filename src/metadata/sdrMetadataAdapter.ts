@@ -1,9 +1,8 @@
 'use strict'
 
-import {
-  getCurrentApiVersion,
-  registry as sdrRegistry,
-} from '@salesforce/source-deploy-retrieve'
+// Deep import: the package entry loads the deploy and retrieve stack, which no
+// run needs.
+import { registry as sdrRegistry } from '@salesforce/source-deploy-retrieve/lib/src/registry/registry.js'
 
 import type { Metadata, SharedFolderMetadata } from '../types/metadata.js'
 
@@ -52,6 +51,9 @@ export class SDRMetadataAdapter {
   constructor(private readonly registry: Registry = sdrRegistry) {}
 
   public static async getLatestApiVersion(): Promise<string> {
+    const { getCurrentApiVersion } = await import(
+      '@salesforce/source-deploy-retrieve'
+    )
     const version = await getCurrentApiVersion()
     return version.toString()
   }

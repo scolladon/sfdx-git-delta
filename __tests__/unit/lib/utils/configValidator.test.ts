@@ -57,9 +57,6 @@ const mockedStat = vi.mocked(stat)
 vi.mock('@salesforce/source-deploy-retrieve', () => {
   return {
     getCurrentApiVersion: vi.fn().mockReturnValue({ toString: () => '58.0' }),
-    registry: {
-      getCurrentApiVersion: vi.fn().mockReturnValue({ toString: () => '58.0' }),
-    },
   }
 })
 
