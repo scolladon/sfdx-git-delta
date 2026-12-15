@@ -503,8 +503,9 @@ const REPORT_FOLDER_MOVE =
 const DESTRUCTIVE_IGNORED_DELETION =
   'a deletion the destructive ignore file drops is not retired'
 const IGNORED_DELETION = 'a deletion the ignore file drops is not retired'
+// The kept diff is what the ignore files leave of the diff.
 const INCLUDED_ADDED =
-  'an included member the diff does not modify is reported added'
+  'an included member the kept diff does not modify is reported added'
 const INCLUDED_ADDED_IGNORED_DELETION = `${INCLUDED_ADDED}, and the ignore file drops its deletion`
 const MOVE_OUT_OF_IGNORED =
   'a component moved out of a directory the ignore file covers is modified, the tree held it'
