@@ -135,7 +135,7 @@ The repository's own end-to-end baseline is the live proof of the held-addition 
 
 ## Pure-Move Suppression
 
-**Entry**: `PureMoveResolver.resolve(lines, cancelled)` (`src/utils/pureMoveResolver.ts`), called by `src/main.ts` between the diff collection and the handler pass. The resolver only orchestrates: the component checks live in `src/utils/componentMove.ts`, union triggers in `src/utils/unionTriggers.ts`, union membership in `src/utils/containerUnion.ts`, the per-revision view (project + blob ids) in `src/utils/revisionSide.ts`, and diff-line formatting in `src/utils/gitLine.ts`.
+**Entry**: `PureMoveResolver.resolve(lines, cancelled)` (`src/utils/pureMoveResolver.ts`), called by `src/main.ts` between the diff collection and the handler pass. The resolver only orchestrates: the component checks live in `src/utils/componentMove.ts`, union triggers in `src/utils/unionTriggers.ts`, union membership in `src/utils/containerUnion.ts`, the per-revision view (blob ids) in `src/utils/revisionSide.ts`, and diff-line formatting in `src/utils/gitLine.ts`.
 
 A component moved to another directory shows up in the diff as deletions plus additions of the same component. Stage 3 already pairs them by component key and cancels the deletions (`RepoGitDiff.getRelocatedNames()` gives `RunContext.relocated`, which the handlers read to report a component moved with a change as `modify`); the resolver decides which of those pairs are *pure* moves, in which case the additions are dropped too and the component reaches neither manifest. It returns a `MoveResolution`: the remaining `lines`, the precomputed in-file `unions` and a `skipCause`, the message of the error that stopped the check, or `undefined` when it ran. With no cancelled deletion and no labels file added or deleted it returns the lines untouched.
 
@@ -150,7 +150,7 @@ A group (cancelled deletions plus additions sharing a key) is a pure move when a
 
 An unusable file list throws inside the resolver; `resolve` catches it, logs it at debug level and returns the lines unchanged with `skipCause` set to the error message, which `main.ts` turns into `warning.PureMoveCheckSkipped`, naming that cause. Suppression is then off for the whole run.
 
-### Union entries
+### Unions
 
 In-file containers cannot be judged by blobs: a labels file can change while its labels only moved. The resolver collects a *union* per component for those groups:
 
@@ -158,9 +158,9 @@ In-file containers cannot be judged by blobs: a labels file can change while its
 | ------ | ------- |
 | `F_add` | from-side files of the union that vouch for an element already existing: kept by the global ignore, whether still at `to` or deleted in the diff |
 | `F_del` | from-side files whose elements may be deleted: kept by both ignore files |
-| `S` | to-side files of the union in the entry, whatever the ignore files (a file under the global ignore shields its elements from deletion but emits nothing) |
+| `S` | to-side files of the union, whatever the ignore files (a file under the global ignore shields its elements from deletion but emits nothing) |
 
-SDR exposes one `CustomLabels` component, whatever the file names or package directories, so for non-decomposed `CustomLabel` the union spans all the labels files of the repository; a union opens on a moved labels file, and on a labels file added or deleted alone (`loneLabelsTriggers`, `src/utils/unionTriggers.ts`), which makes `PureMoveResolver.resolve` run even with no cancelled deletion; for other in-file types it is the file itself. `MetadataDiff.runUnion` diffs the elements of the to-side files against the union of the from-side files: only changed or added elements reach `package.xml`, elements gone from every to-side file reach `destructiveChanges.xml`, and an element merely moved between files of the entry is neither. The `--ignore-file` and `--ignore-destructive-file` patterns split the union bases (a file under the global ignore is out of the comparison; the destructive-only ignore filters deletions only). The outcomes are keyed by file path and placed in `RunContext.unions`.
+SDR exposes one `CustomLabels` component, whatever the file names or package directories, so for non-decomposed `CustomLabel` the union spans all the labels files of the repository; a union opens on a moved labels file, and on a labels file added or deleted alone (`loneLabelsTriggers`, `src/utils/unionTriggers.ts`), which makes `PureMoveResolver.resolve` run even with no cancelled deletion; for other in-file types it is the file itself. `MetadataDiff.runUnion` diffs the elements of the to-side files against the union of the from-side files: only changed or added elements reach `package.xml`, elements gone from every to-side file reach `destructiveChanges.xml`, and an element merely moved between files of the union is neither. The `--ignore-file` and `--ignore-destructive-file` patterns split the union bases (a file under the global ignore is out of the comparison; the destructive-only ignore filters deletions only). The outcomes are keyed by file path and placed in `RunContext.unions`.
 
 ---
 
@@ -504,7 +504,8 @@ Package.xml remains byte-identical to the pre-feature output because `InFileHand
 
 Two cases keep the answer of the diff line, because no presence fact of the other revision is available to the handler:
 
-- members named by `--include-file` are reported `add`; a member named by `--include-destructive-file` is reported `delete` unless the diff adds or changes it, which keeps the diff's kind (`ChangeSet.kindOf`): the include passes compare against the empty tree and run with `relocated` reset;
+- members named by `--include-file` are reported `add`: the include pass compares against the empty tree and runs with `relocated` reset;
+- a member named by `--include-destructive-file` is reported `delete` unless the diff adds or changes it, which keeps the diff's kind (`ChangeSet.kindOf`).
 
 ---
 
