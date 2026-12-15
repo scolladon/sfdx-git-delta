@@ -214,6 +214,25 @@ const labelsCases: readonly Case[] = [
     ignore: ['force-app/y/'],
     expected: {},
   },
+  {
+    title:
+      'a metadata API format labels file deleted next to an added source format one that holds its label under the ignore file',
+    base: [PROJECT, file(mdapiLabelsPath('c'), labelsXml([X1]))],
+    change: [remove(mdapiLabelsPath('c')), labelsAdd('y', [X1])],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'a labels file deleted next to an added metadata API format one that holds its label under the ignore file',
+    base: [PROJECT, labels('c', [X1])],
+    change: [
+      remove(labelsPath('c')),
+      add(mdapiLabelsPath('y'), labelsXml([X1])),
+    ],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
 ]
 
 describe.each(labelsCases)(

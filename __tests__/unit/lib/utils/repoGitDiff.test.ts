@@ -912,43 +912,75 @@ describe('Given a RepoGitDiff', () => {
       expect(mockBuildTreeIndex).toHaveBeenCalledTimes(1)
     })
 
-    it('When the addition is a source format labels file, Then it does not vouch and the deletion of another labels file is yielded', async () => {
-      // Arrange
-      const labelsFile = 'labels/CustomLabels.labels-meta.xml'
-      const deletionLine = `${DELETION}${TAB}${SOURCE_DIR}/${labelsFile}`
-      mockGetDiffLines.mockReturnValue([
-        deletionLine,
-        `${ADDITION}${TAB}${IGNORED_DIR}/${labelsFile}`,
-      ])
-      mockBuildTreeIndex.mockResolvedValue(
-        indexOf(`${IGNORED_DIR}/${labelsFile}`)
+    describe('Given labels files, which share one key whatever labels they hold', () => {
+      const SOURCE_FORMAT = 'labels/CustomLabels.labels-meta.xml'
+      const METADATA_API_FORMAT = 'labels/CustomLabels.labels'
+      const deletionOf = (file: string) =>
+        `${DELETION}${TAB}${SOURCE_DIR}/${file}`
+      const ignoredAdditionOf = (file: string) =>
+        `${ADDITION}${TAB}${IGNORED_DIR}/${file}`
+
+      it('When a source format file is added and another is deleted, Then the addition does not vouch and the deletion is yielded', async () => {
+        // Arrange
+        mockGetDiffLines.mockReturnValue([
+          deletionOf(SOURCE_FORMAT),
+          ignoredAdditionOf(SOURCE_FORMAT),
+        ])
+        mockBuildTreeIndex.mockResolvedValue(
+          indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
+        )
+        const sut = new RepoGitDiff(config, globalMetadata)
+
+        // Act
+        const result = await collect(sut.getLines())
+
+        // Assert
+        expect(result).toStrictEqual([deletionOf(SOURCE_FORMAT)])
+      })
+
+      it.each([
+        { added: SOURCE_FORMAT, deleted: METADATA_API_FORMAT },
+        { added: METADATA_API_FORMAT, deleted: SOURCE_FORMAT },
+        { added: METADATA_API_FORMAT, deleted: METADATA_API_FORMAT },
+      ])(
+        'When $added is added and $deleted is deleted, Then the addition vouches and the deletion is cancelled',
+        async ({ added, deleted }) => {
+          // Arrange
+          mockGetDiffLines.mockReturnValue([
+            deletionOf(deleted),
+            ignoredAdditionOf(added),
+          ])
+          mockBuildTreeIndex.mockResolvedValue(
+            indexOf(`${IGNORED_DIR}/${added}`)
+          )
+          const sut = new RepoGitDiff(config, globalMetadata)
+
+          // Act
+          const result = await collect(sut.getLines())
+
+          // Assert
+          expect(result).toStrictEqual([])
+        }
       )
-      const sut = new RepoGitDiff(config, globalMetadata)
 
-      // Act
-      const result = await collect(sut.getLines())
+      it('When a source format file is added and files of both formats are deleted, Then only the source format deletion is yielded', async () => {
+        // Arrange
+        mockGetDiffLines.mockReturnValue([
+          deletionOf(METADATA_API_FORMAT),
+          deletionOf(SOURCE_FORMAT),
+          ignoredAdditionOf(SOURCE_FORMAT),
+        ])
+        mockBuildTreeIndex.mockResolvedValue(
+          indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
+        )
+        const sut = new RepoGitDiff(config, globalMetadata)
 
-      // Assert
-      expect(result).toStrictEqual([deletionLine])
-    })
+        // Act
+        const result = await collect(sut.getLines())
 
-    it('When the addition is a metadata API format labels file, Then it vouches and the deletion is cancelled', async () => {
-      // Arrange
-      const labelsFile = 'labels/CustomLabels.labels'
-      mockGetDiffLines.mockReturnValue([
-        `${DELETION}${TAB}${SOURCE_DIR}/${labelsFile}`,
-        `${ADDITION}${TAB}${IGNORED_DIR}/${labelsFile}`,
-      ])
-      mockBuildTreeIndex.mockResolvedValue(
-        indexOf(`${IGNORED_DIR}/${labelsFile}`)
-      )
-      const sut = new RepoGitDiff(config, globalMetadata)
-
-      // Act
-      const result = await collect(sut.getLines())
-
-      // Assert
-      expect(result).toStrictEqual([])
+        // Assert
+        expect(result).toStrictEqual([deletionOf(SOURCE_FORMAT)])
+      })
     })
 
     it('When no deletion shares its key, Then no tree is read and nothing is yielded', async () => {

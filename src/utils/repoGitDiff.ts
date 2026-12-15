@@ -27,6 +27,7 @@ export type DeferredDeletion = Readonly<{ line: string; name: string }>
 type PendingCancellation = Readonly<{
   additionNames: Set<string>
   heldAdditionNames: Set<string>
+  heldLabelsNames: Set<string>
   deferredDeletions: DeferredDeletion[]
   departures: DeferredDeletion[]
 }>
@@ -63,8 +64,8 @@ export default class RepoGitDiff {
    * Streams the filtered, rename-expanded diff lines. Yields A/M lines as
    * they arrive from git so handlers can start working immediately; D
    * lines are buffered until upstream EOF because the deleted-renamed
-   * cancellation rule needs the full A-name set — including the ignored
-   * additions it holds and resolves against the `to` tree at EOF —
+   * cancellation rule needs the full A-name set — including ignored
+   * additions, which are held and resolved against the `to` tree at EOF —
    * before any D line can be classified.
    *
    * Rename pairs are captured along the way and exposed via
@@ -76,6 +77,7 @@ export default class RepoGitDiff {
     const pending: PendingCancellation = {
       additionNames: new Set<string>(),
       heldAdditionNames: new Set<string>(),
+      heldLabelsNames: new Set<string>(),
       deferredDeletions: [],
       // Stryker disable next-line ArrayDeclaration -- equivalent: a seeded string entry has no name, so no addition name matches it and it settles nothing
       departures: [],
@@ -99,20 +101,40 @@ export default class RepoGitDiff {
     pending: PendingCancellation,
     ignoreHelper: IgnoreHelper
   ): AsyncGenerator<string> {
+    const withHeldAddition = pending.deferredDeletions.filter(deletion =>
+      this._hasHeldAddition(deletion, pending)
+    )
     const vouching = await this._vouchingHeldNames(
-      pending.heldAdditionNames,
-      pending.deferredDeletions,
+      new Set(withHeldAddition.map(({ name }) => name)),
+      withHeldAddition,
       pending.additionNames,
       ignoreHelper
+    )
+    const vouched = new Set(
+      withHeldAddition.filter(({ name }) => vouching.has(name))
     )
     for (const deletion of pending.deferredDeletions) {
       if (pending.additionNames.has(deletion.name)) {
         this.cancelledDeletions.push(deletion)
-      } else if (!vouching.has(deletion.name)) {
+      } else if (!vouched.has(deletion)) {
         yield deletion.line
       }
     }
     this._settleDepartures(pending, ignoreHelper)
+  }
+
+  // The name of a labels file does not identify the labels it holds. Between
+  // two labels files the union compares, the union decides per label, so the
+  // held one vouches only for a deletion the union cannot judge.
+  private _hasHeldAddition(
+    deletion: DeferredDeletion,
+    pending: PendingCancellation
+  ): boolean {
+    if (pending.heldAdditionNames.has(deletion.name)) return true
+    return (
+      pending.heldLabelsNames.has(deletion.name) &&
+      !isUnionLabelsFile(pathOfLine(deletion.line))
+    )
   }
 
   private _resetRunState(): void {
@@ -175,8 +197,8 @@ export default class RepoGitDiff {
     )
   }
 
-  // An ignored addition that can vouch is held rather than dropped: it may
-  // be the destination of a move into the ignore set, which can only be
+  // An ignored addition is held rather than dropped: it may be the
+  // destination of a move into the ignore set, which can only be
   // told from a stale copy once the whole diff has been seen.
   private _routeAddition(
     addition: string,
@@ -188,15 +210,11 @@ export default class RepoGitDiff {
       pending.additionNames.add(name)
       return addition
     }
-    if (this._canVouch(addition)) pending.heldAdditionNames.add(name)
+    const held = isUnionLabelsFile(pathOfLine(addition))
+      ? pending.heldLabelsNames
+      : pending.heldAdditionNames
+    held.add(name)
     return undefined
-  }
-
-  // The name of a labels file the union compares does not identify the labels
-  // it holds, so it cannot vouch for another labels file: the union decides
-  // per label.
-  private _canVouch(addition: string): boolean {
-    return !isUnionLabelsFile(pathOfLine(addition))
   }
 
   public getRenamePairs(): readonly RenamePathPair[] {
