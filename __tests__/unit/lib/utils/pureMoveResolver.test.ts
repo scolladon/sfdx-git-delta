@@ -887,7 +887,7 @@ describe('PureMoveResolver', () => {
       })
     })
 
-    describe('Given a labels file deleted with no cancelled deletion and no labels file of its entry added or modified', () => {
+    describe('Given a labels file deleted with no cancelled deletion and no labels file added or modified', () => {
       it('When resolve runs, Then the deletion line is kept and no union runs', async () => {
         // Arrange
         arrangeLabels({ from: { [LABELS_OLD]: 'a1' }, to: {} })

@@ -17,8 +17,11 @@ vi.mock('../../../../src/utils/ignoreHelper', () => ({
 const mockBuildIgnoreHelper = vi.mocked(buildIgnoreHelper)
 const mockBuildIncludeHelper = vi.mocked(buildIncludeHelper)
 
-const helperOf = (patterns: string[]) =>
-  ({ globalIgnore: ignore().add(patterns) }) as unknown as IgnoreHelper
+const helperOf = (patterns: string[], destructivePatterns: string[] = []) =>
+  ({
+    globalIgnore: ignore().add(patterns),
+    destructiveIgnore: ignore().add(destructivePatterns),
+  }) as unknown as IgnoreHelper
 
 const IGNORED_DIR = 'force-app/main/'
 const IGNORED_PATH = 'force-app/main/default/classes/Foo.cls'
@@ -78,7 +81,7 @@ describe('Given a copy filter', () => {
   describe('Given a path under the ignore file that only the include-destructive file names', () => {
     it('When the filter is asked, Then it hides the path', async () => {
       // Arrange
-      mockBuildIncludeHelper.mockResolvedValue(helperOf([]))
+      mockBuildIncludeHelper.mockResolvedValue(helperOf([], ['**/Foo.cls']))
       const sut = await buildCopyFilter({
         ignore: 'ignore-file',
         include: 'include-file',
