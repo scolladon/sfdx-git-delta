@@ -72,6 +72,18 @@ describe('postProcessorManager', () => {
   })
 
   describe('getPostProcessors', () => {
+    // The real package generator would write its manifests under the
+    // working directory.
+    beforeEach(() => {
+      vi.spyOn(PackageGenerator.prototype, 'process').mockResolvedValue(
+        emptyOutcome()
+      )
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
     it('Given config and metadata, When called, Then returns manager that can execute', async () => {
       // Arrange
       const sut = getPostProcessors(getContext({ config, metadata }))
