@@ -93,6 +93,30 @@ export type LabelEntry = [string, string]
 export const labelsPath = (directory: string, name = 'CustomLabels'): string =>
   `force-app/${directory}/labels/${name}.labels-meta.xml`
 
+export const mdapiLabelsPath = (directory: string): string =>
+  `force-app/${directory}/labels/CustomLabels.labels`
+
+type LabelsPathOf = (directory: string) => string
+
+export type LabelsFormatPair = Readonly<{
+  pair: string
+  deletedIn: LabelsPathOf
+  addedIn: LabelsPathOf
+}>
+
+const sourceLabelsPath: LabelsPathOf = directory => labelsPath(directory)
+
+export const LABELS_FORMAT_PAIRS: readonly LabelsFormatPair[] = [
+  { pair: 'meta-meta', deletedIn: sourceLabelsPath, addedIn: sourceLabelsPath },
+  { pair: 'meta-md', deletedIn: sourceLabelsPath, addedIn: mdapiLabelsPath },
+  { pair: 'md-meta', deletedIn: mdapiLabelsPath, addedIn: sourceLabelsPath },
+  { pair: 'md-md', deletedIn: mdapiLabelsPath, addedIn: mdapiLabelsPath },
+]
+
+// The format the added file is not written in.
+export const otherFormatOf = ({ addedIn }: LabelsFormatPair): LabelsPathOf =>
+  addedIn === mdapiLabelsPath ? sourceLabelsPath : mdapiLabelsPath
+
 export const labels = (
   directory: string,
   entries: ReadonlyArray<LabelEntry>,

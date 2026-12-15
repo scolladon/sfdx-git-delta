@@ -526,7 +526,7 @@ $ sf sgd source delta --from HEAD~1
 
 Both manifests are empty. A move that also edits a file or leaves a file behind is not a pure move: it is reported as an addition and a deletion, as before. A component moved with an edit out of a directory an ignore file covers is reported as modified.
 
-Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files that changed, before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
+Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files that changed, in both formats (`.labels-meta.xml` and `.labels`), before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
 
 ```xml
 <!-- before: force-app/main/labels/CustomLabels.labels-meta.xml   has L1, L2 -->

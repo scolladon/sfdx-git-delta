@@ -41,6 +41,11 @@ describe('Given containerUnion path rules', () => {
       ['a workflow', WORKFLOW, false],
       ['a class', CLASS, false],
       [
+        'a file of a static resource',
+        'force-app/a/staticresources/Foo/x.labels',
+        false,
+      ],
+      [
         'a labels-named file of no known type',
         'force-app/a/misc/Unknown.labels-meta.xml',
         false,
@@ -127,6 +132,25 @@ describe('Given containerUnion path rules', () => {
         carrierPaths: [],
         droppedDeletions: [],
       })
+    })
+
+    it('When a labels file is in the metadata API format, Then it is base, shield and member like the other one', () => {
+      // Arrange
+      const mdapi = 'force-app/b/labels/CustomLabels.labels'
+      const paths = [IN_A, mdapi]
+
+      // Act
+      const result = specOf({
+        from: fromOf(paths),
+        to: toOf(paths),
+        lines: [`M\t${mdapi}`],
+      })
+
+      // Assert
+      expect(result.additionBasePaths).toEqual(paths)
+      expect(result.deletionBasePaths).toEqual(paths)
+      expect(result.shieldPaths).toEqual(paths)
+      expect(result.memberPaths).toEqual([mdapi])
     })
 
     describe('Given a file unchanged between the revisions', () => {

@@ -11,7 +11,7 @@ import { NO_RELOCATIONS, type RelocatedNames } from '../types/runContext.js'
 
 import { comparisonName } from './comparisonName.js'
 import { isKept } from './componentMove.js'
-import { isUnionLabelsFile } from './containerUnion.js'
+import { isLabelsContainer } from './containerUnion.js'
 import { additionLineOf, lineOf, pathOfLine } from './gitLine.js'
 import type { IgnoreHelper } from './ignoreHelper.js'
 import { Logger, lazy } from './LoggingService.js'
@@ -27,7 +27,6 @@ export type DeferredDeletion = Readonly<{ line: string; name: string }>
 type PendingCancellation = Readonly<{
   additionNames: Set<string>
   heldAdditionNames: Set<string>
-  heldLabelsNames: Set<string>
   deferredDeletions: DeferredDeletion[]
   departures: DeferredDeletion[]
 }>
@@ -77,7 +76,6 @@ export default class RepoGitDiff {
     const pending: PendingCancellation = {
       additionNames: new Set<string>(),
       heldAdditionNames: new Set<string>(),
-      heldLabelsNames: new Set<string>(),
       deferredDeletions: [],
       // Stryker disable next-line ArrayDeclaration -- equivalent: a seeded string entry has no name, so no addition name matches it and it settles nothing
       departures: [],
@@ -114,28 +112,14 @@ export default class RepoGitDiff {
   private async _vouchedDeletions(
     pending: PendingCancellation
   ): Promise<ReadonlySet<DeferredDeletion>> {
-    const withHeldAddition = pending.deferredDeletions.filter(deletion =>
-      this._hasHeldAddition(deletion, pending)
+    const withHeldAddition = pending.deferredDeletions.filter(({ name }) =>
+      pending.heldAdditionNames.has(name)
     )
     const vouching = await this._vouchingHeldNames(
       withHeldAddition,
       pending.additionNames
     )
     return new Set(withHeldAddition.filter(({ name }) => vouching.has(name)))
-  }
-
-  // The name of a labels file does not identify the labels it holds. Between
-  // two labels files the union compares, the union decides per label, so the
-  // held one vouches only for a deletion the union cannot judge.
-  private _hasHeldAddition(
-    deletion: DeferredDeletion,
-    pending: PendingCancellation
-  ): boolean {
-    if (pending.heldAdditionNames.has(deletion.name)) return true
-    return (
-      pending.heldLabelsNames.has(deletion.name) &&
-      !isUnionLabelsFile(pathOfLine(deletion.line))
-    )
   }
 
   private _resetRunState(): void {
@@ -207,10 +191,11 @@ export default class RepoGitDiff {
       pending.additionNames.add(name)
       return addition
     }
-    const held = isUnionLabelsFile(pathOfLine(addition))
-      ? pending.heldLabelsNames
-      : pending.heldAdditionNames
-    held.add(name)
+    // The name of a labels file does not identify the labels it holds: the
+    // labels union decides per label, so a held one vouches for no deletion.
+    if (!isLabelsContainer(pathOfLine(addition), this.metadata)) {
+      pending.heldAdditionNames.add(name)
+    }
     return undefined
   }
 

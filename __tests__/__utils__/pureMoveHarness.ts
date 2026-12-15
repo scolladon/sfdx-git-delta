@@ -136,7 +136,7 @@ const copiedFiles = async (output: string): Promise<string[]> => {
 const ELEMENT =
   /<fullName>(.*?)<\/fullName>[\s\S]*?<(?:value|description)>(.*?)<\/(?:value|description)>/g
 
-const IN_FILE_SUFFIXES = ['.labels-meta.xml', '.workflow-meta.xml']
+const IN_FILE_SUFFIXES = ['.labels', '.labels-meta.xml', '.workflow-meta.xml']
 
 // The pruned content of every copied container file, as name=value pairs.
 const elementsOf = async (

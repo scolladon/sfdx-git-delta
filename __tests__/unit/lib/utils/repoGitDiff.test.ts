@@ -917,67 +917,67 @@ describe('Given a RepoGitDiff', () => {
       const ignoredAdditionOf = (file: string) =>
         `${ADDITION}${TAB}${IGNORED_DIR}/${file}`
 
-      it('When a source format file is added and another is deleted, Then the addition does not vouch and the deletion is yielded', async () => {
-        // Arrange
-        mockGetDiffLines.mockReturnValue([
-          deletionOf(SOURCE_FORMAT),
-          ignoredAdditionOf(SOURCE_FORMAT),
-        ])
-        mockBuildTreeIndex.mockResolvedValue(
-          indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
-        )
-        const sut = diffOver(globalMetadata)
-
-        // Act
-        const result = await collect(sut.getLines())
-
-        // Assert
-        expect(result).toStrictEqual([deletionOf(SOURCE_FORMAT)])
-      })
-
       it.each([
+        { added: SOURCE_FORMAT, deleted: SOURCE_FORMAT },
         { added: SOURCE_FORMAT, deleted: METADATA_API_FORMAT },
         { added: METADATA_API_FORMAT, deleted: SOURCE_FORMAT },
         { added: METADATA_API_FORMAT, deleted: METADATA_API_FORMAT },
       ])(
-        'When $added is added and $deleted is deleted, Then the addition vouches and the deletion is cancelled',
+        'When $added is added and $deleted is deleted, Then the deletion is yielded and no tree is read',
         async ({ added, deleted }) => {
           // Arrange
           mockGetDiffLines.mockReturnValue([
             deletionOf(deleted),
             ignoredAdditionOf(added),
           ])
-          mockBuildTreeIndex.mockResolvedValue(
-            indexOf(`${IGNORED_DIR}/${added}`)
-          )
           const sut = diffOver(globalMetadata)
 
           // Act
           const result = await collect(sut.getLines())
 
           // Assert
-          expect(result).toStrictEqual([])
+          expect(result).toStrictEqual([deletionOf(deleted)])
+          expect(mockBuildTreeIndex).not.toHaveBeenCalled()
         }
       )
 
-      it('When a source format file is added and files of both formats are deleted, Then only the source format deletion is yielded', async () => {
+      it('When files of both formats are deleted, Then both deletions are yielded', async () => {
         // Arrange
-        mockGetDiffLines.mockReturnValue([
+        const deletions = [
           deletionOf(METADATA_API_FORMAT),
           deletionOf(SOURCE_FORMAT),
+        ]
+        mockGetDiffLines.mockReturnValue([
+          ...deletions,
           ignoredAdditionOf(SOURCE_FORMAT),
         ])
-        mockBuildTreeIndex.mockResolvedValue(
-          indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
-        )
         const sut = diffOver(globalMetadata)
 
         // Act
         const result = await collect(sut.getLines())
 
         // Assert
-        expect(result).toStrictEqual([deletionOf(SOURCE_FORMAT)])
+        expect(result).toStrictEqual(deletions)
       })
+    })
+
+    it('When the added file only ends like a labels file, Then it still vouches for its component', async () => {
+      // Arrange
+      const resourceFile = 'staticresources/Foo/x.labels'
+      mockGetDiffLines.mockReturnValue([
+        `${DELETION}${TAB}${SOURCE_DIR}/${resourceFile}`,
+        `${ADDITION}${TAB}${IGNORED_DIR}/${resourceFile}`,
+      ])
+      mockBuildTreeIndex.mockResolvedValue(
+        indexOf(`${IGNORED_DIR}/${resourceFile}`)
+      )
+      const sut = diffOver(globalMetadata)
+
+      // Act
+      const result = await collect(sut.getLines())
+
+      // Assert
+      expect(result).toStrictEqual([])
     })
 
     it('When no deletion shares its key, Then no tree is read and nothing is yielded', async () => {

@@ -10,14 +10,18 @@ import {
   file,
   L1,
   L2,
+  LABELS_FORMAT_PAIRS,
   type LabelEntry,
+  type LabelsFormatPair,
   labelMembers,
   labels,
   labelsAdd,
   labelsPath,
   labelsXml,
+  mdapiLabelsPath,
   moveLabels,
   OTHER,
+  otherFormatOf,
   PROJECT_FILE,
   projectJson,
   remove,
@@ -42,8 +46,38 @@ const O2: LabelEntry = ['O2', 'o2']
 
 const BILLING = 'billing'
 
-const mdapiLabelsPath = (directory: string): string =>
-  `force-app/${directory}/labels/CustomLabels.labels`
+const N1: LabelEntry = ['N', 'n']
+
+const formatPairCases = (pair: LabelsFormatPair): readonly Case[] => {
+  const { deletedIn, addedIn } = pair
+  const added = addedIn('y')
+  const base = [PROJECT, file(deletedIn('c'), labelsXml([C1, X1]))]
+  const change = [remove(deletedIn('c')), add(added, labelsXml([X1, N1]))]
+  return [
+    {
+      title: `${pair.pair}: a lost label an unchanged file of the other format holds under the ignore file`,
+      base: [...base, file(otherFormatOf(pair)('z'), labelsXml([C1]))],
+      change,
+      ignore: ['force-app/z/'],
+      expected: {
+        changes: ['add:CustomLabel:N'],
+        pkg: labelMembers(['N']),
+        copied: [added],
+        elements: { [added]: asPairs([N1]) },
+      },
+    },
+    {
+      title: `${pair.pair}: a lost label next to an added file under the ignore file`,
+      base,
+      change,
+      ignore: ['force-app/y/'],
+      expected: {
+        changes: ['delete:CustomLabel:C1'],
+        destructive: labelMembers(['C1']),
+      },
+    },
+  ]
+}
 
 const labelsCases: readonly Case[] = [
   {
@@ -223,23 +257,23 @@ const labelsCases: readonly Case[] = [
   },
 ]
 
-describe.each(labelsCases)(
-  'Given $title',
-  ({ title, base, change, expected, ...ignores }) => {
-    let refs: ScenarioRefs
-    beforeAll(() => {
-      refs = build(title.slice(0, 40), base, change)
-    }, FIXTURE_HOOK_BUDGET_MS)
+describe.each([
+  ...labelsCases,
+  ...LABELS_FORMAT_PAIRS.flatMap(formatPairCases),
+])('Given $title', ({ title, base, change, expected, ...ignores }) => {
+  let refs: ScenarioRefs
+  beforeAll(() => {
+    refs = build(title.slice(0, 40), base, change)
+  }, FIXTURE_HOOK_BUDGET_MS)
 
-    it('When sgd runs with and without the changes manifest, Then both manifests and the copied content match the expectation', async () => {
-      // Act
-      const result = await outcomeOf({
-        refs,
-        overrides: await patternOverrides(ignores),
-      })
-
-      // Assert
-      expectOutcome(result, expected)
+  it('When sgd runs with and without the changes manifest, Then both manifests and the copied content match the expectation', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs,
+      overrides: await patternOverrides(ignores),
     })
-  }
-)
+
+    // Assert
+    expectOutcome(result, expected)
+  })
+})
