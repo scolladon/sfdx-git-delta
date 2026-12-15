@@ -6,7 +6,7 @@ import { TreeIndex } from '../../src/adapter/treeIndex'
 import { EMPTY_TREE_READER } from '../../src/adapter/treeReader'
 import sgd from '../../src/main'
 import DiffLineInterpreter from '../../src/service/diffLineInterpreter'
-import type { ConfigInput } from '../../src/types/config'
+import type { Config, ConfigInput } from '../../src/types/config'
 import type { HandlerResult } from '../../src/types/handlerResult'
 import {
   ChangeKind,
@@ -21,9 +21,10 @@ import {
   type RunContext,
 } from '../../src/types/runContext'
 import type ChangeSet from '../../src/utils/changeSet'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
-import type RepoGitDiff from '../../src/utils/repoGitDiff'
+import RepoGitDiff from '../../src/utils/repoGitDiff'
+import type { RunPatterns } from '../../src/utils/runPatterns'
 import { makeHandlerResult } from '../__utils__/handlerResultView'
+import { getPatterns } from '../__utils__/testWork'
 
 const {
   mockBuildTreeIndex,
@@ -43,6 +44,7 @@ const {
   mockIoWarnings,
   mockCloseAll,
   mockGetMessage,
+  mockLoadRunPatterns,
 } = vi.hoisted(() => ({
   mockBuildTreeIndex: vi.fn(),
   mockComputeTreeIndexScope: vi.fn(),
@@ -62,6 +64,7 @@ const {
   mockExecute: vi.fn(),
   mockIoWarnings: vi.fn<() => readonly Error[]>(),
   mockCloseAll: vi.fn(),
+  mockLoadRunPatterns: vi.fn<(config: Config) => Promise<RunPatterns>>(),
   mockGetMessage: vi.fn(
     (key: string, tokens?: string[]) => `${key}:${tokens?.join(',') ?? ''}`
   ),
@@ -121,6 +124,10 @@ vi.mock('../../src/utils/repoGitDiff', async () => {
     }),
   }
 })
+
+vi.mock('../../src/utils/runPatterns', () => ({
+  loadRunPatterns: mockLoadRunPatterns,
+}))
 
 vi.mock('../../src/utils/pureMoveResolver', () => ({
   default: vi.fn().mockImplementation(function () {
@@ -187,8 +194,8 @@ const asAsyncIterable = (lines: string[]): AsyncIterable<string> => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  IgnoreHelper.resetIgnoreInstance()
   mockValidateConfig.mockResolvedValue([])
+  mockLoadRunPatterns.mockResolvedValue(getPatterns())
   mockProcess.mockResolvedValue(emptyResult())
   mockCollectAll.mockResolvedValue(emptyResult())
   mockExecuteRemaining.mockResolvedValue([])
@@ -203,6 +210,7 @@ beforeEach(() => {
     lines,
     unions: NO_UNIONS,
     skipCause: undefined,
+    unreadableShields: [],
   }))
   mockComputeTreeIndexScope.mockReturnValue(new Set())
 })
@@ -962,6 +970,7 @@ describe('external library inclusion', () => {
         lines: ['A\tx'],
         unions: NO_UNIONS,
         skipCause: undefined,
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -983,6 +992,7 @@ describe('external library inclusion', () => {
         lines: [],
         unions,
         skipCause: undefined,
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -994,6 +1004,24 @@ describe('external library inclusion', () => {
       const ioCtx = vi.mocked(IOExecutor).mock.calls[0]?.[0]
       expect(interpreterCtx?.unions).toBe(unions)
       expect(ioCtx?.unions).toBe(unions)
+    })
+
+    it('Given the pattern files of the run, When sgd runs, Then they are loaded once from its config, and the diff and the handlers share one ignore matcher', async () => {
+      // Arrange
+      const patterns = getPatterns()
+      mockLoadRunPatterns.mockResolvedValueOnce(patterns)
+      const sut = { ...MOVE_CONFIG, ignore: 'ignore.txt' }
+
+      // Act
+      await sgd(sut)
+
+      // Assert
+      expect(mockLoadRunPatterns).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ ignore: 'ignore.txt' })
+      )
+      const interpreterCtx = vi.mocked(DiffLineInterpreter).mock.calls[0]?.[0]
+      expect(vi.mocked(RepoGitDiff).mock.calls[0]?.[2]).toBe(patterns.ignore)
+      expect(interpreterCtx?.patterns).toBe(patterns)
     })
 
     it('Given the diff reader relocated names, When sgd runs, Then the interpreter ctx carries them as relocated', async () => {
@@ -1027,6 +1055,7 @@ describe('external library inclusion', () => {
         lines: [],
         unions: NO_UNIONS,
         skipCause: 'boom',
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -1045,6 +1074,7 @@ describe('external library inclusion', () => {
         lines: [],
         unions: NO_UNIONS,
         skipCause: 'bo\nom',
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -1055,6 +1085,27 @@ describe('external library inclusion', () => {
       expect(result.warnings.map(w => w.message)).toEqual([
         'warning.PureMoveCheckSkipped:HEAD~1,HEAD,bo\\u{a}om',
       ])
+    })
+
+    it('Given the resolver could not read a file the diff does not hold, When sgd runs, Then a warning naming it and both revisions carries the cause', async () => {
+      // Arrange
+      const cause = new Error('malformed')
+      mockResolve.mockResolvedValueOnce({
+        lines: [],
+        unions: NO_UNIONS,
+        skipCause: undefined,
+        unreadableShields: [{ path: 'ignored/CustomLabels.labels', cause }],
+      })
+      const sut = MOVE_CONFIG
+
+      // Act
+      const result = await sgd(sut)
+
+      // Assert
+      expect(result.warnings.map(w => w.message)).toEqual([
+        'warning.MalformedXML:ignored/CustomLabels.labels,HEAD~1,HEAD',
+      ])
+      expect(result.warnings[0]?.cause).toBe(cause)
     })
 
     it('Given the resolver did not skip the check, When sgd runs, Then no such warning is pushed', async () => {

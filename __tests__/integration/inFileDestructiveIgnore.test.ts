@@ -8,12 +8,12 @@ import GitAdapter from '../../src/adapter/GitAdapter'
 import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
 import type { Manifest } from '../../src/types/work'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   buildInFileDestructiveIgnoreFixtureRepo,
   FIXTURE_HOOK_BUDGET_MS,
   IN_FILE_IGNORE_ADDED_LABEL,
   IN_FILE_IGNORE_DELETED_LABEL,
+  IN_FILE_IGNORE_KEPT_LABEL,
   IN_FILE_IGNORE_LABELS,
   type InFileDestructiveIgnoreFixtureRefs,
 } from '../__utils__/gitFixtureRepo'
@@ -34,7 +34,7 @@ const trackedTempDir = async (prefix: string): Promise<string> => {
   return dir
 }
 
-// _buildIgnore resolves a relative path against process.cwd(), so the path
+// loadRunPatterns resolves a relative path against process.cwd(), so the path
 // handed to config must be absolute.
 const writePatterns = async (patterns: string): Promise<string> => {
   const file = join(await trackedTempDir('sgd-in-file-ignore-patterns-'), 'ign')
@@ -66,8 +66,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
 })
 
 afterAll(async () => {
@@ -104,23 +102,33 @@ describe('Given a CustomLabels file where one label is deleted and one added', (
     ])
   })
 
-  it('When an include destructive also covers the labels file, Then the destructive ignore does not change the include result', async () => {
+  it('When an earlier run had no destructive ignore, Then the deleted label is still not destructive', async () => {
+    // Arrange
+    const ignoreDestructive = await writePatterns(`${IN_FILE_IGNORE_LABELS}\n`)
+    await runSgd()
+
+    // Act
+    const work = await runSgd({ ignoreDestructive })
+
+    // Assert
+    expect(labels(work.changes.forDestructiveManifest())).toEqual([])
+  })
+
+  it('When an include destructive also covers the labels file, Then only the label of the include instruction stays destructive', async () => {
     // Arrange
     const includeDestructive = await writePatterns(`${IN_FILE_IGNORE_LABELS}\n`)
     const ignoreDestructive = await writePatterns(`${IN_FILE_IGNORE_LABELS}\n`)
-    const includeOnly = await runSgd({ includeDestructive })
-    IgnoreHelper.resetIncludeInstance()
 
     // Act
     const work = await runSgd({ ignoreDestructive, includeDestructive })
 
     // Assert
-    expect(labels(work.changes.forDestructiveManifest())).toEqual(
-      labels(includeOnly.changes.forDestructiveManifest())
-    )
-    expect(labels(work.changes.forPackageManifest())).toEqual(
-      labels(includeOnly.changes.forPackageManifest())
-    )
+    expect(labels(work.changes.forDestructiveManifest())).toEqual([
+      IN_FILE_IGNORE_KEPT_LABEL,
+    ])
+    expect(labels(work.changes.forPackageManifest())).toEqual([
+      IN_FILE_IGNORE_ADDED_LABEL,
+    ])
   })
 
   it('When a destructive ignore covers another path, Then the deleted label is still destructive', async () => {

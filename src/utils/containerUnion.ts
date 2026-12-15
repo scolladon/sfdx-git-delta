@@ -18,8 +18,8 @@ const LABELS_EXTENSION = 'labels'
 const LABELS_FILE_EXTENSION = `.${LABELS_EXTENSION}`
 const LABELS_FILE_SUFFIX = `${LABELS_FILE_EXTENSION}${METAFILE_SUFFIX}`
 
-export const isUnionLabelsFile = (path: string): boolean =>
-  path.endsWith(LABELS_FILE_SUFFIX)
+const hasLabelsSuffix = (path: string): boolean =>
+  path.endsWith(LABELS_FILE_SUFFIX) || path.endsWith(LABELS_FILE_EXTENSION)
 
 // Asked for every line of a diff: the suffix rules almost all of them out
 // before the registry lookup.
@@ -27,8 +27,7 @@ export const isLabelsContainer = (
   path: string,
   metadata: MetadataRepository
 ): boolean =>
-  (isUnionLabelsFile(path) || path.endsWith(LABELS_FILE_EXTENSION)) &&
-  metadata.get(path)?.xmlName === LABELS_XML_NAME
+  hasLabelsSuffix(path) && metadata.get(path)?.xmlName === LABELS_XML_NAME
 
 export const unionScopeOf = (
   path: string,
@@ -85,7 +84,7 @@ const listSide = (
   )
   const isListed = (path: string): boolean =>
     inSource(path) &&
-    (isUnionLabelsFile(path) || inAnyRoots(path)) &&
+    (hasLabelsSuffix(path) || inAnyRoots(path)) &&
     mayShareElements(input, path) &&
     input.metadata.has(path)
   return groupBy([...side.blobIds.keys()].filter(isListed), path =>
@@ -117,16 +116,15 @@ export const listUnionCandidates = (
   deletions: deletionLines(input.lines),
 })
 
-const inScopeOf = (input: UnionSpecInput): ((path: string) => boolean) => {
-  if (input.scope === LABELS_UNION_SCOPE) return isUnionLabelsFile
-  return buildScopeMatcher(input.listingRoots)
-}
-
 const candidates = (
   input: UnionSpecInput,
   buckets: ListedSide
-): readonly string[] =>
-  (buckets.get(input.scope) ?? []).filter(inScopeOf(input)).sort()
+): readonly string[] => {
+  const paths = [...(buckets.get(input.scope) ?? [])].sort()
+  // Only labels files share this scope, wherever they are.
+  if (input.scope === LABELS_UNION_SCOPE) return paths
+  return paths.filter(buildScopeMatcher(input.listingRoots))
+}
 
 const keeps = (
   ignore: Pick<IgnoreHelper, 'keep'>,

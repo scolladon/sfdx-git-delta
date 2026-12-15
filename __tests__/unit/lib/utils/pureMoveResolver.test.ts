@@ -6,8 +6,13 @@ vi.mock('../../../../src/utils/LoggingService')
 import { ObjectId } from '@scolladon/tsgit'
 import type { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
-import { NO_UNIONS, type UnionOutcomes } from '../../../../src/types/runContext'
+import {
+  NO_UNIONS,
+  type RunContext,
+  type UnionOutcomes,
+} from '../../../../src/types/runContext'
 import { comparisonName } from '../../../../src/utils/comparisonName'
+import { ShieldReadError } from '../../../../src/utils/errorUtils'
 import type {
   DiffOutcome,
   UnionDiffInput,
@@ -17,7 +22,12 @@ import PureMoveResolver, {
 } from '../../../../src/utils/pureMoveResolver'
 import type { DeferredDeletion } from '../../../../src/utils/repoGitDiff'
 import { sourceDirs } from '../../../__utils__/sourceDirs'
-import { getConfig, getContext } from '../../../__utils__/testWork'
+import {
+  getConfig,
+  getContext,
+  getPatterns,
+  stubHelper,
+} from '../../../__utils__/testWork'
 
 const mockGetTypeHandler = vi.fn()
 vi.mock('../../../../src/service/typeHandlerFactory', () => ({
@@ -27,9 +37,11 @@ vi.mock('../../../../src/service/typeHandlerFactory', () => ({
 }))
 
 const mockKeep = vi.fn<(line: string) => boolean>()
-vi.mock('../../../../src/utils/ignoreHelper', () => ({
-  buildIgnoreHelper: vi.fn(async () => ({ keep: mockKeep })),
-}))
+const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
+  getContext({
+    patterns: getPatterns({ ignore: stubHelper({ keep: mockKeep }) }),
+    ...overrides,
+  })
 
 const FROM = 'from-sha'
 const TO = 'to-sha'
@@ -124,7 +136,7 @@ describe('PureMoveResolver', () => {
 
   const newSut = () =>
     new PureMoveResolver(
-      getContext({
+      contextOf({
         config: { ...getConfig(), from: FROM, to: TO },
         metadata,
       }),
@@ -163,6 +175,7 @@ describe('PureMoveResolver', () => {
         lines,
         unions: NO_UNIONS,
         skipCause: undefined,
+        unreadableShields: [],
       })
       expect(getBlobIds).not.toHaveBeenCalled()
     })
@@ -315,6 +328,7 @@ describe('PureMoveResolver', () => {
         lines,
         unions: NO_UNIONS,
         skipCause: 'git exploded',
+        unreadableShields: [],
       })
     })
   })
@@ -506,7 +520,7 @@ describe('PureMoveResolver', () => {
         to: sameBlobs.to,
       })
       const sut = new PureMoveResolver(
-        getContext({
+        contextOf({
           config: {
             ...getConfig(),
             from: FROM,
@@ -855,6 +869,7 @@ describe('PureMoveResolver', () => {
 
       // Assert
       expect(result.lines).toEqual([`A\t${LABELS_NEW}`])
+      expect(result.unreadableShields).toEqual([])
     })
 
     it('When runUnion rejects, Then the entry has no outcome and its lines are kept', async () => {
@@ -871,6 +886,27 @@ describe('PureMoveResolver', () => {
       expect(result.unions.size).toBe(0)
       expect(result.lines).toEqual(labelLines)
       expect(result.skipCause).toBeUndefined()
+      expect(result.unreadableShields).toEqual([])
+    })
+
+    it('When runUnion cannot read an added file and an ignored one, Then only the ignored one is reported, with its cause', async () => {
+      // Arrange
+      arrangeLabels(labelsMove)
+      const cause = new Error('malformed')
+      const ignored = { path: 'ignored/CustomLabels.labels', cause }
+      runUnion.mockRejectedValue(
+        new ShieldReadError([{ path: LABELS_NEW, cause }, ignored])
+      )
+      const sut = newSut()
+
+      // Act
+      const result = await sut.resolve(
+        [`A\t${LABELS_NEW}`],
+        [deletion(LABELS_OLD)]
+      )
+
+      // Assert
+      expect(result.unreadableShields).toEqual([ignored])
     })
 
     describe('Given a labels file added with no cancelled deletion', () => {

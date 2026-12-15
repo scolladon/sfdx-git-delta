@@ -1,4 +1,5 @@
 'use strict'
+
 import { EMPTY_TREE_READER } from '../../src/adapter/treeReader'
 import type { Config } from '../../src/types/config'
 import {
@@ -8,7 +9,9 @@ import {
 } from '../../src/types/runContext'
 import type { Work } from '../../src/types/work'
 import ChangeSet from '../../src/utils/changeSet'
+import type { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import { createParentDiffMemo } from '../../src/utils/metadataDiff/parentDiffMemo'
+import type { RunPatterns } from '../../src/utils/runPatterns'
 import { sourceDirs } from './sourceDirs'
 import { createMetadataRepositoryMock } from './testMetadataRepository'
 
@@ -34,12 +37,36 @@ export const getWork = (): Work => ({
   warnings: [],
 })
 
+// Built from the type alone, so a suite that mocks the ignoreHelper module
+// still gets a context. Without a stub it matches nothing.
+export const stubHelper = (
+  stub: Readonly<{
+    keep?: (line: string) => boolean
+    covers?: (path: string) => boolean
+  }> = {}
+): IgnoreHelper =>
+  ({
+    covers: () => false,
+    keep: () => true,
+    ...stub,
+  }) as unknown as IgnoreHelper
+
+export const getPatterns = (
+  overrides: Partial<RunPatterns> = {}
+): RunPatterns => ({
+  ignore: stubHelper(),
+  include: stubHelper(),
+  includeText: '',
+  ...overrides,
+})
+
 export const getContext = (
   overrides: Partial<RunContext> = {}
 ): RunContext => ({
   config: getConfig(),
   metadata: createMetadataRepositoryMock(),
   trees: EMPTY_TREE_READER,
+  patterns: getPatterns(),
   unions: NO_UNIONS,
   relocated: NO_RELOCATIONS,
   parentDiffs: createParentDiffMemo(),

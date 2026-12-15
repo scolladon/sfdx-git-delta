@@ -1,6 +1,7 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MODIFICATION } from '../../../../src/constant/gitConstants'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import InFileHandler from '../../../../src/service/inFileHandler'
@@ -10,25 +11,27 @@ import {
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
-import type { UnionOutcomes } from '../../../../src/types/runContext'
+import type {
+  RunContext,
+  UnionOutcomes,
+} from '../../../../src/types/runContext'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
-import { getConfig, getContext } from '../../../__utils__/testWork'
+import {
+  getConfig,
+  getContext,
+  getPatterns,
+  stubHelper,
+} from '../../../__utils__/testWork'
 
-const { mockGetMessage, mockRun, mockWriter, mockKeep, mockBuildIgnoreHelper } =
-  vi.hoisted(() => ({
-    mockGetMessage: vi.fn(
-      (_key: string, tokens?: string[]) =>
-        `could not process '${tokens?.[0]}', please ensure it is properly formatted xml in both '${tokens?.[1]}' and '${tokens?.[2]}' revision`
-    ),
-    mockRun: vi.fn(),
-    mockWriter: vi.fn(),
-    mockKeep: vi.fn(),
-    mockBuildIgnoreHelper: vi.fn(),
-  }))
-
-vi.mock('../../../../src/utils/ignoreHelper', () => ({
-  buildIgnoreHelper: mockBuildIgnoreHelper,
+const { mockGetMessage, mockRun, mockWriter, mockKeep } = vi.hoisted(() => ({
+  mockGetMessage: vi.fn(
+    (_key: string, tokens?: string[]) =>
+      `could not process '${tokens?.[0]}', please ensure it is properly formatted xml in both '${tokens?.[1]}' and '${tokens?.[2]}' revision`
+  ),
+  mockRun: vi.fn(),
+  mockWriter: vi.fn(),
+  mockKeep: vi.fn(),
 }))
 
 vi.mock('../../../../src/utils/MessageService', () => {
@@ -77,12 +80,18 @@ let globalMetadata: MetadataRepository
 beforeAll(async () => {
   globalMetadata = await getDefinition({})
 })
+const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
+  getContext({
+    metadata: globalMetadata,
+    patterns: getPatterns({ ignore: stubHelper({ keep: mockKeep }) }),
+    ...overrides,
+  })
+
 let config: Config
 beforeEach(() => {
   vi.clearAllMocks()
   config = getConfig()
   mockKeep.mockReturnValue(true)
-  mockBuildIgnoreHelper.mockResolvedValue({ keep: mockKeep })
 })
 
 describe('inFileHandler element comparison', () => {
@@ -93,7 +102,7 @@ describe('inFileHandler element comparison', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
 
     // Act
     const result = sut.comparesElements()
@@ -111,12 +120,46 @@ describe('inFileHandler union outcomes', () => {
       workflowType,
       globalMetadata
     )
-    return new InFileHandler(
-      changeType,
-      element,
-      getContext({ config, unions })
-    )
+    return new InFileHandler(changeType, element, contextOf({ config, unions }))
   }
+
+  describe('Given a union outcome for a modified file the destructive ignore covers', () => {
+    it('When collect runs, Then the deletions of the union are still reported', async () => {
+      // Arrange
+      mockKeep.mockReturnValue(false)
+      const { element } = createElement(path, workflowType, globalMetadata)
+      const unions: UnionOutcomes = new Map([
+        [
+          path,
+          {
+            manifests: {
+              added: [],
+              modified: [],
+              deleted: [{ type: 'WorkflowTask', member: 'goneInUnion' }],
+            },
+            hasPackageContent: false,
+          },
+        ],
+      ])
+      const sut = new InFileHandler(
+        MODIFICATION,
+        element,
+        contextOf({ config, unions })
+      )
+
+      // Act
+      const result = await sut.collectModification()
+
+      // Assert
+      expect(elementsOf(result)).toEqual([
+        expect.objectContaining({
+          target: ManifestTarget.DestructiveChanges,
+          type: 'WorkflowTask',
+          member: 'Account.goneInUnion',
+        }),
+      ])
+    })
+  })
 
   describe('Given a union outcome for the element path', () => {
     it('When collect runs, Then elements and copies come from that outcome and run() is not called', async () => {
@@ -213,7 +256,7 @@ describe('inFileHandler', () => {
         workflowType,
         globalMetadata
       )
-      sut = new InFileHandler(changeType, element, getContext({ config }))
+      sut = new InFileHandler(changeType, element, contextOf({ config }))
       mockRun.mockImplementation(() =>
         Promise.resolve({
           manifests: {
@@ -264,7 +307,7 @@ describe('inFileHandler', () => {
             globalValueSetTranslationsType,
             globalMetadata
           )
-          sut = new InFileHandler(changeType, element, getContext({ config }))
+          sut = new InFileHandler(changeType, element, contextOf({ config }))
           mockRun.mockImplementation(() =>
             Promise.resolve({
               manifests: {
@@ -316,7 +359,7 @@ describe('inFileHandler', () => {
             globalValueSetTranslationsType,
             globalMetadata
           )
-          sut = new InFileHandler(changeType, element, getContext({ config }))
+          sut = new InFileHandler(changeType, element, contextOf({ config }))
           mockRun.mockImplementation(() =>
             Promise.resolve({
               manifests: {
@@ -373,7 +416,7 @@ describe('inFileHandler', () => {
           workflowType,
           globalMetadata
         )
-        sut = new InFileHandler(changeType, element, getContext({ config }))
+        sut = new InFileHandler(changeType, element, contextOf({ config }))
         mockRun.mockImplementation(() =>
           Promise.resolve({
             manifests: {
@@ -433,7 +476,7 @@ describe('inFileHandler', () => {
           workflowType,
           globalMetadata
         )
-        sut = new InFileHandler(changeType, element, getContext({ config }))
+        sut = new InFileHandler(changeType, element, contextOf({ config }))
         mockKeep.mockImplementation(
           (line: string) => line !== `D\t${workflowPath}`
         )
@@ -490,7 +533,7 @@ describe('inFileHandler', () => {
           workflowType,
           globalMetadata
         )
-        sut = new InFileHandler(changeType, element, getContext({ config }))
+        sut = new InFileHandler(changeType, element, contextOf({ config }))
         mockRun.mockImplementation(() =>
           Promise.resolve({
             manifests: {
@@ -540,7 +583,7 @@ describe('inFileHandler', () => {
             workflowType,
             globalMetadata
           )
-          sut = new InFileHandler(changeType, element, getContext({ config }))
+          sut = new InFileHandler(changeType, element, contextOf({ config }))
 
           mockRun.mockImplementation(() =>
             Promise.resolve({
@@ -571,7 +614,7 @@ describe('inFileHandler', () => {
             workflowType,
             globalMetadata
           )
-          sut = new InFileHandler(changeType, element, getContext({ config }))
+          sut = new InFileHandler(changeType, element, contextOf({ config }))
           mockRun.mockImplementation(() =>
             Promise.resolve({
               manifests: {
@@ -619,7 +662,7 @@ describe('inFileHandler', () => {
             globalValueSetTranslationsType,
             globalMetadata
           )
-          sut = new InFileHandler(changeType, element, getContext({ config }))
+          sut = new InFileHandler(changeType, element, contextOf({ config }))
           mockRun.mockImplementation(() =>
             Promise.resolve({
               manifests: {
@@ -671,7 +714,7 @@ describe('inFileHandler', () => {
             globalValueSetTranslationsType,
             globalMetadata
           )
-          sut = new InFileHandler(changeType, element, getContext({ config }))
+          sut = new InFileHandler(changeType, element, contextOf({ config }))
           mockRun.mockImplementation(() =>
             Promise.resolve({
               manifests: {
@@ -728,7 +771,7 @@ describe('inFileHandler', () => {
         workflowType,
         globalMetadata
       )
-      sut = new InFileHandler(changeType, element, getContext({ config }))
+      sut = new InFileHandler(changeType, element, contextOf({ config }))
       mockKeep.mockReturnValue(false)
       mockRun.mockImplementation(() =>
         Promise.resolve({
@@ -769,7 +812,7 @@ describe('inFileHandler', () => {
         workflowType,
         globalMetadata
       )
-      sut = new InFileHandler(changeType, element, getContext({ config }))
+      sut = new InFileHandler(changeType, element, contextOf({ config }))
       mockRun.mockImplementation(() =>
         Promise.resolve({
           manifests: {
@@ -819,7 +862,7 @@ describe('inFileHandler', () => {
           globalValueSetTranslationsType,
           globalMetadata
         )
-        sut = new InFileHandler(changeType, element, getContext({ config }))
+        sut = new InFileHandler(changeType, element, contextOf({ config }))
       })
       it('should only store file name and not the metadata in file', async () => {
         // Act
@@ -869,7 +912,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockImplementation(() =>
       Promise.resolve({
         manifests: {
@@ -914,7 +957,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockImplementation(() =>
       Promise.resolve({
         manifests: {
@@ -945,7 +988,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockImplementation(() =>
       Promise.reject(
         new Error("Cannot read properties of undefined (reading 'addChild')")
@@ -979,7 +1022,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockImplementation(() =>
       Promise.resolve({
         manifests: {
@@ -1011,7 +1054,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockImplementation(() =>
       Promise.resolve({
         manifests: {
@@ -1053,7 +1096,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockImplementation(() =>
       Promise.resolve({
         manifests: {
@@ -1082,7 +1125,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockImplementation(() =>
       Promise.resolve({
         manifests: {
@@ -1116,7 +1159,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockResolvedValue({
       manifests: {
         added: [{ type: 'WorkflowAlert', member: 'NewAlert' }],
@@ -1160,7 +1203,7 @@ describe('inFileHandler collect', () => {
       workflowType,
       globalMetadata
     )
-    const sut = new InFileHandler(changeType, element, getContext({ config }))
+    const sut = new InFileHandler(changeType, element, contextOf({ config }))
     mockRun.mockResolvedValue({
       manifests: {
         added: [],

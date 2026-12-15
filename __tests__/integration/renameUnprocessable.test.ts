@@ -8,7 +8,6 @@ import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
 import { ChangeKind } from '../../src/types/handlerResult'
 import type { Manifest } from '../../src/types/work'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   readManifestXml,
   runBothModes as runBothModesWithHelpers,
@@ -81,8 +80,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
 })
 
 afterAll(async () => {

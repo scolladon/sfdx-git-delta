@@ -23,8 +23,8 @@ import { getDefinition } from '../../../src/metadata/metadataManager'
 import IncludeProcessor from '../../../src/post-processor/includeProcessor'
 import type { Config } from '../../../src/types/config'
 import ChangeSet from '../../../src/utils/changeSet'
-import { IgnoreHelper } from '../../../src/utils/ignoreHelper'
 import { MetadataElement } from '../../../src/utils/metadataElement'
+import { loadRunPatterns } from '../../../src/utils/runPatterns'
 import {
   buildMetadataFixtureRepo,
   EXISTING_RESOURCE_FILE,
@@ -105,10 +105,9 @@ beforeAll(async () => {
 }, FIXTURE_HOOK_BUDGET_MS)
 
 afterEach(async () => {
-  // Both GitAdapter and IgnoreHelper.buildInclude cache singletons keyed on
-  // first call: reset both so one test's config can never leak into the next.
+  // GitAdapter caches a singleton keyed on the first call: closing it keeps
+  // one test's config from leaking into the next.
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIncludeInstance()
 })
 
 afterAll(async () => {
@@ -127,7 +126,12 @@ describe('Given a fixture repo with a resource added on top of the root commit',
       const config = makeConfig({ include: includePath })
       const treeReader = await buildTreeReaderForTo(config)
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        getContext({
+          config,
+          metadata,
+          trees: treeReader,
+          patterns: await loadRunPatterns(config),
+        })
       )
 
       // Act
@@ -159,7 +163,12 @@ describe('Given a fixture repo with a resource added on top of the root commit',
       const config = makeConfig({ includeDestructive: includeDestructivePath })
       const treeReader = await buildTreeReaderForTo(config)
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        getContext({
+          config,
+          metadata,
+          trees: treeReader,
+          patterns: await loadRunPatterns(config),
+        })
       )
 
       // Act
@@ -197,7 +206,12 @@ describe('Given a fixture repo with a resource added on top of the root commit',
       })
       const treeReader = await buildTreeReaderForTo(config)
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        getContext({
+          config,
+          metadata,
+          trees: treeReader,
+          patterns: await loadRunPatterns(config),
+        })
       )
 
       // Act
@@ -246,7 +260,12 @@ describe('Given a fixture repo with a resource added on top of the root commit',
       })
       const treeReader = await buildTreeReaderForTo(config)
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        getContext({
+          config,
+          metadata,
+          trees: treeReader,
+          patterns: await loadRunPatterns(config),
+        })
       )
       const fromScanSpy = vi.spyOn(MetadataElement, 'fromScan')
 

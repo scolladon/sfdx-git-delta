@@ -3,7 +3,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import GitAdapter from '../../../src/adapter/GitAdapter'
-import { IgnoreHelper } from '../../../src/utils/ignoreHelper'
 import {
   CLASS_BODY,
   CLASS_BODY_CHANGED,
@@ -882,8 +881,6 @@ const mentioned = ({ born, modified, gone }: Kinds): string[] =>
 
 const releaseRunState = async (): Promise<void> => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
 }
 
 describe.each(KITS)('Given every state of the $name kit', kit => {

@@ -26,8 +26,11 @@ import {
   listUnionCandidates,
   type UnionListing,
 } from './containerUnion.js'
-import { getErrorMessage } from './errorUtils.js'
-import { buildIgnoreHelper } from './ignoreHelper.js'
+import {
+  getErrorMessage,
+  ShieldReadError,
+  type UnreadableFile,
+} from './errorUtils.js'
 import { log } from './LoggingDecorator.js'
 import { Logger, lazy } from './LoggingService.js'
 import MetadataDiff, { type DiffOutcome } from './metadataDiff/index.js'
@@ -46,6 +49,9 @@ export type MoveResolution = Readonly<{
   lines: readonly string[]
   unions: UnionOutcomes
   skipCause: string | undefined
+  // Files that stopped a union and that the diff does not hand to a handler,
+  // which would report them.
+  unreadableShields: readonly UnreadableFile[]
 }>
 
 export type MovePorts = Pick<GitAdapter, 'getBlobIds'>
@@ -65,6 +71,7 @@ type JudgementInput = Readonly<{
 type UnionResult = Readonly<{
   outcomes: ReadonlyMap<string, DiffOutcome>
   dropped: ReadonlySet<string>
+  unreadableShields: readonly UnreadableFile[]
 }>
 
 type DiffContext = Readonly<{
@@ -74,7 +81,31 @@ type DiffContext = Readonly<{
   listing: UnionListing
 }>
 
-const NO_RESULT: UnionResult = { outcomes: new Map(), dropped: new Set() }
+const NO_RESULT: UnionResult = {
+  outcomes: new Map(),
+  dropped: new Set(),
+  unreadableShields: [],
+}
+
+const unresolved = (
+  lines: readonly string[],
+  skipCause?: string
+): MoveResolution => ({
+  lines,
+  unions: NO_UNIONS,
+  skipCause,
+  unreadableShields: [],
+})
+
+// A member is an addition or a modification of the diff: its handler reads it
+// again and reports it.
+const unreadableShieldsOf = (
+  error: unknown,
+  memberPaths: readonly string[]
+): readonly UnreadableFile[] =>
+  error instanceof ShieldReadError
+    ? error.files.filter(({ path }) => !memberPaths.includes(path))
+    : []
 
 const linesOf = (group: MoveGroup): readonly string[] => [
   ...group.deletions,
@@ -84,6 +115,7 @@ const linesOf = (group: MoveGroup): readonly string[] => [
 const mergeResults = (results: readonly UnionResult[]): UnionResult => ({
   outcomes: new Map(results.flatMap(result => [...result.outcomes])),
   dropped: new Set(results.flatMap(result => [...result.dropped])),
+  unreadableShields: results.flatMap(result => result.unreadableShields),
 })
 
 export default class PureMoveResolver {
@@ -109,15 +141,14 @@ export default class PureMoveResolver {
       cancelled.length === 0 &&
       !hasLabelsFileChange(lines, this.ctx.metadata)
     ) {
-      return { lines, unions: NO_UNIONS, skipCause: undefined }
+      return unresolved(lines)
     }
     try {
       return await this.suppress(lines, cancelled)
     } catch (error) {
       const cause = getErrorMessage(error)
-      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(lazy`Pure move check skipped: ${cause}`)
-      return { lines, unions: NO_UNIONS, skipCause: cause }
+      return unresolved(lines, cause)
     }
   }
 
@@ -125,14 +156,11 @@ export default class PureMoveResolver {
     lines: readonly string[],
     cancelled: readonly DeferredDeletion[]
   ): Promise<MoveResolution> {
-    const [view, ignore] = await Promise.all([
-      this.loadView(),
-      buildIgnoreHelper(this.ctx.config),
-    ])
+    const view = await this.loadView()
     const env: MoveEnv = {
       metadata: this.ctx.metadata,
       source: this.ctx.config.source,
-      ignore,
+      ignore: this.ctx.patterns.ignore,
     }
     const groups = this.groupMoves(lines, cancelled)
     const probes = await this.probeAll(groups)
@@ -143,6 +171,7 @@ export default class PureMoveResolver {
       lines: lines.filter(line => !dropped.has(line)),
       unions: unions.outcomes,
       skipCause: undefined,
+      unreadableShields: unions.unreadableShields,
     }
   }
 
@@ -216,9 +245,7 @@ export default class PureMoveResolver {
         comparesElements: handler.comparesElements(),
       }
     } catch (error) {
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Pure move probe failed for ${line}: ${() => getErrorMessage(error)}`
       )
       return undefined
@@ -240,9 +267,7 @@ export default class PureMoveResolver {
     const labels = pure.map(([, candidate]) => candidate.label)
     // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement -- observability only: the guard only decides whether the suppression line is logged; no return value, warning or written byte depends on it, and log calls are not asserted
     if (labels.length > 0) {
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction,MethodExpression,ArrayDeclaration -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Pure move(s) suppressed: ${() => [...labels].sort().join(', ')}`
       )
     }
@@ -315,19 +340,22 @@ export default class PureMoveResolver {
     }
     try {
       const outcomes = await this.unionDiff.runUnion(spec)
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Union diff of ${target.scope}: ${spec.memberPaths.length} member(s)`
       )
-      return { outcomes, dropped: new Set(spec.droppedDeletions) }
+      return {
+        outcomes,
+        dropped: new Set(spec.droppedDeletions),
+        unreadableShields: [],
+      }
     } catch (error) {
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Union diff of ${target.scope} kept as is: ${() => getErrorMessage(error)}`
       )
-      return NO_RESULT
+      return {
+        ...NO_RESULT,
+        unreadableShields: unreadableShieldsOf(error, spec.memberPaths),
+      }
     }
   }
 }

@@ -6,8 +6,14 @@ vi.mock('../../../../src/utils/LoggingService')
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import type { Config } from '../../../../src/types/config'
+import type { RunContext } from '../../../../src/types/runContext'
 import RenameResolver from '../../../../src/utils/renameResolver'
-import { getConfig, getContext } from '../../../__utils__/testWork'
+import {
+  getConfig,
+  getContext,
+  getPatterns,
+  stubHelper,
+} from '../../../__utils__/testWork'
 
 const mockGetTypeHandler = vi.fn()
 vi.mock('../../../../src/service/typeHandlerFactory', () => ({
@@ -16,13 +22,13 @@ vi.mock('../../../../src/service/typeHandlerFactory', () => ({
   }),
 }))
 
-const { mockKeep, mockBuildIgnoreHelper } = vi.hoisted(() => ({
-  mockKeep: vi.fn(),
-  mockBuildIgnoreHelper: vi.fn(),
-}))
-vi.mock('../../../../src/utils/ignoreHelper', () => ({
-  buildIgnoreHelper: mockBuildIgnoreHelper,
-}))
+const mockKeep = vi.fn()
+
+const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
+  getContext({
+    patterns: getPatterns({ ignore: stubHelper({ keep: mockKeep }) }),
+    ...overrides,
+  })
 
 describe('RenameResolver', () => {
   let config: Config
@@ -34,8 +40,6 @@ describe('RenameResolver', () => {
     mockGetTypeHandler.mockReset()
     mockKeep.mockReset()
     mockKeep.mockReturnValue(true)
-    mockBuildIgnoreHelper.mockReset()
-    mockBuildIgnoreHelper.mockResolvedValue({ keep: mockKeep })
   })
 
   describe('Given a rename pair where both sides resolve to the same type but different members', () => {
@@ -48,7 +52,7 @@ describe('RenameResolver', () => {
         .mockResolvedValueOnce({
           getElementDescriptor: () => ({ type: 'ApexClass', member: 'New' }),
         })
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act
       const triples = await sut.resolve([
@@ -85,7 +89,7 @@ describe('RenameResolver', () => {
             member: 'myBundle',
           }),
         })
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act
       const triples = await sut.resolve([
@@ -118,7 +122,7 @@ describe('RenameResolver', () => {
         .mockResolvedValueOnce({
           getElementDescriptor: () => ({ type: 'ApexTrigger', member: 'Bar' }),
         })
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act
       const triples = await sut.resolve([
@@ -136,7 +140,7 @@ describe('RenameResolver', () => {
       mockGetTypeHandler.mockRejectedValueOnce(
         new Error('Unknown metadata type for path: unknown/path')
       )
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act & Assert — resolve settles without throwing
       await expect(
@@ -156,7 +160,7 @@ describe('RenameResolver', () => {
           getElementDescriptor: () => ({ type: 'ApexClass', member: 'New' }),
         })
       mockKeep.mockImplementation((line: string) => !line.startsWith('D'))
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act
       const triples = await sut.resolve([
@@ -181,7 +185,7 @@ describe('RenameResolver', () => {
           getElementDescriptor: () => ({ type: 'ApexClass', member: 'New' }),
         })
       mockKeep.mockImplementation((line: string) => !line.startsWith('A'))
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act
       const triples = await sut.resolve([
@@ -204,7 +208,7 @@ describe('RenameResolver', () => {
           getElementDescriptor: () => ({ type: 'ApexClass', member: 'New' }),
         })
       mockKeep.mockReturnValue(false)
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act
       const triples = await sut.resolve([
@@ -217,7 +221,7 @@ describe('RenameResolver', () => {
   })
 
   describe('Given several rename pairs in one resolve call', () => {
-    it('When resolve runs, Then the ignore helper is built once regardless of pair count', async () => {
+    it('When resolve runs, Then every pair gives its triple, in order', async () => {
       // Arrange
       mockGetTypeHandler
         .mockResolvedValueOnce({
@@ -238,7 +242,7 @@ describe('RenameResolver', () => {
         .mockResolvedValueOnce({
           getElementDescriptor: () => ({ type: 'ApexClass', member: 'C2' }),
         })
-      const sut = new RenameResolver(getContext({ config, metadata }))
+      const sut = new RenameResolver(contextOf({ config, metadata }))
 
       // Act
       const triples = await sut.resolve([
@@ -247,9 +251,7 @@ describe('RenameResolver', () => {
         { fromPath: 'c1.cls', toPath: 'c2.cls' },
       ])
 
-      // Assert — buildIgnoreHelper is a genuine module boundary, so the call
-      // count is the only observable channel for the hoist out of the loop.
-      expect(mockBuildIgnoreHelper).toHaveBeenCalledOnce()
+      // Assert
       expect(triples).toEqual([
         { type: 'ApexClass', from: 'A1', to: 'A2' },
         { type: 'ApexClass', from: 'B1', to: 'B2' },

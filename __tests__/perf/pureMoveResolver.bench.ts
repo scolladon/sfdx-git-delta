@@ -22,9 +22,8 @@ import {
 } from './harness/perfBench.ts'
 import { sourceDirs } from './harness/sourceDirs.ts'
 
-// Cost rows of the pure-move check (design cost model). Ceilings are NOT set
-// here: a bench with no CI history is seeded from one CI run of its branch,
-// never from a local number.
+// Cost rows of the pure-move check (design cost model). Every row has a
+// ceiling, seeded from CI and never from a local number.
 
 const COMPONENT_COUNT = 2000
 const NO_CANDIDATE_LINES = 10_000
@@ -103,19 +102,21 @@ const portsOf = (scenario: Scenario): MovePorts =>
       revision === baseConfig.from ? scenario.from : scenario.to,
   }) as unknown as MovePorts
 
-// Seeded from the first ubuntu-latest CI run of these rows (perf-memory.json
-// means): a developer-machine mean under-measures CI, so the ceilings come
-// from CI only and are re-derived from the gh-pages series once it holds more
-// runs. no-candidate-10k-lines has no ceiling yet: it times the search for a
-// labels file over every line, and its main series still holds the runs that
-// returned without reading a line.
+// Each seed is a mean of an ubuntu-latest CI run (perf-memory.json) that timed
+// the code the row times today: a developer-machine mean under-measures CI, so
+// the ceilings come from CI only and are re-derived from the gh-pages series
+// once it holds more runs.
 const WORST_MEAN_MS = {
   'pure-move-2k-components': 97.02,
+  'pure-move-2k-components-across-entries': 98.48,
+  'no-candidate-10k-lines': 0.65,
   'mixed-moves-and-edits-2k': 96.58,
   'pure-move-1-in-50k-tree': 51.92,
   'container-moves-200-in-20k-tree': 25.28,
   'one-folder-component-2k-files-moved': 69.25,
-  'labels-union-20-files-5k-labels': 106.31,
+  'labels-union-20-files-5k-labels': 4.16,
+  'labels-union-lone-addition': 3.83,
+  'labels-union-two-entries': 3.86,
 } as const
 
 type CeiledRow = keyof typeof WORST_MEAN_MS
@@ -140,10 +141,11 @@ const ceiled = (name: CeiledRow) => {
 const runScenario = (
   name: CeiledRow,
   movedCount: number,
-  editedCount: number
+  editedCount: number,
+  newRoot: string = NEW_ROOT
 ) =>
   describe(name, () => {
-    const nextRound = createScenario(movedCount, editedCount)
+    const nextRound = createScenario(movedCount, editedCount, newRoot)
     const ceiling = ceiled(name)
     let scenario: Scenario
     let sut: PureMoveResolver
@@ -164,24 +166,6 @@ const runScenario = (
     )
   })
 
-describe('pure-move-2k-components-across-entries', () => {
-  const nextRound = createScenario(COMPONENT_COUNT, 0, OTHER_ENTRY_ROOT)
-  let scenario: Scenario
-  let sut: PureMoveResolver
-  perfBench(
-    'pure-move-2k-components-across-entries',
-    async () => {
-      await sut.resolve(scenario.lines, scenario.cancelled)
-    },
-    {
-      beforeEach: () => {
-        scenario = nextRound()
-        sut = new PureMoveResolver(contextOf(baseConfig), portsOf(scenario))
-      },
-    }
-  )
-})
-
 describe('pure-move-resolver-no-candidate', () => {
   const lines = Array.from(
     { length: NO_CANDIDATE_LINES },
@@ -191,12 +175,23 @@ describe('pure-move-resolver-no-candidate', () => {
     contextOf(baseConfig),
     portsOf({ lines, cancelled: [], from: new Map(), to: new Map() })
   )
-  perfBench('no-candidate-10k-lines', async () => {
-    await sut.resolve(lines, [])
-  })
+  const ceiling = ceiled('no-candidate-10k-lines')
+  perfBench(
+    'no-candidate-10k-lines',
+    async () => {
+      await ceiling.timed(() => sut.resolve(lines, []))
+    },
+    { afterRun: ceiling.afterRun }
+  )
 })
 
 runScenario('pure-move-2k-components', COMPONENT_COUNT, 0)
+runScenario(
+  'pure-move-2k-components-across-entries',
+  COMPONENT_COUNT,
+  0,
+  OTHER_ENTRY_ROOT
+)
 runScenario(
   'mixed-moves-and-edits-2k',
   COMPONENT_COUNT / 2,
@@ -425,12 +420,14 @@ describe('pure-move-resolver-labels-union-lone-addition', () => {
   const addition = `${ADDITION}${TAB}${refs.movedTo}`
   let sut: PureMoveResolver
 
+  const ceiling = ceiled('labels-union-lone-addition')
   perfBench(
     'labels-union-lone-addition',
     async () => {
-      await sut.resolve([addition], [])
+      await ceiling.timed(() => sut.resolve([addition], []))
     },
     {
+      afterRun: ceiling.afterRun,
       beforeEach: async () => {
         await GitAdapter.closeAll()
         sut = new PureMoveResolver(
@@ -469,12 +466,14 @@ describe('pure-move-resolver-labels-union-two-entries', () => {
   ]
   let sut: PureMoveResolver
 
+  const ceiling = ceiled('labels-union-two-entries')
   perfBench(
     'labels-union-two-entries',
     async () => {
-      await sut.resolve([addition], cancelled)
+      await ceiling.timed(() => sut.resolve([addition], cancelled))
     },
     {
+      afterRun: ceiling.afterRun,
       beforeEach: async () => {
         await GitAdapter.closeAll()
         sut = new PureMoveResolver(

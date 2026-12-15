@@ -11,6 +11,7 @@ import type { Work } from './types/work.js'
 import ChangeSet from './utils/changeSet.js'
 import { assembleChanges } from './utils/changesAssembly.js'
 import ConfigValidator from './utils/configValidator.js'
+import { wrapError } from './utils/errorUtils.js'
 import { Logger, lazy } from './utils/LoggingService.js'
 import { MessageService } from './utils/MessageService.js'
 import { sanitizeForMessage } from './utils/messageSanitizer.js'
@@ -19,6 +20,7 @@ import { parseSourceDirs } from './utils/pathspec.js'
 import PureMoveResolver from './utils/pureMoveResolver.js'
 import RenameResolver from './utils/renameResolver.js'
 import RepoGitDiff from './utils/repoGitDiff.js'
+import { loadRunPatterns } from './utils/runPatterns.js'
 import { computeTreeIndexScope } from './utils/treeIndexScope.js'
 import { buildRunTreeReader } from './utils/treeReaderBuilder.js'
 
@@ -55,9 +57,7 @@ const undeletableWarnings = (
   )
 
 export default async (configInput: ConfigInput): Promise<Work> => {
-  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.trace('main: entry')
-  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.debug(lazy`main: arguments ${configInput}`)
 
   const { pathspecs, rejections } = parseSourceDirs(configInput.source ?? [])
@@ -73,7 +73,8 @@ export default async (configInput: ConfigInput): Promise<Work> => {
     ).validateConfig()
 
     const metadata: MetadataRepository = await getDefinition(config)
-    const repoGitDiffHelper = new RepoGitDiff(config, metadata)
+    const patterns = await loadRunPatterns(config)
+    const repoGitDiffHelper = new RepoGitDiff(config, metadata, patterns.ignore)
 
     // The stream is always materialised: the tree-index scope and the move
     // pairing both need every line, and the cancelled deletions the pairing
@@ -104,6 +105,7 @@ export default async (configInput: ConfigInput): Promise<Work> => {
       config,
       metadata,
       trees,
+      patterns,
       unions: NO_UNIONS,
       relocated: repoGitDiffHelper.getRelocatedNames(),
       parentDiffs: createParentDiffMemo(),
@@ -203,11 +205,10 @@ export default async (configInput: ConfigInput): Promise<Work> => {
       () => [sanitizeForMessage(requestedTo)]
     )
 
-    // The resolver reads sfdx-project.json and the file lists at both
-    // revisions; when it cannot, moved components are deployed as if changed.
-    // The warning carries the cause because only the cause tells a git read
-    // failure from an invalid file.
-    const { skipCause } = moves
+    // The resolver reads the file lists at both revisions; when it cannot,
+    // moved components are deployed as if changed. The warning carries the
+    // cause of the failed read.
+    const { skipCause, unreadableShields } = moves
     const moveCheckWarnings =
       skipCause === undefined
         ? []
@@ -221,6 +222,17 @@ export default async (configInput: ConfigInput): Promise<Work> => {
             ),
           ]
 
+    const unreadableShieldWarnings = unreadableShields.map(({ path, cause }) =>
+      wrapError(
+        messages.getMessage('warning.MalformedXML', [
+          sanitizeForMessage(path),
+          sanitizeForMessage(requestedFrom),
+          sanitizeForMessage(requestedTo),
+        ]),
+        cause
+      )
+    )
+
     const work: Work = {
       config,
       changes,
@@ -232,13 +244,12 @@ export default async (configInput: ConfigInput): Promise<Work> => {
         ...sourceScopeWarnings,
         ...ignoredMoveWarnings,
         ...moveCheckWarnings,
+        ...unreadableShieldWarnings,
         ...treeIndexWarnings,
         ...undeletableWarnings(changes, messages),
       ],
     }
-    // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     Logger.debug(lazy`main: return ${work}`)
-    // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     Logger.trace('main: exit')
     return work
   } finally {

@@ -3,6 +3,7 @@ import { TAB } from '../../lib/constant/cliConstants.js'
 import { ADDITION } from '../../lib/constant/gitConstants.js'
 import { getDefinition } from '../../lib/metadata/metadataManager.js'
 import type { Config } from '../../lib/types/config.js'
+import { IgnoreHelper } from '../../lib/utils/ignoreHelper.js'
 import RepoGitDiff from '../../lib/utils/repoGitDiff.js'
 import { ROUND_COUNTER_PAD } from './fixtures/generateFixtures.ts'
 import { buildPath, SHAPES, type Shape } from './fixtures/registryShapes.ts'
@@ -86,6 +87,9 @@ const baseConfig: Config = {
   generateDelta: false,
 }
 
+// Never asked: the key is derived without the ignore rules.
+const ignoreHelper = IgnoreHelper.of('', '')
+
 describe('cancellation-key-cold-registry', () => {
   for (const shape of SHAPES) {
     const nextRoundLines = createFreshLinesForShape(shape)
@@ -95,7 +99,7 @@ describe('cancellation-key-cold-registry', () => {
       // invocation pays on its very first line — the cost getLines() cannot
       // amortise away for a one-shot CLI run.
       const metadata = await getDefinition({})
-      const probe = new CancellationKeyProbe(baseConfig, metadata)
+      const probe = new CancellationKeyProbe(baseConfig, metadata, ignoreHelper)
       for (const line of nextRoundLines()) {
         probe.key(line)
       }

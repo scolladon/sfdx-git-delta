@@ -11,9 +11,9 @@ import { NO_RELOCATIONS, type RelocatedNames } from '../types/runContext.js'
 
 import { comparisonName } from './comparisonName.js'
 import { isKept } from './componentMove.js'
-import { isUnionLabelsFile } from './containerUnion.js'
+import { isLabelsContainer } from './containerUnion.js'
 import { additionLineOf, lineOf, pathOfLine } from './gitLine.js'
-import { buildIgnoreHelper, type IgnoreHelper } from './ignoreHelper.js'
+import type { IgnoreHelper } from './ignoreHelper.js'
 import { Logger, lazy } from './LoggingService.js'
 
 export type RenamePathPair = Readonly<{ fromPath: string; toPath: string }>
@@ -27,7 +27,6 @@ export type DeferredDeletion = Readonly<{ line: string; name: string }>
 type PendingCancellation = Readonly<{
   additionNames: Set<string>
   heldAdditionNames: Set<string>
-  heldLabelsNames: Set<string>
   deferredDeletions: DeferredDeletion[]
   departures: DeferredDeletion[]
 }>
@@ -55,7 +54,8 @@ export default class RepoGitDiff {
 
   constructor(
     protected readonly config: Config,
-    protected readonly metadata: MetadataRepository
+    protected readonly metadata: MetadataRepository,
+    protected readonly ignoreHelper: Pick<IgnoreHelper, 'keep'>
   ) {
     this.gitAdapter = GitAdapter.getInstance(this.config)
   }
@@ -73,11 +73,9 @@ export default class RepoGitDiff {
    */
   public async *getLines(): AsyncGenerator<string> {
     this._resetRunState()
-    const ignoreHelper = await buildIgnoreHelper(this.config)
     const pending: PendingCancellation = {
       additionNames: new Set<string>(),
       heldAdditionNames: new Set<string>(),
-      heldLabelsNames: new Set<string>(),
       deferredDeletions: [],
       // Stryker disable next-line ArrayDeclaration -- equivalent: a seeded string entry has no name, so no addition name matches it and it settles nothing
       departures: [],
@@ -89,19 +87,18 @@ export default class RepoGitDiff {
       scopes: this.config.source,
     })) {
       for (const expanded of this._expandRename(rawLine)) {
-        const streamable = this._routeLine(expanded, ignoreHelper, pending)
+        const streamable = this._routeLine(expanded, pending)
         if (streamable !== undefined) yield streamable
       }
     }
 
-    yield* this._drainDeferred(pending, ignoreHelper)
+    yield* this._drainDeferred(pending)
   }
 
   private async *_drainDeferred(
-    pending: PendingCancellation,
-    ignoreHelper: IgnoreHelper
+    pending: PendingCancellation
   ): AsyncGenerator<string> {
-    const vouched = await this._vouchedDeletions(pending, ignoreHelper)
+    const vouched = await this._vouchedDeletions(pending)
     for (const deletion of pending.deferredDeletions) {
       if (pending.additionNames.has(deletion.name)) {
         this.cancelledDeletions.push(deletion)
@@ -109,36 +106,20 @@ export default class RepoGitDiff {
         yield deletion.line
       }
     }
-    this._settleDepartures(pending, ignoreHelper)
+    this._settleDepartures(pending)
   }
 
   private async _vouchedDeletions(
-    pending: PendingCancellation,
-    ignoreHelper: IgnoreHelper
+    pending: PendingCancellation
   ): Promise<ReadonlySet<DeferredDeletion>> {
-    const withHeldAddition = pending.deferredDeletions.filter(deletion =>
-      this._hasHeldAddition(deletion, pending)
+    const withHeldAddition = pending.deferredDeletions.filter(({ name }) =>
+      pending.heldAdditionNames.has(name)
     )
     const vouching = await this._vouchingHeldNames(
       withHeldAddition,
-      pending.additionNames,
-      ignoreHelper
+      pending.additionNames
     )
     return new Set(withHeldAddition.filter(({ name }) => vouching.has(name)))
-  }
-
-  // The name of a labels file does not identify the labels it holds. Between
-  // two labels files the union compares, the union decides per label, so the
-  // held one vouches only for a deletion the union cannot judge.
-  private _hasHeldAddition(
-    deletion: DeferredDeletion,
-    pending: PendingCancellation
-  ): boolean {
-    if (pending.heldAdditionNames.has(deletion.name)) return true
-    return (
-      pending.heldLabelsNames.has(deletion.name) &&
-      !isUnionLabelsFile(pathOfLine(deletion.line))
-    )
   }
 
   private _resetRunState(): void {
@@ -156,14 +137,14 @@ export default class RepoGitDiff {
   // because the generator must decide per line whether to yield it now.
   private _routeLine(
     expanded: string,
-    ignoreHelper: IgnoreHelper,
     pending: PendingCancellation
   ): string | undefined {
     if (!this.metadata.has(expanded)) return undefined
     if (expanded.startsWith(ADDITION)) {
-      return this._routeAddition(expanded, ignoreHelper, pending)
+      return this._routeAddition(expanded, pending)
     }
-    if (!ignoreHelper.keep(expanded)) return this._dropped(expanded, pending)
+    if (!this.ignoreHelper.keep(expanded))
+      return this._dropped(expanded, pending)
     if (!expanded.startsWith(DELETION)) return expanded
     // Defer: the D line might cancel against an A line we haven't
     // seen yet (rename-collapse case).
@@ -186,15 +167,12 @@ export default class RepoGitDiff {
   // A departure whose component a kept addition re-registered was relocated.
   // It is judged as a move only when the global ignore keeps its source: the
   // tool deployed it, so a move that changed nothing redeploys nothing.
-  private _settleDepartures(
-    pending: PendingCancellation,
-    ignoreHelper: IgnoreHelper
-  ): void {
+  private _settleDepartures(pending: PendingCancellation): void {
     const moved = pending.departures.filter(({ name }) =>
       pending.additionNames.has(name)
     )
     this.cancelledDeletions.push(
-      ...moved.filter(({ line }) => isKept(pathOfLine(line), ignoreHelper))
+      ...moved.filter(({ line }) => isKept(pathOfLine(line), this.ignoreHelper))
     )
     this.relocatedNames = new Set(
       [...this.cancelledDeletions, ...moved].map(({ name }) => name)
@@ -206,18 +184,18 @@ export default class RepoGitDiff {
   // told from a stale copy once the whole diff has been seen.
   private _routeAddition(
     addition: string,
-    ignoreHelper: IgnoreHelper,
     pending: PendingCancellation
   ): string | undefined {
     const name = this._extractComparisonName(addition)
-    if (ignoreHelper.keep(addition)) {
+    if (this.ignoreHelper.keep(addition)) {
       pending.additionNames.add(name)
       return addition
     }
-    const held = isUnionLabelsFile(pathOfLine(addition))
-      ? pending.heldLabelsNames
-      : pending.heldAdditionNames
-    held.add(name)
+    // The name of a labels file does not identify the labels it holds: the
+    // labels union decides per label, so a held one vouches for no deletion.
+    if (!isLabelsContainer(pathOfLine(addition), this.metadata)) {
+      pending.heldAdditionNames.add(name)
+    }
     return undefined
   }
 
@@ -278,8 +256,7 @@ export default class RepoGitDiff {
   // stale duplicate rather than a move into the ignore set.
   protected async _vouchingHeldNames(
     withHeldAddition: readonly DeferredDeletion[],
-    registered: ReadonlySet<string>,
-    ignoreHelper: IgnoreHelper
+    registered: ReadonlySet<string>
   ): Promise<ReadonlySet<string>> {
     // A name a kept addition already registered is cancelled whatever the
     // tree says, so excluding it keeps the read to the names whose answer
@@ -290,7 +267,7 @@ export default class RepoGitDiff {
         .filter(name => !registered.has(name))
     )
     if (candidates.size === 0) return candidates
-    const visible = await this._visibleNamesAtTo(candidates, ignoreHelper)
+    const visible = await this._visibleNamesAtTo(candidates)
     const vouching = new Set([...candidates].filter(name => !visible.has(name)))
     if (vouching.size > 0) {
       // A cancelled deletion appears in neither manifest, so without this
@@ -306,8 +283,7 @@ export default class RepoGitDiff {
   // the question is whether sgd would still treat a file of the component
   // as live source, which is the A/M routing.
   protected async _visibleNamesAtTo(
-    candidates: ReadonlySet<string>,
-    ignoreHelper: IgnoreHelper
+    candidates: ReadonlySet<string>
   ): Promise<ReadonlySet<string>> {
     const listing = await this._listFilesAt(this.config.to)
     if (!listing) {
@@ -326,7 +302,8 @@ export default class RepoGitDiff {
       const line = additionLineOf(path)
       if (!this.metadata.has(line)) continue
       const name = this._extractComparisonName(line)
-      if (candidates.has(name) && ignoreHelper.keep(line)) visible.add(name)
+      if (candidates.has(name) && this.ignoreHelper.keep(line))
+        visible.add(name)
     }
     return visible
   }

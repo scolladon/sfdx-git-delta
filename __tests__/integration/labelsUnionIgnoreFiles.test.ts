@@ -1,5 +1,5 @@
 'use strict'
-import { beforeAll, describe, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { FIXTURE_HOOK_BUDGET_MS } from '../__utils__/gitFixtureRepo'
 import {
   A1,
@@ -10,14 +10,18 @@ import {
   file,
   L1,
   L2,
+  LABELS_FORMAT_PAIRS,
   type LabelEntry,
+  type LabelsFormatPair,
   labelMembers,
   labels,
   labelsAdd,
   labelsPath,
   labelsXml,
+  mdapiLabelsPath,
   moveLabels,
   OTHER,
+  otherFormatOf,
   PROJECT_FILE,
   projectJson,
   remove,
@@ -42,8 +46,58 @@ const O2: LabelEntry = ['O2', 'o2']
 
 const BILLING = 'billing'
 
-const mdapiLabelsPath = (directory: string): string =>
-  `force-app/${directory}/labels/CustomLabels.labels`
+const N1: LabelEntry = ['N', 'n']
+
+const formatPairCases = (pair: LabelsFormatPair): readonly Case[] => {
+  const { deletedIn, addedIn } = pair
+  const added = addedIn('y')
+  const base = [PROJECT, file(deletedIn('c'), labelsXml([C1, X1]))]
+  const change = [remove(deletedIn('c')), add(added, labelsXml([X1, N1]))]
+  return [
+    {
+      title: `${pair.pair}: a deleted file next to an edited one under the destructive ignore file`,
+      base: [
+        PROJECT,
+        file(deletedIn('c'), labelsXml([C1])),
+        file(addedIn('b'), labelsXml([X1])),
+      ],
+      change: [
+        remove(deletedIn('c')),
+        add(addedIn('b'), labelsXml([['X', 'x2']])),
+      ],
+      ignoreDestructive: ['force-app/b/'],
+      expected: {
+        changes: ['delete:CustomLabel:C1', 'modify:CustomLabel:X'],
+        pkg: labelMembers(['X']),
+        destructive: labelMembers(['C1']),
+        copied: [addedIn('b')],
+        elements: { [addedIn('b')]: asPairs([['X', 'x2']]) },
+      },
+    },
+    {
+      title: `${pair.pair}: a lost label an unchanged file of the other format holds under the ignore file`,
+      base: [...base, file(otherFormatOf(pair)('z'), labelsXml([C1]))],
+      change,
+      ignore: ['force-app/z/'],
+      expected: {
+        changes: ['add:CustomLabel:N'],
+        pkg: labelMembers(['N']),
+        copied: [added],
+        elements: { [added]: asPairs([N1]) },
+      },
+    },
+    {
+      title: `${pair.pair}: a lost label next to an added file under the ignore file`,
+      base,
+      change,
+      ignore: ['force-app/y/'],
+      expected: {
+        changes: ['delete:CustomLabel:C1'],
+        destructive: labelMembers(['C1']),
+      },
+    },
+  ]
+}
 
 const labelsCases: readonly Case[] = [
   {
@@ -223,23 +277,54 @@ const labelsCases: readonly Case[] = [
   },
 ]
 
-describe.each(labelsCases)(
-  'Given $title',
-  ({ title, base, change, expected, ...ignores }) => {
+describe.each([
+  ...labelsCases,
+  ...LABELS_FORMAT_PAIRS.flatMap(formatPairCases),
+])('Given $title', ({ title, base, change, expected, ...ignores }) => {
+  let refs: ScenarioRefs
+  beforeAll(() => {
+    refs = build(title.slice(0, 40), base, change)
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  it('When sgd runs with and without the changes manifest, Then both manifests and the copied content match the expectation', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs,
+      overrides: await patternOverrides(ignores),
+    })
+
+    // Assert
+    expectOutcome(result, expected)
+  })
+})
+
+describe.each(LABELS_FORMAT_PAIRS)(
+  'Given a malformed labels file under the ignore file next to a $pair labels move',
+  ({ pair, deletedIn, addedIn }) => {
+    const malformed = addedIn('z')
     let refs: ScenarioRefs
     beforeAll(() => {
-      refs = build(title.slice(0, 40), base, change)
+      refs = build(
+        `malformed ignored ${pair}`,
+        [
+          PROJECT,
+          file(deletedIn('c'), labelsXml([C1, X1])),
+          file(malformed, '<CustomLabels><labels>\n'),
+        ],
+        [remove(deletedIn('c')), add(addedIn('y'), labelsXml([X1]))]
+      )
     }, FIXTURE_HOOK_BUDGET_MS)
 
-    it('When sgd runs with and without the changes manifest, Then both manifests and the copied content match the expectation', async () => {
+    it('When sgd runs, Then one warning names the malformed file', async () => {
       // Act
       const result = await outcomeOf({
         refs,
-        overrides: await patternOverrides(ignores),
+        overrides: await patternOverrides({ ignore: ['force-app/z/'] }),
       })
 
       // Assert
-      expectOutcome(result, expected)
+      expect(result.warnings).toHaveLength(1)
+      expect(result.warnings[0]).toContain(`could not process '${malformed}'`)
     })
   }
 )

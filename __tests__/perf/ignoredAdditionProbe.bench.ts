@@ -1,4 +1,3 @@
-import ignore from 'ignore'
 import { describe } from 'vitest'
 import { TAB } from '../../lib/constant/cliConstants.js'
 import { ADDITION } from '../../lib/constant/gitConstants.js'
@@ -34,9 +33,10 @@ class VisibilityProbe extends RepoGitDiff {
   constructor(
     config: Config,
     metadata: MetadataRepository,
+    ignoreHelper: IgnoreHelper,
     listing: readonly string[]
   ) {
-    super(config, metadata)
+    super(config, metadata, ignoreHelper)
     this.listing = listing
   }
 
@@ -51,10 +51,9 @@ class VisibilityProbe extends RepoGitDiff {
   }
 
   public visible(
-    candidates: ReadonlySet<string>,
-    ignoreHelper: IgnoreHelper
+    candidates: ReadonlySet<string>
   ): Promise<ReadonlySet<string>> {
-    return this._visibleNamesAtTo(candidates, ignoreHelper)
+    return this._visibleNamesAtTo(candidates)
   }
 }
 
@@ -114,9 +113,7 @@ const baseConfig: Config = {
   generateDelta: false,
 }
 
-// No temp file, no singleton: the IgnoreHelper public constructor takes the
-// two `ignore()` instances directly.
-const ignoreHelper = new IgnoreHelper(ignore().add(IGNORE_PATTERNS), ignore())
+const ignoreHelper = IgnoreHelper.of(IGNORE_PATTERNS.join('\n'), '')
 
 const ceilingMs = (size: number): number =>
   (size * PER_PATH_BUDGET_US * RUNNER_NOISE_FACTOR) / 1000
@@ -134,12 +131,17 @@ describe('ignored-addition-probe-cold-registry', () => {
         // one-shot CLI run.
         const metadata = await getDefinition({})
         const { listing, candidatePaths } = nextRound()
-        const probe = new VisibilityProbe(baseConfig, metadata, listing)
+        const probe = new VisibilityProbe(
+          baseConfig,
+          metadata,
+          ignoreHelper,
+          listing
+        )
         const candidates = new Set(
           candidatePaths.map(path => probe.key(`${ADDITION}${TAB}${path}`))
         )
         const start = performance.now()
-        await probe.visible(candidates, ignoreHelper)
+        await probe.visible(candidates)
         elapsedMs.push(performance.now() - start)
       },
       {

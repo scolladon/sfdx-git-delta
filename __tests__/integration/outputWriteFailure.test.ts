@@ -8,7 +8,6 @@ import GitAdapter from '../../src/adapter/GitAdapter'
 import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
 import { OutputWriteError } from '../../src/utils/errorUtils'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   FIXTURE_HOOK_BUDGET_MS,
   type FixtureOp,
@@ -103,8 +102,6 @@ describe('Given output obstacles below a valid output directory', () => {
 
   afterEach(async () => {
     await GitAdapter.closeAll()
-    IgnoreHelper.resetIgnoreInstance()
-    IgnoreHelper.resetIncludeInstance()
   })
 
   afterAll(async () => {

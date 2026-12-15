@@ -23,9 +23,9 @@ import type { Config, ConfigInput } from '../../src/types/config'
 import type { Manifest } from '../../src/types/work'
 import ChangeSet from '../../src/utils/changeSet'
 import { getConcurrencyThreshold } from '../../src/utils/concurrencyUtils'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import { MessageService } from '../../src/utils/MessageService'
 import RepoGitDiff from '../../src/utils/repoGitDiff'
+import { loadRunPatterns } from '../../src/utils/runPatterns'
 import { computeTreeIndexScope } from '../../src/utils/treeIndexScope'
 import { buildRunTreeReader } from '../../src/utils/treeReaderBuilder'
 import { readManifestXml } from '../__utils__/changesManifestHelpers'
@@ -137,7 +137,9 @@ const makeConfig = (overrides: Partial<Config> = {}): Config => ({
 
 const materialize = async (config: Config): Promise<string[]> => {
   const lines: string[] = []
-  for await (const line of new RepoGitDiff(config, metadata).getLines()) {
+  const { ignore } = await loadRunPatterns(config)
+  const diff = new RepoGitDiff(config, metadata, ignore)
+  for await (const line of diff.getLines()) {
     lines.push(line)
   }
   return lines
@@ -154,7 +156,12 @@ const runBuilderPipeline = async (
     scopePaths
   )
   const result = await new DiffLineInterpreter(
-    getContext({ config, metadata, trees })
+    getContext({
+      config,
+      metadata,
+      trees,
+      patterns: await loadRunPatterns(config),
+    })
   ).process(lines)
   const changes = ChangeSet.from(result.elements)
   return {
@@ -176,8 +183,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
   // A failing assertion on a spy set up mid-test would otherwise skip its
   // mockRestore() and leak the prototype spy into later tests.
   vi.restoreAllMocks()

@@ -526,7 +526,7 @@ $ sf sgd source delta --from HEAD~1
 
 Both manifests are empty. A move that also edits a file or leaves a file behind is not a pure move: it is reported as an addition and a deletion, as before. A component moved with an edit out of a directory an ignore file covers is reported as modified.
 
-Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files that changed, before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
+Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files that changed, in both formats (`.labels-meta.xml` and `.labels`), before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
 
 ```xml
 <!-- before: force-app/main/labels/CustomLabels.labels-meta.xml   has L1, L2 -->
@@ -535,7 +535,7 @@ Labels are different, because a `CustomLabels` file holds many components. When 
 
 The file moved and `L2` was removed: `package.xml` stays empty and `destructiveChanges.xml` lists `CustomLabel/L2`. Merging two moved labels files into one gives the same result: only the labels that were changed or added reach `package.xml`, only the labels that vanished reach `destructiveChanges.xml`. When a labels file is added or deleted without a counterpart, SGD compares all the labels files that changed the same way, so a label that only moved between files is not redeployed. Labels files only edited in place are compared file by file, as before.
 
-With `--ignore-file [-i]`, a labels file matched by the pattern is out of the comparison and a label moved into it emits nothing, whether the old labels file was moved or deleted; with `--ignore-destructive-file [-D]`, only the deletions are filtered: a labels file moved out of a directory only `-D` covers is compared like any moved labels file. Other types stored in one file (workflows, sharing rules...) follow the same rule file by file.
+With `--ignore-file [-i]`, a labels file matched by the pattern is never deployed, and a label moved into it emits nothing when the old labels file was moved or deleted. A label moved into it from a labels file that is only edited is reported as deleted, unless another labels file that no ignore file covers is added or deleted in the same diff; with `--ignore-destructive-file [-D]`, only the deletions are filtered: a labels file moved out of a directory only `-D` covers is compared like any moved labels file. Other types stored in one file (workflows, sharing rules...) follow the same rule file by file.
 
 If the file listing cannot be read at either revision, the move check is skipped for the run, moved components are deployed as if they had changed, and SGD emits a warning that names the cause.
 

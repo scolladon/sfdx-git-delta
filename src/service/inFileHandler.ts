@@ -19,10 +19,10 @@ import type { RunContext } from '../types/runContext.js'
 import { pushAll } from '../utils/arrayUtils.js'
 import { wrapError } from '../utils/errorUtils.js'
 import { lineOf } from '../utils/gitLine.js'
-import { buildIgnoreHelper } from '../utils/ignoreHelper.js'
+import type { IgnoreHelper } from '../utils/ignoreHelper.js'
 import { Logger, lazy } from '../utils/LoggingService.js'
 import { MessageService } from '../utils/MessageService.js'
-import MetadataDiff from '../utils/metadataDiff/index.js'
+import MetadataDiff, { type DiffOutcome } from '../utils/metadataDiff/index.js'
 import type { MetadataElement } from '../utils/metadataElement.js'
 import StandardHandler from './standardHandler.js'
 
@@ -30,9 +30,11 @@ const getRootType = (line: string) => basename(line).split(DOT)[0]
 
 export default class InFileHandler extends StandardHandler {
   protected readonly metadataDiff: MetadataDiff
+  private readonly ignoreHelper: IgnoreHelper
 
   constructor(changeType: string, element: MetadataElement, ctx: RunContext) {
     super(changeType, element, ctx)
+    this.ignoreHelper = ctx.patterns.ignore
     const inFileMetadata = element.getInFileAttributes()
     this.metadataDiff = new MetadataDiff(this.config, inFileMetadata)
   }
@@ -64,19 +66,7 @@ export default class InFileHandler extends StandardHandler {
         this.ctx.unions.get(this.element.basePath) ??
         (await this.metadataDiff.run(this.element.basePath))
 
-      // RATIONALE: members deleted inside a modified file arrive on an `M`
-      // line, which the upstream line filter checks against the global
-      // ignore only. The destructive ignore must still apply to them.
-      // Deletion lines are left alone: the main diff already filtered them,
-      // and the include pass's ones must win over the ignore.
-      if (await this._keepsDestructiveChanges()) {
-        this._collectManifestFromComparison(
-          elements,
-          ManifestTarget.DestructiveChanges,
-          ChangeKind.Delete,
-          outcome.manifests.deleted
-        )
-      }
+      this._collectDeletedMembers(elements, outcome)
       this._collectManifestFromComparison(
         elements,
         ManifestTarget.Package,
@@ -124,10 +114,27 @@ export default class InFileHandler extends StandardHandler {
         this.config.from,
         this.config.to,
       ])
-      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.warn(lazy`${message}`)
       return { elements: [], copies: [], warnings: [wrapError(message, error)] }
     }
+  }
+
+  // RATIONALE: members deleted inside a modified file arrive on an `M`
+  // line, which the upstream line filter checks against the global
+  // ignore only. The destructive ignore must still apply to them.
+  // Deletion lines are left alone: the main diff already filtered them,
+  // and the include pass's ones must win over the ignore.
+  private _collectDeletedMembers(
+    elements: ManifestElement[],
+    outcome: DiffOutcome
+  ): void {
+    if (!this._keepsDestructiveChanges()) return
+    this._collectManifestFromComparison(
+      elements,
+      ManifestTarget.DestructiveChanges,
+      ChangeKind.Delete,
+      outcome.manifests.deleted
+    )
   }
 
   protected _collectManifestFromComparison(
@@ -137,7 +144,7 @@ export default class InFileHandler extends StandardHandler {
     entries: { type: string; member: string }[]
   ): void {
     for (const { type, member } of entries) {
-      if (isPackable(type)) {
+      if (isPackable(this.ctx.metadata, type)) {
         elements.push({
           target,
           type,
@@ -148,10 +155,12 @@ export default class InFileHandler extends StandardHandler {
     }
   }
 
-  protected async _keepsDestructiveChanges(): Promise<boolean> {
+  protected _keepsDestructiveChanges(): boolean {
     if (this.changeType !== MODIFICATION) return true
-    const ignoreHelper = await buildIgnoreHelper(this.config)
-    return ignoreHelper.keep(lineOf(DELETION, this.element.basePath))
+    // A union has already left out what the destructive ignore covers, and
+    // this file may carry the deletions of others.
+    if (this.ctx.unions.has(this.element.basePath)) return true
+    return this.ignoreHelper.keep(lineOf(DELETION, this.element.basePath))
   }
 
   protected _getQualifiedName() {

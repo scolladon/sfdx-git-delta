@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SDRMetadataAdapter } from '../../../../src/metadata/sdrMetadataAdapter'
 
+const SDR_REGISTRY_MODULE =
+  '@salesforce/source-deploy-retrieve/lib/src/registry/registry.js'
+
 // Mock registry type for testing
 type MockRegistry = {
   types: Record<string, unknown>
@@ -21,7 +24,6 @@ describe('SDRMetadataAdapter', () => {
         getCurrentApiVersion: vi
           .fn<() => Promise<number>>()
           .mockResolvedValue(62),
-        registry: { types: {} },
       }))
       const { SDRMetadataAdapter: MockedAdapter } = await import(
         '../../../../src/metadata/sdrMetadataAdapter'
@@ -689,10 +691,7 @@ describe('SDRMetadataAdapter', () => {
     describe('registry-derived classification', () => {
       const loadFreshAdapter = async () => {
         vi.resetModules()
-        vi.doMock('@salesforce/source-deploy-retrieve', () => ({
-          getCurrentApiVersion: vi.fn(),
-          registry: { types: {} },
-        }))
+        vi.doMock(SDR_REGISTRY_MODULE, () => ({ registry: { types: {} } }))
         const { SDRMetadataAdapter: Fresh } = await import(
           '../../../../src/metadata/sdrMetadataAdapter'
         )
@@ -700,7 +699,7 @@ describe('SDRMetadataAdapter', () => {
       }
 
       afterEach(() => {
-        vi.doUnmock('@salesforce/source-deploy-retrieve')
+        vi.doUnmock(SDR_REGISTRY_MODULE)
         vi.resetModules()
       })
 

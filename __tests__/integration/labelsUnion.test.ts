@@ -14,7 +14,9 @@ import {
   file,
   L1,
   L2,
+  LABELS_FORMAT_PAIRS,
   type LabelEntry,
+  type LabelsFormatPair,
   labelMembers,
   labels,
   labelsAdd,
@@ -23,6 +25,7 @@ import {
   move,
   moveLabels,
   OTHER,
+  otherFormatOf,
   PROJECT_FILE,
   projectJson,
   remove,
@@ -51,6 +54,72 @@ const C1: LabelEntry = ['C1', 'c1']
 const D1: LabelEntry = ['D1', 'd1']
 const O1: LabelEntry = ['O1', 'o1']
 const O2: LabelEntry = ['O2', 'o2']
+
+const X1: LabelEntry = ['X', 'x']
+const X1_CHANGED: LabelEntry = ['X', 'x changed']
+const N1: LabelEntry = ['N', 'n']
+const K1: LabelEntry = ['K', 'k']
+
+const formatPairCases = (pair: LabelsFormatPair): readonly Case[] => {
+  const { deletedIn, addedIn } = pair
+  const other = otherFormatOf(pair)('u')
+  const added = addedIn('y')
+  const base = [PROJECT, file(deletedIn('c'), labelsXml([C1, X1]))]
+  const change = [remove(deletedIn('c')), add(added, labelsXml([X1, N1]))]
+  const oneLostOneAdded = {
+    changes: ['add:CustomLabel:N', 'delete:CustomLabel:C1'],
+    pkg: labelMembers(['N']),
+    destructive: labelMembers(['C1']),
+    copied: [added],
+    elements: { [added]: asPairs([N1]) },
+  }
+  return [
+    {
+      title: `${pair.pair}: a deleted labels file and an added one sharing a label`,
+      base,
+      change,
+      expected: oneLostOneAdded,
+    },
+    {
+      title: `${pair.pair}: the same next to an unchanged file of the other format`,
+      base: [...base, file(other, labelsXml([K1]))],
+      change,
+      expected: oneLostOneAdded,
+    },
+    {
+      title: `${pair.pair}: every label moved, one of them into a file of the other format`,
+      base: [...base, file(other, labelsXml([K1]))],
+      change: [
+        remove(deletedIn('c')),
+        add(added, labelsXml([X1])),
+        add(other, labelsXml([K1, C1])),
+      ],
+      expected: {},
+    },
+    {
+      title: `${pair.pair}: a label edited while moving`,
+      base,
+      change: [remove(deletedIn('c')), add(added, labelsXml([C1, X1_CHANGED]))],
+      expected: {
+        changes: ['modify:CustomLabel:X'],
+        pkg: labelMembers(['X']),
+        copied: [added],
+        elements: { [added]: asPairs([X1_CHANGED]) },
+      },
+    },
+  ]
+}
+
+const formatChangedInPlace = LABELS_FORMAT_PAIRS.filter(
+  ({ deletedIn, addedIn }) => deletedIn !== addedIn
+).map(
+  ({ pair, deletedIn, addedIn }): Case => ({
+    title: `${pair}: a labels file whose format changes in place`,
+    base: [PROJECT, file(deletedIn('c'), labelsXml([C1, X1]))],
+    change: [remove(deletedIn('c')), add(addedIn('c'), labelsXml([C1, X1]))],
+    expected: {},
+  })
+)
 
 const labelsCases: readonly Case[] = [
   {
@@ -481,26 +550,27 @@ const labelsCases: readonly Case[] = [
   },
 ]
 
-describe.each(labelsCases)(
-  'Given $title',
-  ({ title, base, change, expected, ...ignores }) => {
-    let refs: ScenarioRefs
-    beforeAll(() => {
-      refs = build(title.slice(0, 40), base, change)
-    }, FIXTURE_HOOK_BUDGET_MS)
+describe.each([
+  ...labelsCases,
+  ...LABELS_FORMAT_PAIRS.flatMap(formatPairCases),
+  ...formatChangedInPlace,
+])('Given $title', ({ title, base, change, expected, ...ignores }) => {
+  let refs: ScenarioRefs
+  beforeAll(() => {
+    refs = build(title.slice(0, 40), base, change)
+  }, FIXTURE_HOOK_BUDGET_MS)
 
-    it('When sgd runs with and without the changes manifest, Then both manifests and the copied content match the expectation', async () => {
-      // Act
-      const result = await outcomeOf({
-        refs,
-        overrides: await patternOverrides(ignores),
-      })
-
-      // Assert
-      expectOutcome(result, expected)
+  it('When sgd runs with and without the changes manifest, Then both manifests and the copied content match the expectation', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs,
+      overrides: await patternOverrides(ignores),
     })
-  }
-)
+
+    // Assert
+    expectOutcome(result, expected)
+  })
+})
 
 describe('Given a malformed labels file at the destination of a move', () => {
   let refs: ScenarioRefs

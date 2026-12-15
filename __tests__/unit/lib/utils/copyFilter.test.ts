@@ -1,38 +1,27 @@
 'use strict'
-import ignore from 'ignore'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { buildCopyFilter } from '../../../../src/utils/copyFilter'
-import { readFile } from '../../../../src/utils/fsUtils'
-import {
-  buildIgnoreHelper,
-  buildIncludeHelper,
-  type IgnoreHelper,
-} from '../../../../src/utils/ignoreHelper'
+import { IgnoreHelper } from '../../../../src/utils/ignoreHelper'
+import type { RunPatterns } from '../../../../src/utils/runPatterns'
 
-vi.mock('../../../../src/utils/fsUtils', () => ({
-  readFile: vi.fn(),
-}))
-vi.mock('../../../../src/utils/ignoreHelper', () => ({
-  buildIgnoreHelper: vi.fn(),
-  buildIncludeHelper: vi.fn(),
-}))
+type PatternLines = Readonly<{
+  ignore?: readonly string[]
+  include?: readonly string[]
+  includeDestructive?: readonly string[]
+}>
 
-const mockBuildIgnoreHelper = vi.mocked(buildIgnoreHelper)
-const mockBuildIncludeHelper = vi.mocked(buildIncludeHelper)
-const mockReadFile = vi.mocked(readFile)
-
-// The include file as the filter reads it and as the include helper matches it.
-const givenIncludeFile = (lines: string[], eol = '\n') => {
-  mockBuildIncludeHelper.mockResolvedValue(helperOf(lines))
-  mockReadFile.mockResolvedValue(lines.join(eol))
+const patternsOf = (
+  { ignore = [], include = [], includeDestructive = [] }: PatternLines,
+  eol = '\n'
+): RunPatterns => {
+  const includeText = include.join(eol)
+  return {
+    ignore: IgnoreHelper.of(ignore.join(eol), ''),
+    include: IgnoreHelper.of(includeText, includeDestructive.join(eol)),
+    includeText,
+  }
 }
-
-const helperOf = (patterns: string[], destructivePatterns: string[] = []) =>
-  ({
-    globalIgnore: ignore().add(patterns),
-    destructiveIgnore: ignore().add(destructivePatterns),
-  }) as unknown as IgnoreHelper
 
 const IGNORED_DIR = 'force-app/main/'
 const IGNORED_PATH = 'force-app/main/default/classes/Foo.cls'
@@ -41,18 +30,10 @@ const LWC_ROOT = 'force-app/main/default/lwc/'
 const ENV_PATH = `${LWC_ROOT}foo/.env`
 
 describe('Given a copy filter', () => {
-  beforeEach(() => {
-    mockBuildIgnoreHelper.mockReset()
-    mockBuildIncludeHelper.mockReset()
-    mockReadFile.mockReset()
-    mockBuildIgnoreHelper.mockResolvedValue(helperOf([IGNORED_DIR]))
-    givenIncludeFile([])
-  })
-
   describe('Given a path the ignore file covers and no include file', () => {
-    it('When the filter is asked, Then it hides the path', async () => {
+    it('When the filter is asked, Then it hides the path', () => {
       // Arrange
-      const sut = await buildCopyFilter({ ignore: 'ignore-file' })
+      const sut = buildCopyFilter(patternsOf({ ignore: [IGNORED_DIR] }))
 
       // Act
       const result = sut.hides(IGNORED_PATH)
@@ -63,13 +44,11 @@ describe('Given a copy filter', () => {
   })
 
   describe('Given a path the ignore file covers and the include file names', () => {
-    it('When the filter is asked, Then it does not hide the path', async () => {
+    it('When the filter is asked, Then it does not hide the path', () => {
       // Arrange
-      givenIncludeFile(['**/Foo.cls'])
-      const sut = await buildCopyFilter({
-        ignore: 'ignore-file',
-        include: 'include-file',
-      })
+      const sut = buildCopyFilter(
+        patternsOf({ ignore: [IGNORED_DIR], include: ['**/Foo.cls'] })
+      )
 
       // Act
       const result = sut.hides(IGNORED_PATH)
@@ -80,9 +59,9 @@ describe('Given a copy filter', () => {
   })
 
   describe('Given a path the ignore file does not cover', () => {
-    it('When the filter is asked, Then it does not hide the path', async () => {
+    it('When the filter is asked, Then it does not hide the path', () => {
       // Arrange
-      const sut = await buildCopyFilter({ ignore: 'ignore-file' })
+      const sut = buildCopyFilter(patternsOf({ ignore: [IGNORED_DIR] }))
 
       // Act
       const result = sut.hides(OTHER_PATH)
@@ -93,14 +72,14 @@ describe('Given a copy filter', () => {
   })
 
   describe('Given a path under the ignore file that only the include-destructive file names', () => {
-    it('When the filter is asked, Then it hides the path', async () => {
+    it('When the filter is asked, Then it hides the path', () => {
       // Arrange
-      mockBuildIncludeHelper.mockResolvedValue(helperOf([], ['**/Foo.cls']))
-      const sut = await buildCopyFilter({
-        ignore: 'ignore-file',
-        include: 'include-file',
-        includeDestructive: 'include-destructive-file',
-      })
+      const sut = buildCopyFilter(
+        patternsOf({
+          ignore: [IGNORED_DIR],
+          includeDestructive: ['**/Foo.cls'],
+        })
+      )
 
       // Act
       const result = sut.hides(IGNORED_PATH)
@@ -110,35 +89,6 @@ describe('Given a copy filter', () => {
     })
   })
 
-  describe('Given no include file', () => {
-    it('When the filter is built, Then the include helper is not built', async () => {
-      // Arrange
-      const config = { ignore: 'ignore-file' }
-
-      // Act
-      await buildCopyFilter(config)
-
-      // Assert
-      expect(mockBuildIncludeHelper).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('Given an include file', () => {
-    it('When the filter is built, Then the include helper receives the include and include-destructive files', async () => {
-      // Arrange
-      const config = {
-        ignore: 'ignore-file',
-        include: 'include-file',
-        includeDestructive: 'include-destructive-file',
-      }
-
-      // Act
-      await buildCopyFilter(config)
-
-      // Assert
-      expect(mockBuildIncludeHelper).toHaveBeenCalledWith(config)
-    })
-  })
   describe.each([
     {
       title: 'a class file the include file names under an ignored directory',
@@ -274,15 +224,10 @@ describe('Given a copy filter', () => {
       path: ENV_PATH,
       hidden: false,
     },
-  ])('Given $title', ({ ignore: ignored, include, path, hidden }) => {
-    it(`When the filter is asked, Then it ${hidden ? 'hides' : 'copies'} the path`, async () => {
+  ])('Given $title', ({ ignore, include, path, hidden }) => {
+    it(`When the filter is asked, Then it ${hidden ? 'hides' : 'copies'} the path`, () => {
       // Arrange
-      mockBuildIgnoreHelper.mockResolvedValue(helperOf(ignored))
-      givenIncludeFile(include)
-      const sut = await buildCopyFilter({
-        ignore: 'ignore-file',
-        include: 'include-file',
-      })
+      const sut = buildCopyFilter(patternsOf({ ignore, include }))
 
       // Act
       const result = sut.hides(path)
@@ -293,14 +238,14 @@ describe('Given a copy filter', () => {
   })
 
   describe('Given an include file written with Windows line endings', () => {
-    it('When the filter is asked for the file it names, Then it does not hide the path', async () => {
+    it('When the filter is asked for the file it names, Then it does not hide the path', () => {
       // Arrange
-      mockBuildIgnoreHelper.mockResolvedValue(helperOf(['**/.env']))
-      givenIncludeFile(['**/.env', `${LWC_ROOT}foo/*`], '\r\n')
-      const sut = await buildCopyFilter({
-        ignore: 'ignore-file',
-        include: 'include-file',
-      })
+      const sut = buildCopyFilter(
+        patternsOf(
+          { ignore: ['**/.env'], include: ['**/.env', `${LWC_ROOT}foo/*`] },
+          '\r\n'
+        )
+      )
 
       // Act
       const result = sut.hides(ENV_PATH)

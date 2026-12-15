@@ -54,6 +54,19 @@ export class OutputWriteError extends SgdError {
   }
 }
 
+export type UnreadableFile = Readonly<{ path: string; cause: unknown }>
+
+export class ShieldReadError extends SgdError {
+  constructor(readonly files: readonly UnreadableFile[]) {
+    super(
+      files
+        .map(({ path, cause }) => `${path}: ${getErrorMessage(cause)}`)
+        .join(', ')
+    )
+    this.name = 'ShieldReadError'
+  }
+}
+
 export const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
     return error.message

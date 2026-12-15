@@ -102,6 +102,17 @@ describe('withRevisions', () => {
       ])
     })
 
+    it('When called, Then the derived context carries the same patterns', () => {
+      // Arrange
+      const ctx = getContext()
+
+      // Act
+      const result = withRevisions(ctx, { from: 'firstSHA', to: 'headSHA' })
+
+      // Assert
+      expect(result.patterns).toBe(ctx.patterns)
+    })
+
     it('When called, Then the derived context carries no union outcomes', () => {
       // Arrange
       const ctx = getContext({ unions: new Map([['p', outcome]]) })

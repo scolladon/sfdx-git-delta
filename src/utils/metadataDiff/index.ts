@@ -7,6 +7,7 @@ import type { InFileAttributes } from '../../types/metadata.js'
 import type { UnionOutcomes } from '../../types/runContext.js'
 import { eachLimit } from '../concurrency/index.js'
 import { getConcurrencyThreshold } from '../concurrencyUtils.js'
+import { ShieldReadError, type UnreadableFile } from '../errorUtils.js'
 import { readPathFromGit } from '../fsHelper.js'
 import { log } from '../LoggingDecorator.js'
 import type { XmlContent } from '../xmlHelper.js'
@@ -206,12 +207,23 @@ export default class MetadataDiff {
     recorded: ReadonlyMap<string, readonly RecordedElement[]>
   ): Promise<Map<string, DiffOutcome>> {
     const outcomes = new Map<string, DiffOutcome>()
+    const failures = new Map<string, unknown>()
     await eachLimit(shieldPaths, getConcurrencyThreshold(), async path => {
       const engine = members.has(path)
         ? this._memberEngine()
         : this._shieldOnlyEngine()
-      outcomes.set(path, await this._diffShieldFile(path, recorded, engine))
+      try {
+        outcomes.set(path, await this._diffShieldFile(path, recorded, engine))
+      } catch (cause) {
+        failures.set(path, cause)
+      }
     })
+    // Thrown once every file is read and in path order, so the report does not
+    // depend on which read ends first.
+    const unreadable: readonly UnreadableFile[] = shieldPaths
+      .filter(path => failures.has(path))
+      .map(path => ({ path, cause: failures.get(path) }))
+    if (unreadable.length > 0) throw new ShieldReadError(unreadable)
     return outcomes
   }
 

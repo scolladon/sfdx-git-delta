@@ -11,6 +11,7 @@ import type { MetadataRepository } from '../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../src/metadata/metadataManager'
 import TypeHandlerFactory from '../../src/service/typeHandlerFactory'
 import type { Metadata } from '../../src/types/metadata'
+import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import RepoGitDiff from '../../src/utils/repoGitDiff'
 import { getConfig, getContext } from '../__utils__/testWork'
 
@@ -269,7 +270,11 @@ const descriptorOf = async (
 beforeAll(async () => {
   metadata = await getDefinition({})
   factory = new TypeHandlerFactory(getContext({ metadata }))
-  probe = new CancellationKeyProbe(getConfig(), metadata)
+  probe = new CancellationKeyProbe(
+    getConfig(),
+    metadata,
+    IgnoreHelper.of('', '')
+  )
   sharedSuffixes = directoriesPerSharedSuffix(metadata.values())
 
   const perComponent = new Map<string, Component>()

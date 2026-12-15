@@ -7,7 +7,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import GitAdapter from '../../src/adapter/GitAdapter'
 import sgd from '../../src/main'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import { readManifestXml } from '../__utils__/changesManifestHelpers'
 import { FIXTURE_HOOK_BUDGET_MS, initRepo } from '../__utils__/gitFixtureRepo'
 import { createTempDir, runGit, runGitText } from '../__utils__/gitTestHarness'
@@ -57,8 +56,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
 })
 
 afterAll(async () => {
