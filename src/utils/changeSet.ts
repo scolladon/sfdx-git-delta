@@ -65,6 +65,7 @@ export default class ChangeSet {
 
   static from(
     elements: readonly ManifestElement[],
+    // Stryker disable next-line ArrayDeclaration -- equivalent: the flip adds one string whose destructured type, from and to are all undefined, so _recordRename returns at from === to and nothing is recorded
     renames: readonly RenameTriple[] = []
   ): ChangeSet {
     const set = new ChangeSet()

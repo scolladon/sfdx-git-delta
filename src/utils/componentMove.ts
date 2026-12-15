@@ -149,6 +149,7 @@ const isComplete = (
 ): boolean => {
   const inRoots = buildScopeMatcher(roots)
   const listed = (index: ComponentIndex): readonly string[] =>
+    // Stryker disable next-line ArrayDeclaration -- equivalent: the flip adds one string to the unindexed fallback; inRoots accepts it only for a root scope or a root equal to it, but candidateOf builds roots solely from componentListingRoot (a non-empty type-directory prefix), so it is filtered out and listed stays empty
     (index.get(name) ?? []).filter(inRoots)
   return (
     sameSet(listed(indexes.from), moved.deletions) &&
