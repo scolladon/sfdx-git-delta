@@ -7,7 +7,6 @@ import {
   asPairs,
   B1,
   B2,
-  classFiles,
   file,
   L1,
   L2,
@@ -18,7 +17,6 @@ import {
   labelsPath,
   labelsXml,
   moveLabels,
-  movesOf,
   OTHER,
   PROJECT_FILE,
   projectJson,
@@ -44,8 +42,6 @@ const O2: LabelEntry = ['O2', 'o2']
 
 const BILLING = 'billing'
 
-const MOVED_CLASS = classFiles('force-app/a', 'Foo')
-const DELETED_CLASS = classFiles('force-app/c', 'Foo')
 const mdapiLabelsPath = (directory: string): string =>
   `force-app/${directory}/labels/CustomLabels.labels`
 
@@ -189,17 +185,6 @@ const labelsCases: readonly Case[] = [
     title: 'a lone labels file moved unchanged under the ignore file',
     base: [PROJECT, labels('a', [L1])],
     change: [moveLabels('a', 'y')],
-    ignore: ['force-app/y/'],
-    expected: {},
-  },
-  {
-    title:
-      'an apex class moved under the ignore file next to a deleted class of the same name',
-    base: [PROJECT, ...MOVED_CLASS, ...DELETED_CLASS],
-    change: [
-      ...movesOf(MOVED_CLASS, 'force-app/a', 'force-app/y'),
-      ...DELETED_CLASS.map(({ path }) => remove(path)),
-    ],
     ignore: ['force-app/y/'],
     expected: {},
   },

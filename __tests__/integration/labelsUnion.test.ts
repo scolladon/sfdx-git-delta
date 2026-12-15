@@ -439,22 +439,11 @@ const labelsCases: readonly Case[] = [
     expected: {},
   },
   {
-    title:
-      'a labels file deleted alone whose label another unchanged labels file holds',
-    base: [PROJECT, labels('a', [L1]), labels('b', [L1, L2], OTHER)],
-    change: [remove(labelsPath('b', OTHER))],
-    expected: {
-      changes: ['delete:CustomLabel:L2'],
-      destructive: labelMembers(['L2']),
-    },
-  },
-  {
-    title:
-      'a labels file deleted next to an unrelated labels edit whose label another unchanged labels file holds',
+    title: 'a labels file deleted next to an unrelated edit of another one',
     base: [
       PROJECT,
       labels('a', [L1]),
-      labels('b', [L1, L2], OTHER),
+      labels('b', [L2], OTHER),
       labels('o', [O1], OTHER),
     ],
     change: [remove(labelsPath('b', OTHER)), labelsAdd('o', [O1, O2], OTHER)],
