@@ -106,8 +106,9 @@ const portsOf = (scenario: Scenario): MovePorts =>
 // Seeded from the first ubuntu-latest CI run of these rows (perf-memory.json
 // means): a developer-machine mean under-measures CI, so the ceilings come
 // from CI only and are re-derived from the gh-pages series once it holds more
-// runs. no-candidate-10k-lines has no ceiling: its sub-microsecond mean is
-// dominated by timer noise, so any ceiling would only measure the runner.
+// runs. no-candidate-10k-lines has no ceiling yet: it times the search for a
+// labels file over every line, and its main series still holds the runs that
+// returned without reading a line.
 const WORST_MEAN_MS = {
   'pure-move-2k-components': 97.02,
   'mixed-moves-and-edits-2k': 96.58,

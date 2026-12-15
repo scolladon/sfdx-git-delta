@@ -1,5 +1,4 @@
 'use strict'
-import { basename, extname } from 'node:path/posix'
 
 import { buildScopeMatcher } from '../adapter/pathMatching.js'
 import { ADDITION, DELETION, MODIFICATION } from '../constant/gitConstants.js'
@@ -17,16 +16,19 @@ const LABELS_XML_NAME = 'CustomLabel'
 const LABELS_EXTENSION = 'labels'
 
 const LABELS_FILE_EXTENSION = `.${LABELS_EXTENSION}`
+const LABELS_FILE_SUFFIX = `${LABELS_FILE_EXTENSION}${METAFILE_SUFFIX}`
 
-const extensionOf = (path: string): string =>
-  extname(basename(path).replace(METAFILE_SUFFIX, ''))
+export const isUnionLabelsFile = (path: string): boolean =>
+  path.endsWith(LABELS_FILE_SUFFIX)
 
+// Asked for every line of a diff: the suffix rules almost all of them out
+// before the registry lookup.
 export const isLabelsContainer = (
   path: string,
   metadata: MetadataRepository
 ): boolean =>
-  metadata.get(path)?.xmlName === LABELS_XML_NAME &&
-  extensionOf(path) === LABELS_FILE_EXTENSION
+  (isUnionLabelsFile(path) || path.endsWith(LABELS_FILE_EXTENSION)) &&
+  metadata.get(path)?.xmlName === LABELS_XML_NAME
 
 export const unionScopeOf = (
   path: string,
@@ -35,8 +37,6 @@ export const unionScopeOf = (
   isLabelsContainer(path, metadata)
     ? LABELS_UNION_SCOPE
     : comparisonName(metadata, additionLineOf(path))
-
-const LABELS_FILE_SUFFIX = `.${LABELS_EXTENSION}${METAFILE_SUFFIX}`
 
 export type UnionSpec = UnionDiffInput &
   Readonly<{ droppedDeletions: readonly string[] }>
@@ -69,9 +69,6 @@ export type UnionListing = Readonly<{
   emitted: ReadonlySet<string>
   deletions: ReadonlyMap<string, readonly DeletionLine[]>
 }>
-
-export const isUnionLabelsFile = (path: string): boolean =>
-  path.endsWith(LABELS_FILE_SUFFIX)
 
 const listSide = (
   input: ListingInput,

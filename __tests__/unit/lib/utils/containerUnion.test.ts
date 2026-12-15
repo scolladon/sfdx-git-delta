@@ -31,6 +31,11 @@ describe('Given containerUnion path rules', () => {
     it.each([
       ['a labels file', LABELS, true],
       ['a labels file with another name', OTHER_LABELS, true],
+      [
+        'a metadata API format labels file',
+        'force-app/a/labels/CustomLabels.labels',
+        true,
+      ],
       ['a decomposed label', DECOMPOSED, false],
       ['a workflow', WORKFLOW, false],
       ['a class', CLASS, false],
