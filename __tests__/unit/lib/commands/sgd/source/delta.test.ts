@@ -152,11 +152,26 @@ const EVERY_FLAG = [
   '60.0',
 ]
 
+// Loading the repository's own plugin makes oclif import the compiled
+// commands whenever lib is built and no manifest file exists: the whole
+// source graph is then loaded twice and counted twice by the coverage.
+const PLUGIN_WITHOUT_COMMANDS = {
+  name: 'sgd-unit-test',
+  version: '0.0.0',
+  oclif: {},
+}
+
 describe('SourceDeltaGenerate.run', () => {
   let config: Config
 
   beforeAll(async () => {
-    config = await Config.load(process.cwd())
+    config = await Config.load({
+      root: process.cwd(),
+      pjson: PLUGIN_WITHOUT_COMMANDS,
+      ignoreManifest: true,
+      userPlugins: false,
+      devPlugins: false,
+    })
   })
 
   afterEach(() => {
