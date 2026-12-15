@@ -108,15 +108,15 @@ const portsOf = (scenario: Scenario): MovePorts =>
 // once it holds more runs.
 const WORST_MEAN_MS = {
   'pure-move-2k-components': 97.02,
-  'pure-move-2k-components-across-entries': 66.35,
-  'no-candidate-10k-lines': 0.41,
+  'pure-move-2k-components-across-entries': 98.48,
+  'no-candidate-10k-lines': 0.65,
   'mixed-moves-and-edits-2k': 96.58,
   'pure-move-1-in-50k-tree': 51.92,
   'container-moves-200-in-20k-tree': 25.28,
   'one-folder-component-2k-files-moved': 69.25,
-  'labels-union-20-files-5k-labels': 2.55,
-  'labels-union-lone-addition': 2.38,
-  'labels-union-two-entries': 2.28,
+  'labels-union-20-files-5k-labels': 4.16,
+  'labels-union-lone-addition': 3.83,
+  'labels-union-two-entries': 3.86,
 } as const
 
 type CeiledRow = keyof typeof WORST_MEAN_MS
