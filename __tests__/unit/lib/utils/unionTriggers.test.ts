@@ -1,5 +1,5 @@
 'use strict'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
@@ -11,14 +11,13 @@ import type {
 import { LABELS_UNION_SCOPE } from '../../../../src/utils/containerUnion'
 import {
   hasLabelsFileChange,
-  loneLabelsTriggers,
+  labelsTriggers,
   toUnionTargets,
   triggersOf,
 } from '../../../../src/utils/unionTriggers'
 
 const OLD_LABELS = 'force-app/a/labels/CustomLabels.labels-meta.xml'
 const NEW_LABELS = 'force-app/b/labels/CustomLabels.labels-meta.xml'
-const THIRD_LABELS = 'force-app/c/labels/CustomLabels.labels-meta.xml'
 
 const comparing: Probe = {
   type: 'CustomLabels',
@@ -151,130 +150,68 @@ describe('Given the union triggers of moved containers', () => {
     })
   })
 
-  describe('loneLabelsTriggers', () => {
-    afterEach(() => {
-      vi.restoreAllMocks()
+  describe('labelsTriggers', () => {
+    const LABELS_TRIGGER = { scope: LABELS_UNION_SCOPE, roots: [] }
+    const ignoring = (ignored: string): MoveEnv => ({
+      ...env,
+      ignore: { keep: line => line !== `A\t${ignored}` },
     })
 
-    const NO_GROUPED: ReadonlySet<string> = new Set()
-
-    it('When a labels file is added with no counterpart, Then one labels trigger is built', () => {
-      // Arrange
-      const lines = [`A\t${NEW_LABELS}`]
-
+    it('When a labels file is added, Then one labels trigger is built', () => {
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
+      const result = labelsTriggers([`A\t${NEW_LABELS}`], env)
 
       // Assert
-      expect(result).toEqual([
-        {
-          scope: LABELS_UNION_SCOPE,
-          roots: ['force-app/b/labels'],
-        },
-      ])
+      expect(result).toEqual([LABELS_TRIGGER])
     })
 
-    it('When a labels file is deleted with no counterpart, Then one labels trigger is built', () => {
-      // Arrange
-      const lines = [`D\t${OLD_LABELS}`]
-
+    it('When a labels file is deleted, Then one labels trigger is built', () => {
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
+      const result = labelsTriggers([`D\t${OLD_LABELS}`], env)
 
       // Assert
-      expect(result).toEqual([
-        {
-          scope: LABELS_UNION_SCOPE,
-          roots: ['force-app/a/labels'],
-        },
-      ])
+      expect(result).toEqual([LABELS_TRIGGER])
     })
 
-    it('When a labels file is added and another deleted, Then one trigger carries both roots', () => {
+    it('When several labels files change, Then a single trigger is built', () => {
       // Arrange
       const lines = [`D\t${OLD_LABELS}`, `A\t${NEW_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
+      const result = labelsTriggers(lines, env)
 
       // Assert
-      expect(result).toEqual([
-        {
-          scope: LABELS_UNION_SCOPE,
-          roots: ['force-app/a/labels', 'force-app/b/labels'],
-        },
-      ])
+      expect(result).toEqual([LABELS_TRIGGER])
     })
 
-    it('When labels files are added in two directories, Then one trigger carries both roots', () => {
-      // Arrange
-      const lines = [`A\t${NEW_LABELS}`, `A\t${THIRD_LABELS}`]
-
-      // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
-
-      // Assert
-      expect(result).toEqual([
-        {
-          scope: LABELS_UNION_SCOPE,
-          roots: ['force-app/b/labels', 'force-app/c/labels'],
-        },
-      ])
-    })
-
-    it('When no labels file changes, Then no lone trigger is built', () => {
-      // Act
-      const result = loneLabelsTriggers([], NO_GROUPED, env)
-
-      // Assert
-      expect(result).toEqual([])
-    })
-
-    it('When the labels line belongs to a move group, Then no lone trigger is built', () => {
-      // Arrange
-      const lines = [`A\t${NEW_LABELS}`]
-
-      // Act
-      const result = loneLabelsTriggers(lines, new Set(lines), env)
-
-      // Assert
-      expect(result).toEqual([])
-    })
-
-    it('When the deleted labels file is ignored, Then no lone trigger is built for it', () => {
+    it('When the only labels file changed is a deleted one the ignore file covers, Then no trigger is built', () => {
       // Arrange
       const lines = [`D\t${OLD_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, {
-        ...env,
-        ignore: { keep: () => false },
-      })
+      const result = labelsTriggers(lines, ignoring(OLD_LABELS))
 
       // Assert
       expect(result).toEqual([])
     })
 
-    it('When the line is not a labels file, Then no trigger is built', () => {
+    it('When an ignored labels file is deleted and a kept one added, Then one labels trigger is built', () => {
+      // Arrange
+      const lines = [`D\t${OLD_LABELS}`, `A\t${NEW_LABELS}`]
+
+      // Act
+      const result = labelsTriggers(lines, ignoring(OLD_LABELS))
+
+      // Assert
+      expect(result).toEqual([LABELS_TRIGGER])
+    })
+
+    it('When no labels file is added or deleted, Then no trigger is built', () => {
       // Arrange
       const lines = ['A\tforce-app/classes/Some.cls', `M\t${NEW_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
-
-      // Assert
-      expect(result).toEqual([])
-    })
-
-    it('When the labels file lies outside its type directory, Then no trigger is built', () => {
-      // Arrange
-      const outside = 'force-app/main/CustomLabels.labels-meta.xml'
-      const labelsType = metadata.get(NEW_LABELS)
-      vi.spyOn(metadata, 'get').mockReturnValue(labelsType)
-      const lines = [`A\t${outside}`]
-
-      // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
+      const result = labelsTriggers(lines, env)
 
       // Assert
       expect(result).toEqual([])

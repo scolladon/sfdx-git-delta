@@ -55,29 +55,19 @@ export const hasLabelsFileChange = (
   metadata: MetadataRepository
 ): boolean => lines.some(isLabelsFileChange(metadata))
 
-const pathsOfType = (lines: readonly string[], type: string) =>
-  lines.filter(line => line.charAt(0) === type).map(pathOfLine)
-
-// A labels file added or deleted with no counterpart is no move, yet its
-// labels may have moved to or from another labels file, so all the labels
-// files are compared as one union.
-export const loneLabelsTriggers = (
+// A label name does not carry its file name, so a label can move between two
+// labels files no move check pairs: once a labels file is added or deleted,
+// all the labels files are compared as one union.
+export const labelsTriggers = (
   lines: readonly string[],
-  grouped: ReadonlySet<string>,
-  env: MoveEnv
-): readonly UnionTrigger[] => {
-  const lone = lines.filter(
-    line => !grouped.has(line) && isLabelsFileChange(env.metadata)(line)
+  { metadata, ignore }: MoveEnv
+): readonly UnionTrigger[] =>
+  lines.some(
+    line =>
+      isLabelsFileChange(metadata)(line) && isKept(pathOfLine(line), ignore)
   )
-  const deleted = pathsOfType(lone, DELETION).filter(path =>
-    isKept(path, env.ignore)
-  )
-  const roots = listingRoots(
-    { deletions: deleted, additions: pathsOfType(lone, ADDITION) },
-    env.metadata
-  )
-  return roots?.length ? [{ scope: LABELS_UNION_SCOPE, roots }] : []
-}
+    ? [{ scope: LABELS_UNION_SCOPE, roots: [] }]
+    : []
 
 export const toUnionTargets = (
   triggers: readonly UnionTrigger[]

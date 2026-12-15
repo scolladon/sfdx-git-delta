@@ -35,7 +35,7 @@ import type { DeferredDeletion } from './repoGitDiff.js'
 import { type RevisionSide, type RevisionView } from './revisionSide.js'
 import {
   hasLabelsFileChange,
-  loneLabelsTriggers,
+  labelsTriggers,
   toUnionTargets,
   triggersOf,
   type UnionTarget,
@@ -252,7 +252,7 @@ export default class PureMoveResolver {
         // A pure group holds no element-comparing probe, so it yields no
         // trigger.
         ...groups.flatMap(group => triggersOf(group, probes, env)),
-        ...loneLabelsTriggers(lines, new Set(groups.flatMap(linesOf)), env),
+        ...labelsTriggers(lines, env),
       ],
     }
   }

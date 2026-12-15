@@ -750,7 +750,7 @@ describe('PureMoveResolver', () => {
       )
     })
 
-    it('When the source deletion sits under the ignore file, Then no spec is built', async () => {
+    it('When the source deletion sits under the ignore file, Then the spec holds no base file', async () => {
       // Arrange
       arrangeLabels(labelsMove)
       mockKeep.mockImplementation(line => line !== `A\t${LABELS_OLD}`)
@@ -760,7 +760,15 @@ describe('PureMoveResolver', () => {
       await sut.resolve([`A\t${LABELS_NEW}`], [deletion(LABELS_OLD)])
 
       // Assert
-      expect(runUnion).not.toHaveBeenCalled()
+      expect(runUnion).toHaveBeenCalledTimes(1)
+      expect(runUnion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          additionBasePaths: [],
+          deletionBasePaths: [],
+          shieldPaths: [LABELS_NEW],
+          memberPaths: [LABELS_NEW],
+        })
+      )
     })
 
     it('When the deletion and the addition sit in different package directories, Then one spec covers both and the other pure group is still dropped', async () => {
