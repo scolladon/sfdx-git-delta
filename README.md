@@ -99,12 +99,13 @@ Have a look at this post on the Salesforce Developers Blog to dive into it: [Opt
 
 If you are not a Salesforce Architect or Developer, probably not, _sorry_.
 
-If you are a Technical Architect or Developer, then it’s a very useful tool for you, when meeting the 4 conditions below:
+If you are a Technical Architect or Developer, then it’s a very useful tool for you, when meeting the 5 conditions below:
 
 1. Your Salesforce project uses a git repo as the source of truth.
 2. You use the Source (DX) format in the repo.
 3. Your metadata is unmanaged (in other words, you are not building a managed or unlocked package).
-4. Your repository is deployable at both `--from` and `--to`. A state that cannot be deployed (for example, two files declaring the same component in one package directory) gives an unspecified delta.
+4. Your repository is deployable at both `--from` and `--to`. A state that cannot be deployed gives an unspecified delta.
+5. Every component is defined once in your repository, at both `--from` and `--to`: a class, a field or a label has one definition, whatever the package directory. Two definitions of the same component give an unspecified delta, unless `--ignore-file [-i]` covers one of them (see [Exclude some metadata only from destructiveChanges.xml](#exclude-some-metadata-only-from-destructivechangesxml)). An object with its fields in several directories, or labels split over several `CustomLabels` files, is fine: each field and each label is still defined once.
 
 SGD is designed to be part of a CI/CD pipeline (Jenkins, Bitbucket Pipelines, GitLab CI, GitHub Actions, Azure DevOps...) that handles the deployment of the sources to the Salesforce org(s).
 
