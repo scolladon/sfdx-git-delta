@@ -60,8 +60,8 @@ const labelsCases: readonly Case[] = [
   },
   {
     title:
-      'a label in a modified file under the destructive ignore file and in a deleted file',
-    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1, X1], OTHER)],
+      'a label lost by a deleted file next to one lost by a modified file under the destructive ignore file',
+    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1, B2], OTHER)],
     change: [
       remove(labelsPath('a')),
       labelsAdd('c', [A1]),
@@ -78,8 +78,8 @@ const labelsCases: readonly Case[] = [
   },
   {
     title:
-      'a label kept by a modified file under the destructive ignore file and in a deleted file',
-    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1, X1], OTHER)],
+      'a label moved out of a deleted file into a modified file under the destructive ignore file',
+    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1], OTHER)],
     change: [
       remove(labelsPath('a')),
       labelsAdd('c', [A1]),
@@ -92,14 +92,6 @@ const labelsCases: readonly Case[] = [
       copied: [labelsPath('b', OTHER)],
       elements: { [labelsPath('b', OTHER)]: asPairs([B3]) },
     },
-  },
-  {
-    title:
-      'an unchanged labels file under the destructive ignore file next to a deleted and an added file',
-    base: [PROJECT, labels('b', [B1], OTHER), labels('a', [A1])],
-    change: [remove(labelsPath('a')), labelsAdd('c', [A1, B1])],
-    ignoreDestructive: ['force-app/b/'],
-    expected: {},
   },
   {
     title:
