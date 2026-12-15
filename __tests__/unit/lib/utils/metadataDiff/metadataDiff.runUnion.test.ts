@@ -335,8 +335,28 @@ describe('MetadataDiff.runUnion', () => {
     // Assert
     await expect(act).rejects.toMatchObject({
       name: 'ShieldReadError',
-      path: 'member.xml',
+      files: [{ path: 'member.xml' }],
     })
+  })
+
+  it('Given two unreadable shield files whose reads end in reverse order, When runUnion runs, Then it rejects once and names both in path order', async () => {
+    // Arrange
+    mockGetStringContent.mockImplementation(async ({ path }) => {
+      if (path === 'base.xml') return labelsFile(label('A1'))
+      if (path === 'member.xml') await new Promise(setImmediate)
+      throw new Error(`no ${path}`)
+    })
+    const sut = new MetadataDiff(work.config, inFileAttributes, reader)
+
+    // Act
+    const act = sut.runUnion(
+      input({ shieldPaths: ['member.xml', 'shield.xml'] })
+    )
+
+    // Assert
+    await expect(act).rejects.toThrow(
+      'member.xml: no member.xml, shield.xml: no shield.xml'
+    )
   })
 
   it('Given no shield file, When runUnion runs, Then it returns no outcome', async () => {

@@ -26,7 +26,11 @@ import {
   listUnionCandidates,
   type UnionListing,
 } from './containerUnion.js'
-import { getErrorMessage, ShieldReadError } from './errorUtils.js'
+import {
+  getErrorMessage,
+  ShieldReadError,
+  type UnreadableFile,
+} from './errorUtils.js'
 import { log } from './LoggingDecorator.js'
 import { Logger, lazy } from './LoggingService.js'
 import MetadataDiff, { type DiffOutcome } from './metadataDiff/index.js'
@@ -45,9 +49,9 @@ export type MoveResolution = Readonly<{
   lines: readonly string[]
   unions: UnionOutcomes
   skipCause: string | undefined
-  // Files that stopped a union and that no handler reads, so that nothing
-  // else reports them.
-  unreadableShields: readonly string[]
+  // Files that stopped a union and that the diff does not hand to a handler,
+  // which would report them.
+  unreadableShields: readonly UnreadableFile[]
 }>
 
 export type MovePorts = Pick<GitAdapter, 'getBlobIds'>
@@ -67,7 +71,7 @@ type JudgementInput = Readonly<{
 type UnionResult = Readonly<{
   outcomes: ReadonlyMap<string, DiffOutcome>
   dropped: ReadonlySet<string>
-  unreadableShields: readonly string[]
+  unreadableShields: readonly UnreadableFile[]
 }>
 
 type DiffContext = Readonly<{
@@ -98,9 +102,9 @@ const unresolved = (
 const unreadableShieldsOf = (
   error: unknown,
   memberPaths: readonly string[]
-): readonly string[] =>
-  error instanceof ShieldReadError && !memberPaths.includes(error.path)
-    ? [error.path]
+): readonly UnreadableFile[] =>
+  error instanceof ShieldReadError
+    ? error.files.filter(({ path }) => !memberPaths.includes(path))
     : []
 
 const linesOf = (group: MoveGroup): readonly string[] => [

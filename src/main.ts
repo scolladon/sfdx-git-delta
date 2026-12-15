@@ -11,6 +11,7 @@ import type { Work } from './types/work.js'
 import ChangeSet from './utils/changeSet.js'
 import { assembleChanges } from './utils/changesAssembly.js'
 import ConfigValidator from './utils/configValidator.js'
+import { wrapError } from './utils/errorUtils.js'
 import { Logger, lazy } from './utils/LoggingService.js'
 import { MessageService } from './utils/MessageService.js'
 import { sanitizeForMessage } from './utils/messageSanitizer.js'
@@ -221,15 +222,15 @@ export default async (configInput: ConfigInput): Promise<Work> => {
             ),
           ]
 
-    const unreadableShieldWarnings = unreadableShields.map(
-      path =>
-        new Error(
-          messages.getMessage('warning.MalformedXML', [
-            sanitizeForMessage(path),
-            sanitizeForMessage(requestedFrom),
-            sanitizeForMessage(requestedTo),
-          ])
-        )
+    const unreadableShieldWarnings = unreadableShields.map(({ path, cause }) =>
+      wrapError(
+        messages.getMessage('warning.MalformedXML', [
+          sanitizeForMessage(path),
+          sanitizeForMessage(requestedFrom),
+          sanitizeForMessage(requestedTo),
+        ]),
+        cause
+      )
     )
 
     const work: Work = {

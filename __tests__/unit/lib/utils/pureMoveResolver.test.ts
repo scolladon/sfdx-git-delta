@@ -888,37 +888,25 @@ describe('PureMoveResolver', () => {
       expect(result.unreadableShields).toEqual([])
     })
 
-    it.each([
-      {
-        title: 'a file the diff does not add or modify',
-        path: 'ignored/CustomLabels.labels',
-        reported: ['ignored/CustomLabels.labels'],
-      },
-      {
-        title: 'an added file, which its handler reports',
-        path: LABELS_NEW,
-        reported: [],
-      },
-    ])(
-      'When runUnion cannot read $title, Then the files to report are $reported',
-      async ({ path, reported }) => {
-        // Arrange
-        arrangeLabels(labelsMove)
-        runUnion.mockRejectedValue(
-          new ShieldReadError(path, new Error('malformed'))
-        )
-        const sut = newSut()
+    it('When runUnion cannot read an added file and an ignored one, Then only the ignored one is reported, with its cause', async () => {
+      // Arrange
+      arrangeLabels(labelsMove)
+      const cause = new Error('malformed')
+      const ignored = { path: 'ignored/CustomLabels.labels', cause }
+      runUnion.mockRejectedValue(
+        new ShieldReadError([{ path: LABELS_NEW, cause }, ignored])
+      )
+      const sut = newSut()
 
-        // Act
-        const result = await sut.resolve(
-          [`A\t${LABELS_NEW}`],
-          [deletion(LABELS_OLD)]
-        )
+      // Act
+      const result = await sut.resolve(
+        [`A\t${LABELS_NEW}`],
+        [deletion(LABELS_OLD)]
+      )
 
-        // Assert
-        expect(result.unreadableShields).toEqual(reported)
-      }
-    )
+      // Assert
+      expect(result.unreadableShields).toEqual([ignored])
+    })
 
     describe('Given a labels file added with no cancelled deletion', () => {
       it('When resolve runs, Then the view loads and runUnion receives one labels spec', async () => {

@@ -1087,13 +1087,14 @@ describe('external library inclusion', () => {
       ])
     })
 
-    it('Given the resolver could not read a file no handler reads, When sgd runs, Then a warning naming it and both revisions is pushed', async () => {
+    it('Given the resolver could not read a file the diff does not hold, When sgd runs, Then a warning naming it and both revisions carries the cause', async () => {
       // Arrange
+      const cause = new Error('malformed')
       mockResolve.mockResolvedValueOnce({
         lines: [],
         unions: NO_UNIONS,
         skipCause: undefined,
-        unreadableShields: ['ignored/CustomLabels.labels'],
+        unreadableShields: [{ path: 'ignored/CustomLabels.labels', cause }],
       })
       const sut = MOVE_CONFIG
 
@@ -1104,6 +1105,7 @@ describe('external library inclusion', () => {
       expect(result.warnings.map(w => w.message)).toEqual([
         'warning.MalformedXML:ignored/CustomLabels.labels,HEAD~1,HEAD',
       ])
+      expect(result.warnings[0]?.cause).toBe(cause)
     })
 
     it('Given the resolver did not skip the check, When sgd runs, Then no such warning is pushed', async () => {
