@@ -53,7 +53,7 @@
     "@salesforce/sf-plugins-core": "13.0.14",
     "@salesforce/source-deploy-retrieve": "13.17.0",
     "@scolladon/tsgit": "6.0.0",
-    "ignore": "7.0.17",
+    "ignore": "7.0.18",
     "txml": "6.0.4",
     "zod": "4.6.7"
   },
