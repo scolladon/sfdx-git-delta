@@ -347,6 +347,31 @@ const labelsCases: readonly Case[] = [
       destructive: labelMembers(['L2']),
     },
   },
+  {
+    title: 'the only labels file of a package directory deleted',
+    base: [PROJECT, labels('a', [L1, L2])],
+    change: [remove(labelsPath('a'))],
+    expected: {
+      changes: ['delete:CustomLabel:L1', 'delete:CustomLabel:L2'],
+      destructive: labelMembers(['L1', 'L2']),
+    },
+  },
+  {
+    title: 'one of two labels files deleted while the other is unchanged',
+    base: [PROJECT, labels('a', [L1]), labels('b', [L2])],
+    change: [remove(labelsPath('b'))],
+    expected: {
+      changes: ['delete:CustomLabel:L2'],
+      destructive: labelMembers(['L2']),
+    },
+  },
+  {
+    title:
+      'a labels file deleted while its label moves unchanged to a modified labels file',
+    base: [PROJECT, labels('a', [L1]), labels('b', [L2])],
+    change: [remove(labelsPath('a')), labelsAdd('b', [L1, L2])],
+    expected: {},
+  },
 ]
 
 describe.each(labelsCases)(

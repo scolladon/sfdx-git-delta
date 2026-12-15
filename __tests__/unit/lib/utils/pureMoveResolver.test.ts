@@ -993,6 +993,22 @@ describe('PureMoveResolver', () => {
       })
     })
 
+    describe('Given a labels file deleted with no cancelled deletion and no labels file of its entry added or modified', () => {
+      it('When resolve runs, Then the deletion line is kept and no union runs', async () => {
+        // Arrange
+        arrangeLabels({ from: { [LABELS_OLD]: 'a1' }, to: {} })
+        const deletedLine = `D\t${LABELS_OLD}`
+        const sut = newSut()
+
+        // Act
+        const result = await sut.resolve([deletedLine], [])
+
+        // Assert
+        expect(result.lines).toEqual([deletedLine])
+        expect(runUnion).not.toHaveBeenCalled()
+      })
+    })
+
     describe('Given a labels file only modified with no cancelled deletion', () => {
       it('When resolve runs, Then no git port is touched and no union runs', async () => {
         // Arrange

@@ -336,6 +336,8 @@ export default class PureMoveResolver {
     context: DiffContext
   ): Promise<UnionResult> {
     const spec = this.specOf(target, context)
+    // No member carries an outcome, so no deletion may be dropped either.
+    if (spec.memberPaths.length === 0) return NO_RESULT
     // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     const label = `${target.scope} in ${String(target.entry)}`
     try {
