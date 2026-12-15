@@ -253,14 +253,18 @@ export class StreamingDiff {
     existing.push(element)
   }
 
+  private retainSubType(subType: string, elements: XmlContent[]): void {
+    // Stryker disable next-line ConditionalExpression -- equivalent for the flip to true: it only fills prunedBySubType under generateDelta=false, which is unobservable because buildWriter returns undefined first; the flip to false is killed by the pruned-XML assertions of streamingDiff.test.ts
+    if (this.generateDelta) this.prunedBySubType.set(subType, elements)
+  }
+
   private drainArrays(): void {
     for (const [subType, toArr] of this.passTwo.toArrays.entries()) {
       // Stryker disable next-line ArrayDeclaration -- equivalent: toArr comes from appendBounded so it is never empty, and an injected default never deep-equals it, so the change-detected outcome is identical
       const fromArr = this.passOne.fromArrays.get(subType) ?? []
       if (!deepEqualJson(fromArr, toArr)) {
         this.hasSurvivingChange = true
-        // Stryker disable next-line ConditionalExpression -- equivalent for the flip to true: it only fills prunedBySubType under generateDelta=false, which is unobservable because buildWriter returns undefined first; the flip to false is killed by the pruned-XML assertions of streamingDiff.test.ts
-        if (this.generateDelta) this.prunedBySubType.set(subType, toArr)
+        this.retainSubType(subType, toArr)
       }
     }
   }
@@ -278,8 +282,7 @@ export class StreamingDiff {
       }
       if (retained.length > 0) {
         this.hasSurvivingChange = true
-        // Stryker disable next-line ConditionalExpression -- equivalent for the flip to true: it only fills prunedBySubType under generateDelta=false, which is unobservable because buildWriter returns undefined first; the flip to false is killed by the pruned-XML assertions of streamingDiff.test.ts
-        if (this.generateDelta) this.prunedBySubType.set(subType, retained)
+        this.retainSubType(subType, retained)
       }
     }
   }
@@ -299,15 +302,12 @@ export class StreamingDiff {
       // alongside whichever children changed, otherwise the emitted XML is
       // not deployable — so retention is unconditional even when the bucket
       // content is byte-identical.
-      // Stryker disable next-line ConditionalExpression -- equivalent for the flip to true: it only fills prunedBySubType under generateDelta=false, which is unobservable because buildWriter returns undefined first; the flip to false is killed by the pruned-XML assertions of streamingDiff.test.ts
-      if (this.generateDelta) this.prunedBySubType.set(subType, toArr)
+      this.retainSubType(subType, toArr)
     }
   }
 
   private drainDeletions(): void {
     for (const { attribute, elements } of this.passOne.fromKeyed.values()) {
-      // Stryker disable next-line ConditionalExpression -- equivalent for the flip to false: with size===0 the inner for-of iterates nothing, so the continue is a fast path with no observable effect; the flip to true is killed by the deletion tests of streamingDiff.test.ts
-      if (elements.size === 0) continue
       if (attribute.excluded) continue
       for (const element of elements.values()) {
         this.recordDeleted(attribute, element[attribute.key] as string)
