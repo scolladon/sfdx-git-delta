@@ -1,9 +1,12 @@
 'use strict'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import type { ConfigInput } from '../../src/types/config'
 import { FIXTURE_HOOK_BUDGET_MS } from '../__utils__/gitFixtureRepo'
+import { createTempDir } from '../__utils__/gitTestHarness'
 import {
   add,
   CLASS_BODY_CHANGED,
@@ -144,5 +147,85 @@ describe('Given two calls in one process', () => {
       classPath('Aaa'),
       `${classPath('Aaa')}-meta.xml`,
     ])
+  })
+})
+
+const widgetXml = (parts: readonly string[]): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<Widget xmlns="http://soap.sforce.com/2006/04/metadata">\n${parts
+    .map(
+      part =>
+        `    <widgetParts>\n        <fullName>${part}</fullName>\n    </widgetParts>\n`
+    )
+    .join('')}</Widget>\n`
+
+const WIDGET_REGISTRY = JSON.stringify([
+  {
+    directoryName: 'widgets',
+    inFolder: false,
+    metaFile: false,
+    suffix: 'widget',
+    xmlName: 'Widget',
+    childXmlNames: ['WidgetPart'],
+  },
+  {
+    directoryName: '',
+    inFolder: false,
+    metaFile: false,
+    xmlName: 'WidgetPart',
+    parentXmlName: 'Widget',
+    xmlTag: 'widgetParts',
+    key: 'fullName',
+  },
+])
+
+describe('Given a type only an additional registry defines', () => {
+  const widgetPath = `${DEFAULT_ROOT}/widgets/One.widget-meta.xml`
+  let refs: ScenarioRefs
+  let registryDir: string
+  let overrides: Partial<ConfigInput>
+
+  // P1 stays, P2 is deleted, P3 is added.
+  beforeAll(async () => {
+    refs = build(
+      'additional registry',
+      [
+        file(PROJECT_FILE, projectJson(['force-app'])),
+        file(widgetPath, widgetXml(['P1', 'P2'])),
+      ],
+      [add(widgetPath, widgetXml(['P1', 'P3']))]
+    )
+    registryDir = await createTempDir('sgd-two-calls-registry-')
+    const path = join(registryDir, 'registry.json')
+    await writeFile(path, WIDGET_REGISTRY)
+    overrides = { additionalMetadataRegistryPath: path }
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  afterAll(async () => {
+    await rm(registryDir, { recursive: true, force: true })
+  })
+
+  it('When the first call has no additional registry, Then the second one still compares its in-file elements', async () => {
+    // Arrange
+    await outcomeOf({ refs })
+
+    // Act
+    const result = await outcomeOf({ refs, overrides })
+
+    // Assert
+    expect(manifestsOf(result)).toEqual({
+      pkg: ['Widget:One', 'WidgetPart:One.P3'],
+      destructive: ['WidgetPart:One.P2'],
+    })
+  })
+
+  it('When only the first call has the additional registry, Then the second one ignores the type', async () => {
+    // Arrange
+    await outcomeOf({ refs, overrides })
+
+    // Act
+    const result = await outcomeOf({ refs })
+
+    // Assert
+    expect(manifestsOf(result)).toEqual({ pkg: [], destructive: [] })
   })
 })

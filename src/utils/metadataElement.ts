@@ -143,7 +143,7 @@ export class MetadataElement {
     return this.metadataRepo.getByXmlName(this.metadataDef.parentXmlName)
   }
 
-  getSharedFolderMetadata(): Map<string, string> {
+  getSharedFolderMetadata(): ReadonlyMap<string, string> {
     return getSharedFolderMetadata(this.metadataRepo)
   }
 

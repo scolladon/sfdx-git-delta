@@ -81,6 +81,7 @@ beforeAll(async () => {
 })
 const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
   getContext({
+    metadata: globalMetadata,
     patterns: getPatterns({ ignore: stubHelper({ keep: mockKeep }) }),
     ...overrides,
   })

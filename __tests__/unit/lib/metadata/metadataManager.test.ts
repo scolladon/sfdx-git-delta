@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MetadataRepositoryImpl } from '../../../../src/metadata/MetadataRepositoryImpl'
 import {
   getDefinition,
@@ -6,7 +6,6 @@ import {
   getLatestSupportedVersion,
   getSharedFolderMetadata,
   isPackable,
-  resetMetadataCache,
 } from '../../../../src/metadata/metadataManager'
 import { SDRMetadataAdapter } from '../../../../src/metadata/sdrMetadataAdapter'
 
@@ -14,60 +13,76 @@ import type { Metadata } from '../../../../src/types/metadata'
 import * as fsUtils from '../../../../src/utils/fsUtils'
 
 describe('Given metadata definitions', () => {
-  beforeEach(() => {
-    resetMetadataCache()
-  })
-
-  describe('resetMetadataCache', () => {
-    it('When called, Then subsequent getInFileAttributes call recomputes from scratch', async () => {
-      // Arrange — populate the cache via getInFileAttributes, then reset.
-      const metadata = new MetadataRepositoryImpl([
-        {
-          directoryName: 'workflows.alerts',
-          inFolder: false,
-          metaFile: false,
-          xmlName: 'WorkflowAlert',
-          xmlTag: 'alerts',
-          key: 'fullName',
-        },
-      ])
-      const firstResult = getInFileAttributes(metadata)
-      // Verify cache is populated (same reference returned on second call)
-      expect(getInFileAttributes(metadata)).toBe(firstResult)
-
-      // Act
-      resetMetadataCache()
-
-      // Assert — after reset the function must recompute, producing a new Map
-      // object (different reference), proving the cache was cleared.
-      const afterReset = getInFileAttributes(metadata)
-      expect(afterReset).not.toBe(firstResult)
-      // Content must still be correct
-      expect(afterReset.has('alerts')).toBe(true)
+  describe('Given two registries', () => {
+    const inFileType = (xmlTag: string, excluded: boolean): Metadata => ({
+      directoryName: '',
+      inFolder: false,
+      metaFile: false,
+      xmlName: 'WidgetPart',
+      xmlTag,
+      key: 'fullName',
+      excluded,
     })
+    const sharedFolderType = (suffix: string): Metadata =>
+      ({
+        directoryName: 'discovery',
+        inFolder: false,
+        metaFile: true,
+        content: [{ suffix, xmlName: 'DiscoveryAIModel' }],
+      }) as Metadata
 
-    it('When called, Then subsequent getSharedFolderMetadata call recomputes from scratch', async () => {
+    it('When their in-file attributes are read in turn, Then each answers its own, always the same map', () => {
       // Arrange
-      const metadata = new MetadataRepositoryImpl([
-        {
-          directoryName: 'discovery',
-          inFolder: false,
-          metaFile: true,
-          content: [{ suffix: 'model', xmlName: 'DiscoveryAIModel' }],
-        } as unknown as import('../../../../src/types/metadata').Metadata,
-      ])
-      const firstResult = getSharedFolderMetadata(metadata)
-      expect(getSharedFolderMetadata(metadata)).toBe(firstResult)
+      const first = new MetadataRepositoryImpl([inFileType('parts', false)])
+      const second = new MetadataRepositoryImpl([inFileType('pieces', false)])
+      const sut = getInFileAttributes
 
       // Act
-      resetMetadataCache()
+      const result = [first, second, first].map(sut)
 
       // Assert
-      const afterReset = getSharedFolderMetadata(metadata)
-      expect(afterReset).not.toBe(firstResult)
-      expect((afterReset as Map<string, string>).get('model')).toBe(
-        'DiscoveryAIModel'
+      expect(result.map(attributes => [...attributes.keys()])).toEqual([
+        ['parts'],
+        ['pieces'],
+        ['parts'],
+      ])
+      expect(result[2]).toBe(result[0])
+    })
+
+    it('When their shared folder types are read in turn, Then each answers its own, always the same map', () => {
+      // Arrange
+      const first = new MetadataRepositoryImpl([
+        sharedFolderType('model'),
+        inFileType('parts', false),
+      ])
+      const second = new MetadataRepositoryImpl([sharedFolderType('goal')])
+      const sut = getSharedFolderMetadata
+
+      // Act
+      const result = [first, second, first].map(sut)
+
+      // Assert
+      expect(result.map(types => [...types.keys()])).toEqual([
+        ['model'],
+        ['goal'],
+        ['model'],
+      ])
+      expect(result[2]).toBe(result[0])
+    })
+
+    it('When they disagree on an excluded type, Then each decides whether it is packable', () => {
+      // Arrange
+      const packing = new MetadataRepositoryImpl([inFileType('parts', false)])
+      const excluding = new MetadataRepositoryImpl([inFileType('parts', true)])
+      const sut = isPackable
+
+      // Act
+      const result = [packing, excluding, packing].map(metadata =>
+        sut(metadata, 'WidgetPart')
       )
+
+      // Assert
+      expect(result).toEqual([true, false, true])
     })
   })
 
@@ -275,11 +290,11 @@ describe('Given metadata definitions', () => {
 
     // Assert
     expect([...sut.keys()]).toEqual(['alerts'])
-    expect(isPackable('Translations')).toBe(true)
+    expect(isPackable(metadata, 'Translations')).toBe(true)
   })
 
   it('isPackable', () => {
-    // Arrange - populate the cache with test metadata
+    // Arrange
     const metadata = new MetadataRepositoryImpl([
       {
         directoryName: 'workflows.alerts',
@@ -299,12 +314,10 @@ describe('Given metadata definitions', () => {
         excluded: true,
       },
     ])
-    getInFileAttributes(metadata)
-
     // Act & Assert
-    expect(isPackable('WorkflowAlert')).toBe(true)
-    expect(isPackable('Excluded')).toBe(false)
-    expect(isPackable('Unknown')).toBe(true)
+    expect(isPackable(metadata, 'WorkflowAlert')).toBe(true)
+    expect(isPackable(metadata, 'Excluded')).toBe(false)
+    expect(isPackable(metadata, 'Unknown')).toBe(true)
   })
 
   it('getDefinition with additional registry', async () => {

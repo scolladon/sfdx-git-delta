@@ -136,7 +136,7 @@ export default class InFileHandler extends StandardHandler {
     entries: { type: string; member: string }[]
   ): void {
     for (const { type, member } of entries) {
-      if (isPackable(type)) {
+      if (isPackable(this.ctx.metadata, type)) {
         elements.push({
           target,
           type,

@@ -5,7 +5,6 @@ import {
   type BaseMetadata,
   type Metadata,
   MetadataArraySchema,
-  type SharedFolderMetadata,
 } from '../schemas/metadata.js'
 import type { Config } from '../types/config.js'
 import type { InFileAttribute, InFileAttributes } from '../types/metadata.js'
@@ -16,17 +15,6 @@ import { MetadataRepository } from './MetadataRepository.js'
 import { MetadataRepositoryImpl } from './MetadataRepositoryImpl.js'
 import { MetadataDefinitionMerger } from './metadataDefinitionMerger.js'
 import { SDRMetadataAdapter } from './sdrMetadataAdapter.js'
-
-let inFileMetadata = new Map<string, InFileAttribute>()
-let sharedFolderMetadata = new Map<string, string>()
-let packableByXmlName = new Map<string, boolean>()
-
-// For testing - clears the cached metadata maps
-export const resetMetadataCache = (): void => {
-  inFileMetadata = new Map()
-  sharedFolderMetadata = new Map()
-  packableByXmlName = new Map()
-}
 
 export const getLatestSupportedVersion = async () => {
   return parseInt(await SDRMetadataAdapter.getLatestApiVersion(), 10)
@@ -89,46 +77,72 @@ export const getDefinition = async (
   return metadataRepository
 }
 
-export const isPackable = (type: string) =>
-  packableByXmlName.get(type) !== false
-
 const granularExcludedTypes = new Set([
   'Translations',
   'StandardValueSetTranslation',
   'GlobalValueSetTranslation',
 ])
 
-export const getInFileAttributes = (
+type RegistryIndexes = Readonly<{
+  inFile: InFileAttributes
+  packable: ReadonlyMap<string, boolean>
+  sharedFolder: ReadonlyMap<string, string>
+}>
+
+const isExcludedFromPackage = (meta: Metadata): boolean =>
+  // Stryker disable next-line StringLiteral -- equivalent: type narrow; Set<string>.has needs a string and no member of granularExcludedTypes is a fallback text, so the fallback and undefined both miss the set
+  granularExcludedTypes.has(meta.parentXmlName || '') ||
+  granularExcludedTypes.has(meta.xmlName!) ||
+  !!meta.excluded
+
+const indexInFile = (
   metadata: MetadataRepository
-): InFileAttributes => {
-  if (inFileMetadata.size) return inFileMetadata
+): Pick<RegistryIndexes, 'inFile' | 'packable'> => {
+  const inFile = new Map<string, InFileAttribute>()
+  const packable = new Map<string, boolean>()
   for (const meta of metadata.values()) {
     if (!meta.xmlTag || !meta.xmlName) continue
-    const isExcluded =
-      // Stryker disable next-line StringLiteral -- equivalent: type narrow; Set<string>.has needs a string and no member of granularExcludedTypes is a fallback text, so the fallback and undefined both miss the set
-      granularExcludedTypes.has(meta.parentXmlName || '') ||
-      granularExcludedTypes.has(meta.xmlName) ||
-      !!meta.excluded
-    const entry: InFileAttribute = {
-      xmlName: meta.xmlName,
-      key: meta.key,
-      excluded: isExcluded,
-    }
-    inFileMetadata.set(meta.xmlTag, entry)
-    packableByXmlName.set(meta.xmlName, !isExcluded)
+    const excluded = isExcludedFromPackage(meta)
+    inFile.set(meta.xmlTag, { xmlName: meta.xmlName, key: meta.key, excluded })
+    packable.set(meta.xmlName, !excluded)
   }
-  return inFileMetadata
+  return { inFile, packable }
 }
 
-export const getSharedFolderMetadata = (metadata: MetadataRepository) =>
-  sharedFolderMetadata.size
-    ? sharedFolderMetadata
-    : metadata
-        .values()
-        .filter((meta: Metadata) => meta.content)
-        .flatMap((elem: SharedFolderMetadata): BaseMetadata[] => elem.content!)
-        .reduce(
-          (acc: Map<string, string>, val: BaseMetadata) =>
-            acc.set(val!.suffix!, val!.xmlName!),
-          sharedFolderMetadata
-        )
+const indexSharedFolder = (
+  metadata: MetadataRepository
+): ReadonlyMap<string, string> =>
+  new Map(
+    metadata
+      .values()
+      .flatMap(({ content }): BaseMetadata[] => content ?? [])
+      .map(({ suffix, xmlName }) => [suffix!, xmlName!] as const)
+  )
+
+// Derived from one registry and dropped with it: a later run in the same
+// process may define other types.
+const indexesByRegistry = new WeakMap<MetadataRepository, RegistryIndexes>()
+
+const indexesOf = (metadata: MetadataRepository): RegistryIndexes => {
+  const known = indexesByRegistry.get(metadata)
+  if (known) return known
+  const built: RegistryIndexes = {
+    ...indexInFile(metadata),
+    sharedFolder: indexSharedFolder(metadata),
+  }
+  indexesByRegistry.set(metadata, built)
+  return built
+}
+
+export const isPackable = (
+  metadata: MetadataRepository,
+  type: string
+): boolean => indexesOf(metadata).packable.get(type) !== false
+
+export const getInFileAttributes = (
+  metadata: MetadataRepository
+): InFileAttributes => indexesOf(metadata).inFile
+
+export const getSharedFolderMetadata = (
+  metadata: MetadataRepository
+): ReadonlyMap<string, string> => indexesOf(metadata).sharedFolder
