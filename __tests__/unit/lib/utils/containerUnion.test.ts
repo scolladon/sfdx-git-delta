@@ -13,7 +13,6 @@ import {
   type UnionSpecInput,
   unionScopeOf,
 } from '../../../../src/utils/containerUnion'
-import { SfdxProject } from '../../../../src/utils/sfdxProject'
 
 const OBJECT_ID = ObjectId.from('a'.repeat(40))
 const LABELS = 'force-app/a/labels/CustomLabels.labels-meta.xml'
@@ -80,47 +79,42 @@ describe('Given containerUnion path rules', () => {
   })
 
   describe('buildUnionSpec', () => {
-    const PROJECT = SfdxProject.parse(
-      JSON.stringify({
-        packageDirectories: [{ path: 'force-app' }, { path: 'other-app' }],
-      })
-    )
-    const ENTRY = 'force-app'
     const IN_A = 'force-app/a/labels/CustomLabels.labels-meta.xml'
     const IN_B = 'force-app/b/labels/Other.labels-meta.xml'
-    const IN_OTHER_ENTRY = 'other-app/x/labels/CustomLabels.labels-meta.xml'
+    const IN_OTHER_APP = 'other-app/x/labels/CustomLabels.labels-meta.xml'
     const OUT_OF_SOURCE = 'force-app/z/labels/CustomLabels.labels-meta.xml'
     const SOURCE = ['force-app/a', 'force-app/b', 'other-app']
     const sideOf = (paths: readonly string[]) => ({
-      project: PROJECT,
       blobIds: new Map(paths.map(path => [path, OBJECT_ID])),
     })
 
     const specOf = (overrides: Partial<UnionSpecInput> = {}) => {
       const input: UnionSpecInput = {
         scope: LABELS_UNION_SCOPE,
-        entry: ENTRY,
         listingRoots: [],
         metadata,
         source: SOURCE,
         ignore: { keep: () => true },
-        from: sideOf([IN_A, IN_B, IN_OTHER_ENTRY, OUT_OF_SOURCE, CLASS]),
-        to: sideOf([IN_A, IN_B, IN_OTHER_ENTRY, OUT_OF_SOURCE]),
+        from: sideOf([IN_A, IN_B, OUT_OF_SOURCE, CLASS]),
+        to: sideOf([IN_A, IN_B, OUT_OF_SOURCE]),
         lines: [],
         ...overrides,
       }
       return buildUnionSpec(input, listUnionCandidates(input, [input]))
     }
 
-    it('When labels sit in two directories of one entry, Then both are bases and shields and other entries and out-of-source files are excluded', () => {
+    it('When labels sit in several directories, Then all are bases and shields and out-of-source files are excluded', () => {
+      // Arrange
+      const paths = [IN_A, IN_B, IN_OTHER_APP, OUT_OF_SOURCE]
+
       // Act
-      const result = specOf()
+      const result = specOf({ from: sideOf(paths), to: sideOf(paths) })
 
       // Assert
       expect(result).toEqual({
-        additionBasePaths: [IN_A, IN_B],
-        deletionBasePaths: [IN_A, IN_B],
-        shieldPaths: [IN_A, IN_B],
+        additionBasePaths: [IN_A, IN_B, IN_OTHER_APP],
+        deletionBasePaths: [IN_A, IN_B, IN_OTHER_APP],
+        shieldPaths: [IN_A, IN_B, IN_OTHER_APP],
         memberPaths: [],
         droppedDeletions: [],
       })
@@ -167,24 +161,6 @@ describe('Given containerUnion path rules', () => {
       }
     )
 
-    it('When an unchanged from file sits in another package directory at --to, Then it joins neither base', () => {
-      // Arrange
-      const movedEntries = SfdxProject.parse(
-        JSON.stringify({
-          packageDirectories: [{ path: 'force-app/a' }, { path: 'force-app' }],
-        })
-      )
-
-      // Act
-      const result = specOf({
-        to: { ...sideOf([IN_A, IN_B]), project: movedEntries },
-      })
-
-      // Assert
-      expect(result.additionBasePaths).toEqual([IN_B])
-      expect(result.deletionBasePaths).toEqual([IN_B])
-    })
-
     it('When a to file is ignored, Then it stays a shield but is no member', () => {
       // Act
       const result = specOf({
@@ -228,7 +204,7 @@ describe('Given containerUnion path rules', () => {
     it('When a D line targets a base file, Then it is dropped; a D line of a non-base file is not', () => {
       // Act
       const result = specOf({
-        lines: [`D\t${IN_A}`, `D\t${IN_OTHER_ENTRY}`],
+        lines: [`D\t${IN_A}`, `D\t${OUT_OF_SOURCE}`],
       })
 
       // Assert
@@ -266,30 +242,19 @@ describe('Given containerUnion path rules', () => {
       expect(result.additionBasePaths).toEqual([])
     })
 
-    it.each([
-      ['no file of the scope', []],
-      ['no file in the entry', [IN_A]],
-    ])(
-      'When the listing holds %s for the entry, Then the spec is empty',
-      (_title, paths) => {
-        // Act
-        const result = specOf({
-          entry: 'other-app',
-          from: sideOf(paths),
-          to: sideOf(paths),
-        })
+    it('When the listing holds no file of the scope, Then the spec is empty', () => {
+      // Act
+      const result = specOf({ from: sideOf([]), to: sideOf([]) })
 
-        // Assert
-        expect(result.shieldPaths).toEqual([])
-        expect(result.additionBasePaths).toEqual([])
-      }
-    )
+      // Assert
+      expect(result.shieldPaths).toEqual([])
+      expect(result.additionBasePaths).toEqual([])
+    })
 
     it('When a file sits outside the listing roots of every target, Then it is not listed', () => {
       // Arrange
       const input: UnionSpecInput = {
         scope: LABELS_UNION_SCOPE,
-        entry: ENTRY,
         listingRoots: [],
         metadata,
         source: SOURCE,
@@ -315,7 +280,6 @@ describe('Given containerUnion path rules', () => {
       const scope = unionScopeOf(mine, metadata)
       const input: UnionSpecInput = {
         scope,
-        entry: ENTRY,
         listingRoots: ['force-app/a/workflows'],
         metadata,
         source: SOURCE,

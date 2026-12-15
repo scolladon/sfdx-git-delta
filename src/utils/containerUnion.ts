@@ -9,13 +9,7 @@ import { comparisonName } from './comparisonName.js'
 import { additionLineOf, lineOf, pathOfLine } from './gitLine.js'
 import type { IgnoreHelper } from './ignoreHelper.js'
 import type { UnionDiffInput } from './metadataDiff/index.js'
-import {
-  entryOf,
-  groupBy,
-  groupByEntry,
-  type RevisionSide,
-} from './revisionSide.js'
-import type { PackageDirectoryKey } from './sfdxProject.js'
+import { groupBy, type RevisionSide } from './revisionSide.js'
 
 export const LABELS_UNION_SCOPE = 'CustomLabels'
 
@@ -49,7 +43,6 @@ export type UnionSpec = UnionDiffInput &
 
 export type UnionSpecInput = Readonly<{
   scope: string
-  entry: PackageDirectoryKey
   listingRoots: readonly string[]
   metadata: MetadataRepository
   source: readonly string[]
@@ -68,9 +61,7 @@ type ListingInput = Pick<
 
 type DeletionLine = Readonly<{ line: string; position: number }>
 
-type ListedSideEntries = ReadonlyMap<PackageDirectoryKey, readonly string[]>
-
-type ListedSide = ReadonlyMap<string, ListedSideEntries>
+type ListedSide = ReadonlyMap<string, readonly string[]>
 
 export type UnionListing = Readonly<{
   from: ListedSide
@@ -95,14 +86,8 @@ const listSide = (
     inSource(path) &&
     (isLabelsFile(path) || inAnyRoots(path)) &&
     input.metadata.has(path)
-  const byScope = groupBy([...side.blobIds.keys()].filter(isListed), path =>
+  return groupBy([...side.blobIds.keys()].filter(isListed), path =>
     unionScopeOf(path, input.metadata)
-  )
-  return new Map(
-    [...byScope].map(([scope, paths]): [string, ListedSideEntries] => [
-      scope,
-      groupByEntry(paths, side),
-    ])
   )
 }
 
@@ -139,18 +124,13 @@ const candidates = (
   input: UnionSpecInput,
   buckets: ListedSide
 ): readonly string[] =>
-  (buckets.get(input.scope)?.get(input.entry) ?? [])
-    .filter(inScopeOf(input))
-    .sort()
+  (buckets.get(input.scope) ?? []).filter(inScopeOf(input)).sort()
 
 const keeps = (
   ignore: Pick<IgnoreHelper, 'keep'>,
   type: string,
   path: string
 ): boolean => ignore.keep(lineOf(type, path))
-
-const staysInEntry = (input: UnionSpecInput, path: string): boolean =>
-  !input.to.blobIds.has(path) || entryOf(input.to, path) === input.entry
 
 // A from file vouches for additions when the global ignore keeps it, deleted
 // or not: a deleted one is then a move source the tool deployed.
@@ -180,9 +160,7 @@ export const buildUnionSpec = (
   input: UnionSpecInput,
   listing: UnionListing
 ): UnionSpec => {
-  const fromPaths = candidates(input, listing.from).filter(path =>
-    staysInEntry(input, path)
-  )
+  const fromPaths = candidates(input, listing.from)
   const deletionBase = fromPaths.filter(path =>
     vouchesForDeletions(input, path)
   )

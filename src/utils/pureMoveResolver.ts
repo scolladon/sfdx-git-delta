@@ -33,7 +33,6 @@ import { Logger, lazy } from './LoggingService.js'
 import MetadataDiff, { type DiffOutcome } from './metadataDiff/index.js'
 import type { DeferredDeletion } from './repoGitDiff.js'
 import { type RevisionSide, type RevisionView } from './revisionSide.js'
-import { SfdxProject } from './sfdxProject.js'
 import {
   hasLabelsFileChange,
   loneLabelsTriggers,
@@ -186,7 +185,6 @@ export default class PureMoveResolver {
   // package directories.
   private async loadSide(revision: string): Promise<RevisionSide> {
     return {
-      project: SfdxProject.ABSENT,
       blobIds: await this.git.getBlobIds(revision),
     }
   }
@@ -253,13 +251,8 @@ export default class PureMoveResolver {
       triggers: [
         // A pure group holds no element-comparing probe, so it yields no
         // trigger.
-        ...groups.flatMap(group => triggersOf(group, probes, view, env)),
-        ...loneLabelsTriggers(
-          lines,
-          new Set(groups.flatMap(linesOf)),
-          view,
-          env
-        ),
+        ...groups.flatMap(group => triggersOf(group, probes, env)),
+        ...loneLabelsTriggers(lines, new Set(groups.flatMap(linesOf)), env),
       ],
     }
   }
@@ -317,21 +310,19 @@ export default class PureMoveResolver {
     const spec = this.specOf(target, context)
     // No member carries an outcome, so no deletion may be dropped either.
     if (spec.memberPaths.length === 0) return NO_RESULT
-    // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
-    const label = `${target.scope} in ${String(target.entry)}`
     try {
       const outcomes = await this.unionDiff.runUnion(spec)
       // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
-        lazy`Union diff of ${label}: ${spec.memberPaths.length} member(s)`
+        lazy`Union diff of ${target.scope}: ${spec.memberPaths.length} member(s)`
       )
       return { outcomes, dropped: new Set(spec.droppedDeletions) }
     } catch (error) {
       // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
-        lazy`Union diff of ${label} kept as is: ${() => getErrorMessage(error)}`
+        lazy`Union diff of ${target.scope} kept as is: ${() => getErrorMessage(error)}`
       )
       return NO_RESULT
     }

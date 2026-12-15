@@ -1,5 +1,4 @@
 'use strict'
-import { ObjectId } from '@scolladon/tsgit'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
@@ -10,8 +9,6 @@ import type {
   Probe,
 } from '../../../../src/utils/componentMove'
 import { LABELS_UNION_SCOPE } from '../../../../src/utils/containerUnion'
-import type { RevisionView } from '../../../../src/utils/revisionSide'
-import { SfdxProject } from '../../../../src/utils/sfdxProject'
 import {
   hasLabelsFileChange,
   loneLabelsTriggers,
@@ -21,18 +18,7 @@ import {
 
 const OLD_LABELS = 'force-app/a/labels/CustomLabels.labels-meta.xml'
 const NEW_LABELS = 'force-app/b/labels/CustomLabels.labels-meta.xml'
-const OTHER_ENTRY_LABELS = 'other-app/b/labels/CustomLabels.labels-meta.xml'
-const PROJECT = SfdxProject.parse(
-  JSON.stringify({
-    packageDirectories: [{ path: 'force-app' }, { path: 'other-app' }],
-  })
-)
-const OBJECT_ID = ObjectId.from('a'.repeat(40))
-
-const sideOf = (...paths: string[]) => ({
-  project: PROJECT,
-  blobIds: new Map(paths.map(path => [path, OBJECT_ID])),
-})
+const THIRD_LABELS = 'force-app/c/labels/CustomLabels.labels-meta.xml'
 
 const comparing: Probe = {
   type: 'CustomLabels',
@@ -61,21 +47,18 @@ describe('Given the union triggers of moved containers', () => {
   const probesFor = (group: MoveGroup, probe: Probe = comparing) =>
     new Map([...group.deletions, ...group.additions].map(l => [l, probe]))
 
-  const view: RevisionView = { from: sideOf(), to: sideOf() }
-
   describe('triggersOf', () => {
-    it('When a comparing container moved inside one entry, Then one trigger carries the listing roots', () => {
+    it('When a comparing container moved, Then one trigger carries the listing roots', () => {
       // Arrange
       const group = groupOf([OLD_LABELS], [NEW_LABELS])
 
       // Act
-      const result = triggersOf(group, probesFor(group), view, env)
+      const result = triggersOf(group, probesFor(group), env)
 
       // Assert
       expect(result).toEqual([
         {
           scope: LABELS_UNION_SCOPE,
-          entry: 'force-app',
           roots: ['force-app/a/labels', 'force-app/b/labels'],
         },
       ])
@@ -87,7 +70,7 @@ describe('Given the union triggers of moved containers', () => {
       const probes = probesFor(group, { ...comparing, comparesElements: false })
 
       // Act
-      const result = triggersOf(group, probes, view, env)
+      const result = triggersOf(group, probes, env)
 
       // Assert
       expect(result).toEqual([])
@@ -103,7 +86,7 @@ describe('Given the union triggers of moved containers', () => {
       })
 
       // Act
-      const result = triggersOf(group, probes, view, env)
+      const result = triggersOf(group, probes, env)
 
       // Assert
       expect(result).toHaveLength(1)
@@ -114,7 +97,7 @@ describe('Given the union triggers of moved containers', () => {
       const group = groupOf([OLD_LABELS], [NEW_LABELS])
 
       // Act
-      const result = triggersOf(group, new Map(), view, env)
+      const result = triggersOf(group, new Map(), env)
 
       // Assert
       expect(result).toEqual([])
@@ -125,18 +108,18 @@ describe('Given the union triggers of moved containers', () => {
       const group = groupOf([], [NEW_LABELS])
 
       // Act
-      const result = triggersOf(group, probesFor(group), view, env)
+      const result = triggersOf(group, probesFor(group), env)
 
       // Assert
       expect(result).toEqual([])
     })
 
-    it('When the container arrived in another entry, Then there is no trigger', () => {
+    it('When the group has no addition, Then there is no trigger', () => {
       // Arrange
-      const group = groupOf([OLD_LABELS], [OTHER_ENTRY_LABELS])
+      const group = groupOf([OLD_LABELS], [])
 
       // Act
-      const result = triggersOf(group, probesFor(group), view, env)
+      const result = triggersOf(group, probesFor(group), env)
 
       // Assert
       expect(result).toEqual([])
@@ -147,7 +130,7 @@ describe('Given the union triggers of moved containers', () => {
       const group = groupOf([OLD_LABELS], [NEW_LABELS])
 
       // Act
-      const result = triggersOf(group, probesFor(group), view, {
+      const result = triggersOf(group, probesFor(group), {
         ...env,
         ignore: { keep: () => false },
       })
@@ -161,7 +144,7 @@ describe('Given the union triggers of moved containers', () => {
       const group = groupOf([OLD_LABELS], ['force-app/README.md'])
 
       // Act
-      const result = triggersOf(group, probesFor(group), view, env)
+      const result = triggersOf(group, probesFor(group), env)
 
       // Assert
       expect(result).toEqual([])
@@ -175,69 +158,76 @@ describe('Given the union triggers of moved containers', () => {
 
     const NO_GROUPED: ReadonlySet<string> = new Set()
 
-    it('When a labels file is added with no counterpart, Then one labels trigger is built for its entry', () => {
+    it('When a labels file is added with no counterpart, Then one labels trigger is built', () => {
       // Arrange
       const lines = [`A\t${NEW_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, view, env)
+      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
 
       // Assert
       expect(result).toEqual([
         {
           scope: LABELS_UNION_SCOPE,
-          entry: 'force-app',
           roots: ['force-app/b/labels'],
         },
       ])
     })
 
-    it('When a labels file is deleted with no counterpart, Then one labels trigger is built for its entry', () => {
+    it('When a labels file is deleted with no counterpart, Then one labels trigger is built', () => {
       // Arrange
       const lines = [`D\t${OLD_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, view, env)
+      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
 
       // Assert
       expect(result).toEqual([
         {
           scope: LABELS_UNION_SCOPE,
-          entry: 'force-app',
           roots: ['force-app/a/labels'],
         },
       ])
     })
 
-    it('When a labels file is added and another deleted in one entry, Then one trigger carries both roots', () => {
+    it('When a labels file is added and another deleted, Then one trigger carries both roots', () => {
       // Arrange
       const lines = [`D\t${OLD_LABELS}`, `A\t${NEW_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, view, env)
+      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
 
       // Assert
       expect(result).toEqual([
         {
           scope: LABELS_UNION_SCOPE,
-          entry: 'force-app',
           roots: ['force-app/a/labels', 'force-app/b/labels'],
         },
       ])
     })
 
-    it('When labels files change in two entries, Then one trigger is built per entry', () => {
+    it('When labels files are added in two directories, Then one trigger carries both roots', () => {
       // Arrange
-      const lines = [`A\t${NEW_LABELS}`, `A\t${OTHER_ENTRY_LABELS}`]
+      const lines = [`A\t${NEW_LABELS}`, `A\t${THIRD_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, view, env)
+      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
 
       // Assert
-      expect(result.map(({ entry }) => entry)).toEqual([
-        'force-app',
-        'other-app',
+      expect(result).toEqual([
+        {
+          scope: LABELS_UNION_SCOPE,
+          roots: ['force-app/b/labels', 'force-app/c/labels'],
+        },
       ])
+    })
+
+    it('When no labels file changes, Then no lone trigger is built', () => {
+      // Act
+      const result = loneLabelsTriggers([], NO_GROUPED, env)
+
+      // Assert
+      expect(result).toEqual([])
     })
 
     it('When the labels line belongs to a move group, Then no lone trigger is built', () => {
@@ -245,7 +235,7 @@ describe('Given the union triggers of moved containers', () => {
       const lines = [`A\t${NEW_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, new Set(lines), view, env)
+      const result = loneLabelsTriggers(lines, new Set(lines), env)
 
       // Assert
       expect(result).toEqual([])
@@ -256,7 +246,7 @@ describe('Given the union triggers of moved containers', () => {
       const lines = [`D\t${OLD_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, view, {
+      const result = loneLabelsTriggers(lines, NO_GROUPED, {
         ...env,
         ignore: { keep: () => false },
       })
@@ -270,7 +260,7 @@ describe('Given the union triggers of moved containers', () => {
       const lines = ['A\tforce-app/classes/Some.cls', `M\t${NEW_LABELS}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, view, env)
+      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
 
       // Assert
       expect(result).toEqual([])
@@ -284,7 +274,7 @@ describe('Given the union triggers of moved containers', () => {
       const lines = [`A\t${outside}`]
 
       // Act
-      const result = loneLabelsTriggers(lines, NO_GROUPED, view, env)
+      const result = loneLabelsTriggers(lines, NO_GROUPED, env)
 
       // Assert
       expect(result).toEqual([])
@@ -340,12 +330,12 @@ describe('Given the union triggers of moved containers', () => {
   })
 
   describe('toUnionTargets', () => {
-    it('When triggers share a scope and entry, Then their roots merge sorted without duplicates', () => {
+    it('When triggers share a scope, Then their roots merge sorted without duplicates', () => {
       // Arrange
       const triggers = [
-        { scope: 'S', entry: 'e', roots: ['b', 'a'] },
-        { scope: 'S', entry: 'e', roots: ['a', 'c'] },
-        { scope: 'S', entry: null, roots: ['z'] },
+        { scope: 'S', roots: ['b', 'a'] },
+        { scope: 'S', roots: ['a', 'c'] },
+        { scope: 'T', roots: ['z'] },
       ]
 
       // Act
@@ -353,8 +343,8 @@ describe('Given the union triggers of moved containers', () => {
 
       // Assert
       expect(result).toEqual([
-        { scope: 'S', entry: 'e', listingRoots: ['a', 'b', 'c'] },
-        { scope: 'S', entry: null, listingRoots: ['z'] },
+        { scope: 'S', listingRoots: ['a', 'b', 'c'] },
+        { scope: 'T', listingRoots: ['z'] },
       ])
     })
 

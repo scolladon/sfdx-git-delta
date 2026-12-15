@@ -1,21 +1,11 @@
 'use strict'
 import type { ObjectId } from '@scolladon/tsgit'
 
-import type { PackageDirectoryKey, SfdxProject } from './sfdxProject.js'
-
 export type BlobIds = ReadonlyMap<string, ObjectId>
 
-export type RevisionSide = Readonly<{
-  project: SfdxProject
-  blobIds: BlobIds
-}>
+export type RevisionSide = Readonly<{ blobIds: BlobIds }>
 
 export type RevisionView = Readonly<{ from: RevisionSide; to: RevisionSide }>
-
-export const entryOf = (
-  side: RevisionSide,
-  path: string
-): PackageDirectoryKey => side.project.packageDirectoryOf(path)
 
 export const groupBy = <K>(
   paths: readonly string[],
@@ -30,9 +20,3 @@ export const groupBy = <K>(
   }
   return grouped
 }
-
-export const groupByEntry = (
-  paths: readonly string[],
-  side: RevisionSide
-): ReadonlyMap<PackageDirectoryKey, readonly string[]> =>
-  groupBy(paths, path => entryOf(side, path))
