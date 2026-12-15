@@ -324,9 +324,7 @@ export const parseFromSideSwallowing = async (
     // Stryker disable next-line ObjectLiteral -- equivalent: { strict: false } toggles tail validation in driveParse; an empty literal {} has strict undefined which is falsy in the boolean check, observably the same as { strict: false }
     return driveParse(source, onElement, { strict: false }, childParser)
   } catch (error) {
-    // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
     Logger.debug(
-      // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       lazy`parseFromSideSwallowing failed: ${() => getErrorMessage(error)}`
     )
     return null

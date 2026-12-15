@@ -123,7 +123,6 @@ export default class InFileHandler extends StandardHandler {
         this.config.from,
         this.config.to,
       ])
-      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.warn(lazy`${message}`)
       return { elements: [], copies: [], warnings: [wrapError(message, error)] }
     }

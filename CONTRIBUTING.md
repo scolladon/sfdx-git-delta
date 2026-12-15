@@ -257,9 +257,12 @@ npm run test:mutation:incremental  # only files changed vs origin/main
 When a mutant survives:
 
 - **If it is killable**, add a test assertion on behaviour.
-- **If only a log assertion could kill it**, document it inline with
-  `// Stryker disable next-line <Mutator,...> -- observability only: <why>`:
-  log calls and log text are not asserted.
+- **If it sits in a log**, there is nothing to write: log calls and log
+  text are not asserted, and the Stryker plugin
+  `stryker.logger-ignorer.mjs` ignores every `Logger` call, and every
+  `catch` body or arrow function that only logs. Code that only prepares
+  or guards a log is not ignored: document it inline with
+  `// Stryker disable next-line <Mutator,...> -- observability only: <why>`.
 - **If the code it mutates is redundant** (a guard another line already
   enforces, a fallback no input reaches), remove the code, or change a
   type so the check is not needed. A directive is not the answer.
@@ -276,9 +279,9 @@ When a mutant survives:
   long as no test re-imports the module (see Unit Testing).
   Pure-constant modules (e.g. `src/constant/libConstant.ts`) are excluded
   from `mutate` in `stryker.conf.mjs` for the same reason.
-- A `catch` body that only logs cannot carry an inline directive
-  (Biome joins the closing brace of the `try` with `catch`). Such
-  mutants are listed, by symbol, in the "Documented survivors" comment
+- A `catch` body that logs and then returns is not ignored, and cannot
+  carry an inline directive (Biome joins the closing brace of the `try`
+  with `catch`). Such mutants are listed, by symbol, in the "Documented survivors" comment
   of `stryker.conf.mjs`.
 
 ### E2E Testing

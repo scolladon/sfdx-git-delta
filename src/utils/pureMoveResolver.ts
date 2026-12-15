@@ -114,7 +114,6 @@ export default class PureMoveResolver {
       return await this.suppress(lines, cancelled)
     } catch (error) {
       const cause = getErrorMessage(error)
-      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(lazy`Pure move check skipped: ${cause}`)
       return { lines, unions: NO_UNIONS, skipCause: cause }
     }
@@ -212,9 +211,7 @@ export default class PureMoveResolver {
         comparesElements: handler.comparesElements(),
       }
     } catch (error) {
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Pure move probe failed for ${line}: ${() => getErrorMessage(error)}`
       )
       return undefined
@@ -236,9 +233,7 @@ export default class PureMoveResolver {
     const labels = pure.map(([, candidate]) => candidate.label)
     // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement -- observability only: the guard only decides whether the suppression line is logged; no return value, warning or written byte depends on it, and log calls are not asserted
     if (labels.length > 0) {
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction,MethodExpression,ArrayDeclaration -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Pure move(s) suppressed: ${() => [...labels].sort().join(', ')}`
       )
     }
@@ -311,16 +306,12 @@ export default class PureMoveResolver {
     }
     try {
       const outcomes = await this.unionDiff.runUnion(spec)
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Union diff of ${target.scope}: ${spec.memberPaths.length} member(s)`
       )
       return { outcomes, dropped: new Set(spec.droppedDeletions) }
     } catch (error) {
-      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Union diff of ${target.scope} kept as is: ${() => getErrorMessage(error)}`
       )
       return NO_RESULT

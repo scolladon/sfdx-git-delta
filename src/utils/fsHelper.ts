@@ -13,9 +13,7 @@ export const readPathFromGit = async (forRef: FileGitRef, config: Config) => {
     const gitAdapter = GitAdapter.getInstance(config)
     utf8Data = await gitAdapter.getStringContent(forRef)
   } catch (error) {
-    // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
     Logger.debug(
-      // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       lazy`readPathFromGit failed for ${forRef.path}: ${() => getErrorMessage(error)}`
     )
   }
