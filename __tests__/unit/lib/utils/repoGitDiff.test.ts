@@ -469,6 +469,14 @@ describe('Given a RepoGitDiff', () => {
       expect(sut.getCancelledDeletions()).toEqual([])
     })
 
+    it('Given a freshly constructed RepoGitDiff, When getRelocatedNames is read before getLines is called, Then it is empty', () => {
+      // Arrange
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act & Assert
+      expect(sut.getRelocatedNames().size).toBe(0)
+    })
+
     it('Given an R-line, When getLines, Then it is split into synthetic A and D lines and exposed via getRenamePairs', async () => {
       // Arrange
       mockGetDiffLines.mockReturnValue([
@@ -748,6 +756,101 @@ describe('Given a RepoGitDiff', () => {
     })
   })
 
+  describe('Given a deletion the ignore files drop', () => {
+    const DELETED_CLASS = `${DELETION}${TAB}${SOURCE_DIR}/${CLASS}`
+    const ADDED_CLASS = `${ADDITION}${TAB}force-app/other/${CLASS}`
+    const MODIFIED_CLASS = `${MODIFICATION}${TAB}${SOURCE_DIR}/${CLASS}`
+    const nameOf = (line: string): string =>
+      globalMetadata.getFullyQualifiedName(line).toLowerCase()
+    const underSourceDir = (line: string): boolean =>
+      line.includes(`${SOURCE_DIR}/`)
+
+    afterEach(() => {
+      mockKeep.mockReturnValue(true)
+    })
+
+    it('When only the destructive ignore file drops it and a kept addition registers its component, Then the deletion is cancelled and its name is relocated', async () => {
+      // Arrange
+      mockKeep.mockImplementation(
+        (line: string) => !(line.startsWith(DELETION) && underSourceDir(line))
+      )
+      mockGetDiffLines.mockReturnValue([DELETED_CLASS, ADDED_CLASS])
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act
+      const result = await collect(sut.getLines())
+
+      // Assert
+      expect(result).toStrictEqual([ADDED_CLASS])
+      expect(sut.getCancelledDeletions()).toStrictEqual([
+        { line: DELETED_CLASS, name: nameOf(DELETED_CLASS) },
+      ])
+      expect(sut.getRelocatedNames()).toStrictEqual(
+        new Set([nameOf(DELETED_CLASS)])
+      )
+    })
+
+    it('When the ignore file drops it and a kept addition registers its component, Then its name is relocated and the deletion is not cancelled', async () => {
+      // Arrange
+      mockKeep.mockImplementation((line: string) => !underSourceDir(line))
+      mockGetDiffLines.mockReturnValue([DELETED_CLASS, ADDED_CLASS])
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act
+      const result = await collect(sut.getLines())
+
+      // Assert
+      expect(result).toStrictEqual([ADDED_CLASS])
+      expect(sut.getCancelledDeletions()).toStrictEqual([])
+      expect(sut.getRelocatedNames()).toStrictEqual(
+        new Set([nameOf(DELETED_CLASS)])
+      )
+    })
+
+    it('When no addition registers its component, Then nothing is cancelled or relocated', async () => {
+      // Arrange
+      mockKeep.mockImplementation((line: string) => !underSourceDir(line))
+      mockGetDiffLines.mockReturnValue([DELETED_CLASS])
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act
+      const result = await collect(sut.getLines())
+
+      // Assert
+      expect(result).toStrictEqual([])
+      expect(sut.getCancelledDeletions()).toStrictEqual([])
+      expect(sut.getRelocatedNames().size).toBe(0)
+    })
+
+    it('When the ignore file drops a modification, Then it is no departure', async () => {
+      // Arrange
+      mockKeep.mockImplementation((line: string) => !underSourceDir(line))
+      mockGetDiffLines.mockReturnValue([MODIFIED_CLASS, ADDED_CLASS])
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act
+      await collect(sut.getLines())
+
+      // Assert
+      expect(sut.getRelocatedNames().size).toBe(0)
+    })
+
+    it('When getLines runs twice and the second diff relocates nothing, Then no name stays relocated', async () => {
+      // Arrange
+      mockKeep.mockImplementation((line: string) => !underSourceDir(line))
+      const sut = new RepoGitDiff(config, globalMetadata)
+      mockGetDiffLines.mockReturnValueOnce([DELETED_CLASS, ADDED_CLASS])
+      await collect(sut.getLines())
+      mockGetDiffLines.mockReturnValueOnce([ADDED_CLASS])
+
+      // Act
+      await collect(sut.getLines())
+
+      // Assert
+      expect(sut.getRelocatedNames().size).toBe(0)
+    })
+  })
+
   describe('Given an addition the ignore helper rejects', () => {
     beforeEach(() => {
       config.to = TO
@@ -807,6 +910,77 @@ describe('Given a RepoGitDiff', () => {
       // Assert
       expect(result).toStrictEqual([deletionLine])
       expect(mockBuildTreeIndex).toHaveBeenCalledTimes(1)
+    })
+
+    describe('Given labels files, which share one key whatever labels they hold', () => {
+      const SOURCE_FORMAT = 'labels/CustomLabels.labels-meta.xml'
+      const METADATA_API_FORMAT = 'labels/CustomLabels.labels'
+      const deletionOf = (file: string) =>
+        `${DELETION}${TAB}${SOURCE_DIR}/${file}`
+      const ignoredAdditionOf = (file: string) =>
+        `${ADDITION}${TAB}${IGNORED_DIR}/${file}`
+
+      it('When a source format file is added and another is deleted, Then the addition does not vouch and the deletion is yielded', async () => {
+        // Arrange
+        mockGetDiffLines.mockReturnValue([
+          deletionOf(SOURCE_FORMAT),
+          ignoredAdditionOf(SOURCE_FORMAT),
+        ])
+        mockBuildTreeIndex.mockResolvedValue(
+          indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
+        )
+        const sut = new RepoGitDiff(config, globalMetadata)
+
+        // Act
+        const result = await collect(sut.getLines())
+
+        // Assert
+        expect(result).toStrictEqual([deletionOf(SOURCE_FORMAT)])
+      })
+
+      it.each([
+        { added: SOURCE_FORMAT, deleted: METADATA_API_FORMAT },
+        { added: METADATA_API_FORMAT, deleted: SOURCE_FORMAT },
+        { added: METADATA_API_FORMAT, deleted: METADATA_API_FORMAT },
+      ])(
+        'When $added is added and $deleted is deleted, Then the addition vouches and the deletion is cancelled',
+        async ({ added, deleted }) => {
+          // Arrange
+          mockGetDiffLines.mockReturnValue([
+            deletionOf(deleted),
+            ignoredAdditionOf(added),
+          ])
+          mockBuildTreeIndex.mockResolvedValue(
+            indexOf(`${IGNORED_DIR}/${added}`)
+          )
+          const sut = new RepoGitDiff(config, globalMetadata)
+
+          // Act
+          const result = await collect(sut.getLines())
+
+          // Assert
+          expect(result).toStrictEqual([])
+        }
+      )
+
+      it('When a source format file is added and files of both formats are deleted, Then only the source format deletion is yielded', async () => {
+        // Arrange
+        mockGetDiffLines.mockReturnValue([
+          deletionOf(METADATA_API_FORMAT),
+          deletionOf(SOURCE_FORMAT),
+          ignoredAdditionOf(SOURCE_FORMAT),
+        ])
+        mockBuildTreeIndex.mockResolvedValue(
+          indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
+        )
+        const sut = new RepoGitDiff(config, globalMetadata)
+
+        // Act
+        const result = await collect(sut.getLines())
+
+        // Assert
+        expect(result).toStrictEqual([deletionOf(SOURCE_FORMAT)])
+      })
     })
 
     it('When no deletion shares its key, Then no tree is read and nothing is yielded', async () => {

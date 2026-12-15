@@ -1,6 +1,6 @@
 'use strict'
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import GitAdapter from '../../../src/adapter/GitAdapter'
 import { IgnoreHelper } from '../../../src/utils/ignoreHelper'
@@ -20,6 +20,7 @@ import {
   LWC_JS_CHANGED,
   LWC_META,
   labels,
+  labelsXml,
   MOVED_ROOT,
   PROJECT_FILE,
   projectJson,
@@ -27,6 +28,7 @@ import {
 } from '../../__utils__/pureMoveFixtureRepo'
 import {
   type Outcome,
+  type PatternOptions,
   usePureMoveHarness,
 } from '../../__utils__/pureMoveHarness'
 
@@ -50,7 +52,12 @@ const BYSTANDER: readonly FixtureFile[] = [
 ]
 
 type State = Readonly<{ name: string; files: readonly FixtureFile[] }>
-type Kit = Readonly<{ name: string; states: readonly State[] }>
+type Kit = Readonly<{
+  name: string
+  states: readonly State[]
+  options?: PatternOptions
+  project?: FixtureFile
+}>
 
 const state = (name: string, ...files: FixtureFile[]): State => ({
   name,
@@ -64,6 +71,8 @@ const classAt = (root: string, body: string): FixtureFile[] => [
 ]
 
 const L1_CHANGED: LabelEntry = ['L1', 'uno']
+const BILLING_LABELS = 'billing/labels/CustomLabels.labels-meta.xml'
+const BILLING_WORKFLOW = 'billing/workflows/Account.workflow-meta.xml'
 
 const OBJECT = at(
   'objects/Account/Account.object-meta.xml',
@@ -167,6 +176,23 @@ const UI_BUNDLE_JSON = at(
 const uiSource = (name: string, content: string): FixtureFile =>
   at(`uiBundles/myApp/src/${name}.ts`, content)
 
+const FOO = ['**/Foo.cls', '**/Foo.cls-meta.xml']
+const CLASS_STATES: readonly State[] = [
+  ABSENT,
+  state('v1', ...classAt(DEFAULT_ROOT, CLASS_BODY)),
+  state('v2', ...classAt(DEFAULT_ROOT, CLASS_BODY_CHANGED)),
+  state('moved-v1', ...classAt(MOVED_ROOT, CLASS_BODY)),
+  state('moved-v2', ...classAt(MOVED_ROOT, CLASS_BODY_CHANGED)),
+]
+
+const LABELS_STATES: readonly State[] = [
+  ABSENT,
+  state('l1', labels('main/default', [L1])),
+  state('l1-changed', labels('main/default', [L1_CHANGED])),
+  state('l1-l2', labels('main/default', [L1, L2])),
+  state('l2', labels('main/default', [L2])),
+]
+
 const KITS: readonly Kit[] = [
   {
     name: 'ui-bundle',
@@ -195,13 +221,42 @@ const KITS: readonly Kit[] = [
   },
   {
     name: 'class',
-    states: [
-      ABSENT,
-      state('v1', ...classAt(DEFAULT_ROOT, CLASS_BODY)),
-      state('v2', ...classAt(DEFAULT_ROOT, CLASS_BODY_CHANGED)),
-      state('moved-v1', ...classAt(MOVED_ROOT, CLASS_BODY)),
-      state('moved-v2', ...classAt(MOVED_ROOT, CLASS_BODY_CHANGED)),
-    ],
+    states: CLASS_STATES,
+  },
+  {
+    name: 'class-include-destructive',
+    states: CLASS_STATES,
+    options: { includeDestructive: FOO },
+  },
+  {
+    name: 'class-included',
+    states: CLASS_STATES,
+    options: { include: FOO },
+  },
+  {
+    name: 'labels-included',
+    states: LABELS_STATES,
+    options: { include: ['**/*.labels-meta.xml'] },
+  },
+  {
+    name: 'class-included-ignored-dir',
+    states: CLASS_STATES,
+    options: { include: FOO, ignore: ['force-app/main/'] },
+  },
+  {
+    name: 'class-ignored-dir',
+    states: CLASS_STATES,
+    options: { ignore: ['force-app/main/'] },
+  },
+  {
+    name: 'class-ignored-dir-unrelated-destructive',
+    states: CLASS_STATES,
+    options: { ignore: ['force-app/main/'], ignoreDestructive: ['unrelated/'] },
+  },
+  {
+    name: 'class-destructive-ignored-dir',
+    states: CLASS_STATES,
+    options: { ignoreDestructive: ['force-app/main/'] },
   },
   {
     name: 'lwc',
@@ -235,13 +290,7 @@ const KITS: readonly Kit[] = [
   },
   {
     name: 'labels',
-    states: [
-      ABSENT,
-      state('l1', labels('main/default', [L1])),
-      state('l1-changed', labels('main/default', [L1_CHANGED])),
-      state('l1-l2', labels('main/default', [L1, L2])),
-      state('l2', labels('main/default', [L2])),
-    ],
+    states: LABELS_STATES,
   },
   {
     name: 'labels-two-dirs',
@@ -252,6 +301,24 @@ const KITS: readonly Kit[] = [
       // No state holds one label in two files.
       state('a-l1+b-l2', labels('a', [L1]), labels('b', [L2])),
       state('a-l1-changed+b-l2', labels('a', [L1_CHANGED]), labels('b', [L2])),
+    ],
+  },
+  {
+    name: 'two-entries',
+    project: file(PROJECT_FILE, projectJson(['force-app', 'billing'])),
+    states: [
+      ABSENT,
+      state('a', labels('a', [L1, L2]), workflow(['R1', 'R2'])),
+      state(
+        'b',
+        file(BILLING_LABELS, labelsXml([L1, L2])),
+        file(BILLING_WORKFLOW, workflowXml(['R1', 'R2']))
+      ),
+      state(
+        'b-changed',
+        file(BILLING_LABELS, labelsXml([L1_CHANGED])),
+        file(BILLING_WORKFLOW, workflowXml(['R1'], ' changed'))
+      ),
     ],
   },
   {
@@ -422,24 +489,353 @@ type DesignRule = Readonly<{
   kits: readonly string[]
   matches: RegExp
 }>
+const INCLUDE_DESTRUCTIVE =
+  'an include-destructive member the diff does not add or modify is retired'
 const IN_FILE_KITS = ['workflow', 'sharing-rules']
+const CLASS_IGNORE_KITS = [
+  'class-ignored-dir',
+  'class-ignored-dir-unrelated-destructive',
+]
+const CONTAINER_RULE =
+  'an in-file container is packaged with an added or changed element and never retired on its own'
+const REPORT_FOLDER_MOVE =
+  'a report moved to another folder with an edit is reported added, the org relocates its record'
+const DESTRUCTIVE_IGNORED_DELETION =
+  'a deletion the destructive ignore file drops is not retired'
+const IGNORED_DELETION = 'a deletion the ignore file drops is not retired'
+// The kept diff is what the ignore files leave of the diff.
+const INCLUDED_ADDED =
+  'an included member the kept diff does not modify is reported added'
+const INCLUDED_ADDED_IGNORED_DELETION = `${INCLUDED_ADDED}, and the ignore file drops its deletion`
+const MOVE_OUT_OF_IGNORED =
+  'a component moved out of a directory the ignore file covers is modified, the tree held it'
+const ABSENT_KEPT_DELETION =
+  'a deletion the destructive ignore file keeps is not mirrored by an addition the global ignore file drops'
+
+// A pair of states that hold the same version of Foo, in either directory.
+const SAME_VERSION = '(?:moved-)?(v[12])>(?:moved-)?\\1'
+const MEMBERS = '\\[[^\\]]*\\]'
+const EMPTY_MEMBERS = '\\[\\]'
+// Pairs whose kept diff modifies Foo: the member is reported modified there.
+const FOO_MODIFIED_BY_KEPT_DIFF =
+  '(?:v[12]>moved-v[12]|moved-(?<kept>v[12])>moved-(?!\\k<kept>)v[12])'
+// Pairs that cross a state holding the old L1 with the one holding the changed L1.
+const L1_CHANGED_BY_KEPT_DIFF =
+  '(?:l1-changed>l1(?:-l2)?|l1(?:-l2)?>l1-changed)'
+const FOO_MEMBER = '\\[ApexClass:Foo\\]'
+const CONTAINER_MEMBER = '\\[(?:Workflow|SharingRules):Account\\]'
+const INCLUDED_LABELS = '\\[CustomLabel:L[12](?:, CustomLabel:L2)?\\]'
+const FOO_FILES_LEFT = new RegExp(
+  '^\\S+>\\S+ leaves \\[force-app/main/default/classes/Foo\\.cls(?:, force-app/main/default/classes/Foo\\.cls-meta\\.xml)?\\] out of the copy$'
+)
 const BY_DESIGN: readonly DesignRule[] = [
   {
     rule: 'a container that only lost elements is not copied, the destructive manifest carries the removal',
     law: 'changed-files-copied',
     kits: ['labels', ...IN_FILE_KITS],
-    matches: /^(l1-l2>l[12]|a1-a2>a[12]|r1-r2>r[12]) /,
+    matches:
+      /^(l1-l2>l[12]|a1-a2>a[12]|r1-r2>r[12]) leaves \[force-app\/main\/default\/(labels\/CustomLabels\.labels|workflows\/Account\.workflow|sharingRules\/Account\.sharingRules)-meta\.xml\] out of the copy$/,
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'identity',
+    kits: ['class-include-destructive'],
+    matches: new RegExp(
+      `^(\\S+)>\\1 lists ${FOO_MEMBER} in the destructive manifest$`
+    ),
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'reversal-delete',
+    kits: ['class-include-destructive'],
+    matches: new RegExp(
+      `^${SAME_VERSION} deletes ${FOO_MEMBER} that \\S+ does not package \\(pkg \\[\\]\\)$`
+    ),
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'kind-matches-presence',
+    kits: ['class-include-destructive'],
+    matches: new RegExp(
+      `^${SAME_VERSION} reports ${FOO_MEMBER} as deleted, (?:moved-)?\\1 still holds it$`
+    ),
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'deletes-the-living',
+    kits: ['class-include-destructive'],
+    matches: new RegExp(
+      `^${SAME_VERSION} deletes ${FOO_MEMBER} that (?:moved-)?\\1 still holds$`
+    ),
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'reversal-kinds',
+    kits: ['class-include-destructive'],
+    matches: new RegExp(
+      `^${SAME_VERSION} brings \\[\\] but \\S+ retires ${FOO_MEMBER}, unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: 'an included member is listed in the package whatever the diff',
+    law: 'identity',
+    kits: ['class-included', 'class-included-ignored-dir'],
+    matches: new RegExp(`^(\\S+)>\\1 lists ${FOO_MEMBER} in the package$`),
+  },
+  {
+    rule: 'an included member is listed in the package whatever the diff',
+    law: 'identity',
+    kits: ['labels-included'],
+    matches: new RegExp(`^(\\S+)>\\1 lists ${INCLUDED_LABELS} in the package$`),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'kind-matches-presence',
+    kits: ['class-included'],
+    matches: new RegExp(
+      `^${SAME_VERSION} reports ${FOO_MEMBER} as added, (?:moved-)?\\1 already holds it$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'kind-matches-presence',
+    kits: ['class-included-ignored-dir'],
+    matches: new RegExp(
+      `^(?!${FOO_MODIFIED_BY_KEPT_DIFF} )\\S+>\\S+ reports ${FOO_MEMBER} as added, \\S+ already holds it$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'kind-matches-presence',
+    kits: ['labels-included'],
+    matches: new RegExp(
+      `^(?!${L1_CHANGED_BY_KEPT_DIFF} )\\S+>\\S+ reports ${INCLUDED_LABELS} as added, \\S+ already holds it$`
+    ),
+  },
+  {
+    rule: MOVE_OUT_OF_IGNORED,
+    law: 'modified-held-on-both-sides',
+    kits: CLASS_IGNORE_KITS,
+    matches: new RegExp(
+      `^v[12]>moved-v[12] reports ${FOO_MEMBER} as modified, v[12] does not hold it$`
+    ),
+  },
+  {
+    rule: 'a file under the ignore file is not copied',
+    law: 'changed-files-copied',
+    kits: CLASS_IGNORE_KITS,
+    matches: FOO_FILES_LEFT,
+  },
+  {
+    rule: 'a labels file whose labels all moved unchanged is not copied',
+    law: 'changed-files-copied',
+    kits: ['labels-two-dirs'],
+    matches:
+      /^b-l1>a-l1\+b-l2 leaves \[force-app\/a\/labels\/CustomLabels\.labels-meta\.xml\] out of the copy$/,
+  },
+  {
+    rule: ABSENT_KEPT_DELETION,
+    law: 'reversal-delete',
+    kits: ['class-ignored-dir-unrelated-destructive'],
+    matches: new RegExp(
+      `^v([12])>absent deletes ${FOO_MEMBER} that absent>v\\1 does not package \\(pkg \\[\\]\\)$`
+    ),
+  },
+  {
+    rule: ABSENT_KEPT_DELETION,
+    law: 'reversal-kinds',
+    kits: ['class-ignored-dir-unrelated-destructive'],
+    matches: new RegExp(
+      `^absent>(v[12]) brings \\[\\] but \\1>absent retires ${FOO_MEMBER}, unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: CONTAINER_RULE,
+    law: 'reversal-kinds',
+    kits: [...IN_FILE_KITS, 'two-entries'],
+    matches: new RegExp(
+      `^absent>\\S+ brings ${MEMBERS} but \\S+>absent retires ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$`
+    ),
+  },
+  {
+    rule: CONTAINER_RULE,
+    law: 'reversal-kinds',
+    kits: IN_FILE_KITS,
+    matches: new RegExp(
+      `^\\S+>\\S+ modifies ${EMPTY_MEMBERS} but \\S+ modifies ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$|^\\S+>\\S+ modifies ${MEMBERS} but \\S+ modifies ${EMPTY_MEMBERS}, unmatched ${CONTAINER_MEMBER}$`
+    ),
+  },
+  {
+    rule: CONTAINER_RULE,
+    law: 'inventory',
+    kits: [...IN_FILE_KITS, 'two-entries'],
+    matches: new RegExp(
+      `^([^>]+)>absent does not retire ${CONTAINER_MEMBER} that only \\1 holds$`
+    ),
+  },
+  {
+    rule: 'a Bot is packaged beside an added or changed version and not listed beside a deleted one',
+    law: 'reversal-kinds',
+    kits: ['bot'],
+    matches:
+      /^(bot>bot\+v1(\+v2|-changed)?|bot\+v1>bot\+v1\+v2) modifies \[Bot:TestBot\] but \S+ modifies \[\], unmatched \[Bot:TestBot\]$/,
+  },
+  {
+    rule: REPORT_FOLDER_MOVE,
+    law: 'reversal-kinds',
+    kits: ['report'],
+    matches: new RegExp(
+      `^(folder\\+report-changed>report-in-other-folder|report-in-other-folder>folder\\+report-changed) brings ${MEMBERS} but \\S+ retires ${MEMBERS}, unmatched \\[Report:(?:MyFolder|Other)/R\\]$`
+    ),
+  },
+  {
+    rule: REPORT_FOLDER_MOVE,
+    law: 'inventory',
+    kits: ['report'],
+    matches:
+      /^(folder\+report-changed>report-in-other-folder|report-in-other-folder>folder\+report-changed) does not retire \[Report:(MyFolder|Other)\/R\] that only (folder\+report-changed|report-in-other-folder) holds$/,
+  },
+  {
+    rule: REPORT_FOLDER_MOVE,
+    law: 'composition',
+    kits: ['report'],
+    matches:
+      /^\S+>\S+ mentions \[Report:(MyFolder|Other)\/R\] that neither half via (report-in-other-folder|folder\+report-changed) mentions$/,
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'reversal-kinds',
+    kits: ['class-destructive-ignored-dir'],
+    matches: new RegExp(
+      `^absent>(v[12]) brings ${FOO_MEMBER} but \\1>absent retires \\[\\], unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'inventory',
+    kits: ['class-destructive-ignored-dir'],
+    matches: new RegExp(
+      `^v([12])>absent does not retire ${FOO_MEMBER} that only v\\1 holds$`
+    ),
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'composition',
+    kits: ['class-destructive-ignored-dir'],
+    matches: new RegExp(
+      `^moved-v([12])>absent mentions ${FOO_MEMBER} that neither half via v\\1 mentions$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'reversal-kinds',
+    kits: ['class-included'],
+    matches: new RegExp(
+      `^${SAME_VERSION} brings ${FOO_MEMBER} but \\S+ retires \\[\\], unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED_IGNORED_DELETION,
+    law: 'reversal-kinds',
+    kits: ['class-included-ignored-dir'],
+    matches: new RegExp(
+      `^(?!${FOO_MODIFIED_BY_KEPT_DIFF} )\\S+>\\S+ brings ${FOO_MEMBER} but \\S+ retires \\[\\], unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'reversal-kinds',
+    kits: ['labels-included'],
+    matches: new RegExp(
+      `^(?!${L1_CHANGED_BY_KEPT_DIFF} )\\S+>\\S+ brings ${INCLUDED_LABELS} but \\S+ retires (?:\\[\\]|${INCLUDED_LABELS}), unmatched \\[CustomLabel:L[12]\\]$`
+    ),
+  },
+  {
+    rule: MOVE_OUT_OF_IGNORED,
+    law: 'reversal-kinds',
+    kits: [...CLASS_IGNORE_KITS, 'class-included-ignored-dir'],
+    matches: new RegExp(
+      `^moved-v[12]>v[12] modifies \\[\\] but v[12]>moved-v[12] modifies ${FOO_MEMBER}, unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: 'a component moved into a directory the ignore file covers is not retired, the tree still holds it',
+    law: 'inventory',
+    kits: CLASS_IGNORE_KITS,
+    matches: new RegExp(
+      `^moved-v([12])>v[12] does not retire ${FOO_MEMBER} that only moved-v\\1 holds$`
+    ),
+  },
+  {
+    rule: IGNORED_DELETION,
+    law: 'inventory',
+    kits: ['class-included-ignored-dir'],
+    matches: new RegExp(
+      `^v([12])>absent does not retire ${FOO_MEMBER} that only v\\1 holds$`
+    ),
+  },
+  {
+    rule: IGNORED_DELETION,
+    law: 'composition',
+    kits: ['class-ignored-dir'],
+    matches: new RegExp(
+      `^moved-v[12]>absent mentions ${FOO_MEMBER} that neither half via v[12] mentions$`
+    ),
   },
 ]
-const designRuleOf = (law: string, kit: string, detail: string): boolean =>
-  BY_DESIGN.some(
+
+// Which entries absorbed which details, per law and kit.
+const claimsOf = new Map<string, DesignRule[]>()
+const claimedIn = new Map<string, Set<DesignRule>>()
+// The law and kit pairs the run evaluated: a filtered run leaves some out,
+// and an entry is only judged on the pairs that ran.
+const evaluated = new Set<string>()
+const pairOf = (law: string, kit: string): string => `${law} | ${kit}`
+const designRulesOf = (
+  law: string,
+  kit: string,
+  detail: string
+): DesignRule[] => {
+  const claimed = BY_DESIGN.filter(
     entry =>
       entry.law === law &&
       entry.kits.includes(kit) &&
       entry.matches.test(detail)
   )
+  if (claimed.length) {
+    claimsOf.set(`${pairOf(law, kit)} | ${detail}`, claimed)
+    const pair = pairOf(law, kit)
+    claimedIn.set(pair, new Set([...(claimedIn.get(pair) ?? []), ...claimed]))
+  }
+  return claimed
+}
 
-const { build, outcomeOf } = usePureMoveHarness('laws')
+afterAll(() => {
+  const kitNames = new Set(KITS.map(kit => kit.name))
+  const nameOf = ({ law, kits, rule }: DesignRule): string =>
+    `${law} | ${kits.join(', ')} | ${rule}`
+  const namesUnknownKit = BY_DESIGN.filter(entry =>
+    entry.kits.some(kit => !kitNames.has(kit))
+  ).map(nameOf)
+  const absorbsNothing = BY_DESIGN.flatMap(entry =>
+    entry.kits
+      .filter(kit => {
+        const pair = pairOf(entry.law, kit)
+        return evaluated.has(pair) && !claimedIn.get(pair)?.has(entry)
+      })
+      .map(kit => `${kit} | ${nameOf(entry)}`)
+  )
+  const absorbedTwice = [...claimsOf]
+    .filter(([, entries]) => entries.length > 1)
+    .map(([detail]) => detail)
+  expect({ namesUnknownKit, absorbsNothing, absorbedTwice }).toEqual({
+    namesUnknownKit: [],
+    absorbsNothing: [],
+    absorbedTwice: [],
+  })
+})
+
+const { build, outcomeOf, patternOverrides } = usePureMoveHarness('laws')
 
 const minus = (left: readonly string[], right: readonly string[]): string[] =>
   left.filter(member => !right.includes(member))
@@ -449,6 +845,12 @@ const union = (left: readonly string[], right: readonly string[]): string[] => [
 const duplicatesOf = (members: readonly string[]): string[] =>
   members.filter((member, index) => members.indexOf(member) !== index)
 const show = (members: readonly string[]): string => `[${members.join(', ')}]`
+const unmatched = (
+  left: readonly string[],
+  right: readonly string[]
+): string[] => [...minus(left, right), ...minus(right, left)]
+const sameSet = (left: readonly string[], right: readonly string[]): boolean =>
+  show([...new Set(left)].sort()) === show([...new Set(right)].sort())
 
 // The changes manifest as member sets. A rename is a member gone and a member
 // born: `rename:Report:A/R>B/R` retires `Report:A/R` and brings `Report:B/R`.
@@ -474,6 +876,9 @@ const kindsOf = (changes: readonly string[]): Kinds => {
     gone: [...of('delete'), ...renames.map(({ from }) => from)],
   }
 }
+
+const mentioned = ({ born, modified, gone }: Kinds): string[] =>
+  union(union(born, modified), gone)
 
 const releaseRunState = async (): Promise<void> => {
   await GitAdapter.closeAll()
@@ -506,15 +911,16 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
   const distinctPairs = pairs.filter(([from, to]) => from !== to)
 
   const report = (law: string, found: readonly string[]): void => {
+    evaluated.add(pairOf(law, kit.name))
     expect(
-      found.filter(detail => !designRuleOf(law, kit.name, detail))
+      found.filter(detail => !designRulesOf(law, kit.name, detail).length)
     ).toEqual([])
   }
 
   beforeAll(async () => {
     const commits = new Map<string, string>()
     for (const { name, files } of kit.states) {
-      const tree = [PROJECT, ...BYSTANDER, ...files]
+      const tree = [kit.project ?? PROJECT, ...BYSTANDER, ...files]
       filesOf.set(
         name,
         tree.map(({ path }) => path)
@@ -525,18 +931,19 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
       )
       commits.set(name, build(`${kit.name}-${name}`, tree, []).from)
     }
+    const overrides = await patternOverrides(kit.options ?? {})
     for (const [from, to] of pairs) {
       const refs = {
         from: commits.get(from) as string,
         to: commits.get(to) as string,
       }
       try {
-        const outcome = await outcomeOf({ refs })
+        const outcome = await outcomeOf({ refs, overrides })
         withDelta.set(key(from, to), outcome)
         await releaseRunState()
         const { pkg, destructive } = await outcomeOf({
           refs,
-          overrides: { generateDelta: false },
+          overrides: { ...overrides, generateDelta: false },
         })
         withoutDelta.set(key(from, to), { pkg, destructive })
       } catch (error) {
@@ -560,8 +967,16 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
     const found = names.flatMap(name => {
       const outcome = run(name, name)
       if (!outcome) return []
-      const listed = union(outcome.pkg, outcome.destructive)
-      return listed.length ? [`${key(name, name)} lists ${show(listed)}`] : []
+      return [
+        ...(outcome.pkg.length
+          ? [`${key(name, name)} lists ${show(outcome.pkg)} in the package`]
+          : []),
+        ...(outcome.destructive.length
+          ? [
+              `${key(name, name)} lists ${show(outcome.destructive)} in the destructive manifest`,
+            ]
+          : []),
+      ]
     })
     report('identity', found)
   })
@@ -579,6 +994,55 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
         : []
     })
     report('reversal-delete', found)
+  })
+
+  it('When a pair runs in both directions, Then what one brings the other retires and both modify the same members', () => {
+    const found = distinctPairs.flatMap(([from, to]) => {
+      const forward = run(from, to)
+      const backward = run(to, from)
+      if (!forward || !backward) return []
+      const there = kindsOf(forward.changes)
+      const back = kindsOf(backward.changes)
+      return [
+        ...(sameSet(there.born, back.gone)
+          ? []
+          : [
+              `${key(from, to)} brings ${show(there.born)} but ${key(to, from)} retires ${show(back.gone)}, unmatched ${show(unmatched(there.born, back.gone))}`,
+            ]),
+        ...(from < to && !sameSet(there.modified, back.modified)
+          ? [
+              `${key(from, to)} modifies ${show(there.modified)} but ${key(to, from)} modifies ${show(back.modified)}, unmatched ${show(unmatched(there.modified, back.modified))}`,
+            ]
+          : []),
+      ]
+    })
+    report('reversal-kinds', found)
+  })
+
+  it('When a pair is split at a third state, Then the two halves mention every member the whole mentions', () => {
+    const found = distinctPairs.flatMap(([from, to]) =>
+      names
+        .filter(middle => middle !== from && middle !== to)
+        .flatMap(middle => {
+          const whole = run(from, to)
+          const first = run(from, middle)
+          const second = run(middle, to)
+          if (!whole || !first || !second) return []
+          const extra = minus(
+            mentioned(kindsOf(whole.changes)),
+            union(
+              mentioned(kindsOf(first.changes)),
+              mentioned(kindsOf(second.changes))
+            )
+          )
+          return extra.length
+            ? [
+                `${key(from, to)} mentions ${show(extra)} that neither half via ${middle} mentions`,
+              ]
+            : []
+        })
+    )
+    report('composition', found)
   })
 
   it('When a pair runs, Then each member has one change kind', () => {
@@ -675,6 +1139,33 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
         : []
     })
     report('deletes-the-living', found)
+  })
+
+  it('When a pair runs, Then it packages what only to holds and retires what only from holds', () => {
+    const found = pairs.flatMap(([from, to]) => {
+      const outcome = run(from, to)
+      const before = run(ABSENT.name, from)
+      const after = run(ABSENT.name, to)
+      if (!outcome || !before || !after) return []
+      const unpackaged = minus(minus(after.pkg, before.pkg), outcome.pkg)
+      const unretired = minus(
+        minus(before.pkg, after.pkg),
+        kindsOf(outcome.changes).gone
+      )
+      return [
+        ...(unpackaged.length
+          ? [
+              `${key(from, to)} does not package ${show(unpackaged)} that only ${to} holds`,
+            ]
+          : []),
+        ...(unretired.length
+          ? [
+              `${key(from, to)} does not retire ${show(unretired)} that only ${from} holds`,
+            ]
+          : []),
+      ]
+    })
+    report('inventory', found)
   })
 
   it('When a pair runs, Then no member is listed twice or in both manifests', () => {

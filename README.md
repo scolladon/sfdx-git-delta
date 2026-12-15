@@ -99,12 +99,13 @@ Have a look at this post on the Salesforce Developers Blog to dive into it: [Opt
 
 If you are not a Salesforce Architect or Developer, probably not, _sorry_.
 
-If you are a Technical Architect or Developer, then it’s a very useful tool for you, when meeting the 4 conditions below:
+If you are a Technical Architect or Developer, then it’s a very useful tool for you, when meeting the 5 conditions below:
 
 1. Your Salesforce project uses a git repo as the source of truth.
 2. You use the Source (DX) format in the repo.
 3. Your metadata is unmanaged (in other words, you are not building a managed or unlocked package).
-4. Your repository is deployable at both `--from` and `--to`. A state that cannot be deployed (for example, two files declaring the same component in one package directory) gives an unspecified delta.
+4. Your repository is deployable at both `--from` and `--to`. A state that cannot be deployed gives an unspecified delta.
+5. Every component is defined once in your repository, at both `--from` and `--to`: a class, a field or a label has one definition, whatever the package directory. Two definitions of the same component give an unspecified delta, unless `--ignore-file [-i]` covers one of them (see [Exclude some metadata only from destructiveChanges.xml](#exclude-some-metadata-only-from-destructivechangesxml)). An object with its fields in several directories, or labels split over several `CustomLabels` files, is fine: each field and each label is still defined once.
 
 SGD is designed to be part of a CI/CD pipeline (Jenkins, Bitbucket Pipelines, GitLab CI, GitHub Actions, Azure DevOps...) that handles the deployment of the sources to the Salesforce org(s).
 
@@ -457,7 +458,7 @@ If SGD cannot write a file into `--output-dir` (a folder already sits at that pa
 ### Exclude some metadata only from destructiveChanges.xml
 
 The `--ignore-file [-i]` parameter allows you to specify an [ignore file](https://git-scm.com/docs/gitignore) to filter the
-element on the diff to ignore. SGD ignores every diff line matching the pattern from the ignore file specified in the `--ignore-file [-i]`. `package.xml` generation, `destructiveChanges.xml` generation and `--delta-generate` will ignore those lines.
+element on the diff to ignore. SGD ignores every diff line matching the pattern from the ignore file specified in the `--ignore-file [-i]`. `package.xml` generation, `destructiveChanges.xml` generation and `--delta-generate` will ignore those lines, except a file `--include-file [-n]` names: it is listed and copied whatever the ignore file says. A pattern names a file when its last segment is a literal file name, such as `**/Foo.cls`; a directory or wildcard pattern does not.
 
 Moving a component into a directory `--ignore-file [-i]` covers is treated as a move, not a deletion: SGD holds the ignored addition and, when nothing else of that component is visible at `--to`, cancels the matching deletion so neither manifest gets an entry. If the component still has a file outside the ignored patterns at `--to`, the ignored copy is stale and the deletion is reported as usual.
 
@@ -494,7 +495,7 @@ $ sf sgd source delta --from commit --ignore-destructive-file destructiveignore
 
 `--ignore-destructive-file [-D]` also covers sub-components deleted inside a modified file (a label removed from `CustomLabels.labels-meta.xml`, a workflow rule removed from a `.workflow-meta.xml`, etc.), while the additions and modifications of that same file still reach `package.xml`. Patterns match file paths, so a pattern matching `CustomLabels.labels-meta.xml` keeps every label deleted from that file out of `destructiveChanges.xml`, not a single label.
 
-`--ignore-destructive-file [-D]` does not affect the move detection described above. Whether a moved addition can cancel its deletion is decided purely against the `--ignore-file [-i]` patterns — the same file that held the addition in the first place — never the destructive-only one. A permissive `--ignore-destructive-file [-D]` does not turn the move back into a destructive change: as long as the component has no file outside `--ignore-file [-i]`'s patterns at `--to`, the deletion still cancels.
+`--ignore-destructive-file [-D]` does not affect the move detection described above. A move out of a directory only `--ignore-destructive-file [-D]` covers is a move (see Moved components). Whether a moved addition can cancel its deletion is decided purely against the `--ignore-file [-i]` patterns — the same file that held the addition in the first place — never the destructive-only one. A permissive `--ignore-destructive-file [-D]` does not turn the move back into a destructive change: as long as the component has no file outside `--ignore-file [-i]`'s patterns at `--to`, the deletion still cancels.
 
 If SGD cannot read the file listing at `--to`, the move check is skipped, the deletion is reported as usual, and SGD emits a warning noting the check could not run.
 
@@ -513,8 +514,7 @@ A component moved to another directory is not a change: SGD recognizes the move 
 - the deleted and the added files declare the same type and member;
 - every file is identical byte for byte, and the files keep the same layout relative to each other;
 - the component is complete: the move carries every file of the component;
-- the component stays in the same package directory of `sfdx-project.json`, each side being read at its own revision (when neither revision has an `sfdx-project.json`, all paths count as one package directory);
-- the source is visible to the ignore files: a source under `--ignore-file [-i]`, or only under `--ignore-destructive-file [-D]`, is deployed as usual. A destination under `--ignore-destructive-file [-D]` alone is still suppressed.
+- the source is visible to `--ignore-file [-i]`: a source under it is deployed as usual. A source only `--ignore-destructive-file [-D]` covers moves like any other. A destination under `--ignore-destructive-file [-D]` alone is still suppressed.
 
 ```sh
 $ git mv force-app/main/default/classes/AccountService.cls force-app/shared/classes/AccountService.cls
@@ -524,26 +524,27 @@ $ git commit -m "move AccountService"
 $ sf sgd source delta --from HEAD~1
 ```
 
-Both manifests are empty. A move that also edits a file, leaves a file behind, or crosses package directories is not a pure move: it is reported as an addition and a deletion, as before.
+Both manifests are empty. A move that also edits a file or leaves a file behind is not a pure move: it is reported as an addition and a deletion, as before. A component moved with an edit out of a directory an ignore file covers is reported as modified.
 
-Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved inside a package directory (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files of that package directory before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
+Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files that changed, before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
 
 ```xml
 <!-- before: force-app/main/labels/CustomLabels.labels-meta.xml   has L1, L2 -->
 <!-- after:  force-app/shared/labels/CustomLabels.labels-meta.xml has L1     -->
 ```
 
-The file moved and `L2` was removed: `package.xml` stays empty and `destructiveChanges.xml` lists `CustomLabel/L2`. Merging two moved labels files into one gives the same result: only the labels that were changed or added reach `package.xml`, only the labels that vanished reach `destructiveChanges.xml`. Labels files edited in place, with no file moved, are compared file by file, as before.
+The file moved and `L2` was removed: `package.xml` stays empty and `destructiveChanges.xml` lists `CustomLabel/L2`. Merging two moved labels files into one gives the same result: only the labels that were changed or added reach `package.xml`, only the labels that vanished reach `destructiveChanges.xml`. When a labels file is added or deleted without a counterpart, SGD compares all the labels files that changed the same way, so a label that only moved between files is not redeployed. Labels files only edited in place are compared file by file, as before.
 
-A label moved to a file of another package directory is not a move: every label of the moved file deploys. With `--ignore-file [-i]`, a labels file matched by the pattern is out of the comparison and a label moved into it emits nothing; with `--ignore-destructive-file [-D]`, labels still deploy and only the deletions are filtered. A labels file whose package directory changed between `--from` and `--to` is left out of the comparison. Other types stored in one file (workflows, sharing rules...) follow the same rule file by file.
+With `--ignore-file [-i]`, a labels file matched by the pattern is out of the comparison and a label moved into it emits nothing, whether the old labels file was moved or deleted; with `--ignore-destructive-file [-D]`, only the deletions are filtered: a labels file moved out of a directory only `-D` covers is compared like any moved labels file. Other types stored in one file (workflows, sharing rules...) follow the same rule file by file.
 
-If `sfdx-project.json` or the file listing cannot be read at either revision, the move check is skipped for the run, moved components are deployed as if they had changed, and SGD emits a warning that names the cause.
+If the file listing cannot be read at either revision, the move check is skipped for the run, moved components are deployed as if they had changed, and SGD emits a warning that names the cause.
 
 ### Explicitly including specific files for inclusion or destruction regardless of diff
 
 The `--include-file [-n]` parameter allows you to specify a file based on [gitignore glob matching](https://git-scm.com/docs/gitignore) to include specific files. Regardless whether they appears in the diff or not.
 Like the `--ignore-file` flag, this file defines a list of glob file matchers to always include `git` aware files in the `package.xml` package.
 SGD will include every metadata from the repo at the `to` parameter state, matching the pattern from the include file specified in the `--include-file [-n]`.
+A file the include file names is copied with `--generate-delta` even when `--ignore-file [-i]` covers it. Only a pattern with a literal file name as its last segment, such as `**/Foo.cls`, names a file: a directory or wildcard pattern, and a file such as a `-meta.xml` companion that no such pattern names, stay hidden. `--include-destructive-file` copies nothing.
 
 As with `--ignore-file`, you may need different policies for the `package.xml` and `destructiveChanges.xml` files. This is where the `--include-destructive-file [-N]` option comes handy!
 
@@ -682,7 +683,7 @@ Produces (bare form example) `incremental/changes.manifest.json`. Setting `--cha
 }
 ```
 
-Each component appears under one kind: `add` when only `--to` holds the component, `delete` when only `--from` holds it, `modify` otherwise. A bundle or folder component that gains or loses a file while it stays is `modify`, and so is a component moved to another directory with a change. Two cases keep the answer of the diff line instead: labels and other elements of a file moved to another package directory are reported as added, and members named by `--include-file` or `--include-destructive-file` are reported as added or deleted.
+Each component appears under one kind: `add` when only `--to` holds the component, `delete` when only `--from` holds it, `modify` otherwise. A bundle or folder component that gains or loses a file while it stays is `modify`, and so is a component moved to another directory with a change. Two cases keep the answer of the diff line instead: members named by `--include-file` are reported as added, and a member named by `--include-destructive-file` is reported as deleted unless the diff adds or changes it, which keeps the diff's kind.
 
 `package.xml` still lists `NewName` and `destructiveChanges.xml` still lists `OldName` for renames — the deployment contract is unchanged, and the manifests are identical whether or not `--changes-manifest` is set. Both sides of a rename still pass through the ignore files: a `from` path covered by `--ignore-destructive-file` keeps its member out of `destructiveChanges.xml`, a `to` path covered by `--ignore-file` keeps its member out of `package.xml`, and the change is then reported in `changes.manifest.json` as a plain addition or deletion rather than a rename: an ignored `from` leaves `to` in the `add` bucket, an ignored `to` leaves `from` in the `delete` bucket. When the move keeps the component name, the deletion is cancelled against the ignored addition and neither side is reported at all. A pure move (see [Moved components](#moved-components)) appears in no bucket.
 

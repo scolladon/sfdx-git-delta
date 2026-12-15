@@ -15,6 +15,7 @@ import {
   labels,
   labelsAdd,
   labelsPath,
+  labelsXml,
   moveLabels,
   OTHER,
   PROJECT_FILE,
@@ -29,14 +30,20 @@ import {
 } from '../__utils__/pureMoveHarness'
 
 const PROJECT = file(PROJECT_FILE, projectJson(['force-app']))
-const { build, outcomeOf, ignoreOverrides } = usePureMoveHarness(
+const { build, outcomeOf, patternOverrides } = usePureMoveHarness(
   'labels-union-ignore'
 )
 
+const C1: LabelEntry = ['C1', 'c1']
 const B3: LabelEntry = ['B3', 'b3']
 const X1: LabelEntry = ['X', 'x']
+const O1: LabelEntry = ['O1', 'o1']
+const O2: LabelEntry = ['O2', 'o2']
 
 const BILLING = 'billing'
+
+const mdapiLabelsPath = (directory: string): string =>
+  `force-app/${directory}/labels/CustomLabels.labels`
 
 const labelsCases: readonly Case[] = [
   {
@@ -53,8 +60,8 @@ const labelsCases: readonly Case[] = [
   },
   {
     title:
-      'a label in a modified file under the destructive ignore file and in a deleted file',
-    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1, X1], OTHER)],
+      'a label lost by a deleted file next to one lost by a modified file under the destructive ignore file',
+    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1, B2], OTHER)],
     change: [
       remove(labelsPath('a')),
       labelsAdd('c', [A1]),
@@ -71,8 +78,8 @@ const labelsCases: readonly Case[] = [
   },
   {
     title:
-      'a label kept by a modified file under the destructive ignore file and in a deleted file',
-    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1, X1], OTHER)],
+      'a label moved out of a deleted file into a modified file under the destructive ignore file',
+    base: [PROJECT, labels('a', [A1, X1]), labels('b', [B1], OTHER)],
     change: [
       remove(labelsPath('a')),
       labelsAdd('c', [A1]),
@@ -85,14 +92,6 @@ const labelsCases: readonly Case[] = [
       copied: [labelsPath('b', OTHER)],
       elements: { [labelsPath('b', OTHER)]: asPairs([B3]) },
     },
-  },
-  {
-    title:
-      'an unchanged labels file under the destructive ignore file next to a deleted and an added file',
-    base: [PROJECT, labels('b', [B1], OTHER), labels('a', [A1])],
-    change: [remove(labelsPath('a')), labelsAdd('c', [A1, B1])],
-    ignoreDestructive: ['force-app/b/'],
-    expected: {},
   },
   {
     title:
@@ -117,6 +116,111 @@ const labelsCases: readonly Case[] = [
       elements: { [labelsPath('x')]: asPairs([L1, L2]) },
     },
   },
+  {
+    title:
+      'a labels file deleted alone whose label an added labels file under the ignore file holds',
+    base: [PROJECT, labels('a', [L1])],
+    change: [remove(labelsPath('a')), labelsAdd('y', [L1], OTHER)],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'a labels file deleted next to an unrelated labels edit whose label an added labels file under the ignore file holds',
+    base: [PROJECT, labels('a', [L1]), labels('o', [O1], OTHER)],
+    change: [
+      remove(labelsPath('a')),
+      labelsAdd('y', [L1], OTHER),
+      labelsAdd('o', [O1, O2], OTHER),
+    ],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['add:CustomLabel:O2'],
+      pkg: labelMembers(['O2']),
+      copied: [labelsPath('o', OTHER)],
+      elements: { [labelsPath('o', OTHER)]: asPairs([O2]) },
+    },
+  },
+  {
+    title:
+      'a labels file deleted next to an added labels file of the same name under the ignore file',
+    base: [PROJECT, labels('c', [C1])],
+    change: [labelsAdd('y', [L1]), remove(labelsPath('c'))],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:C1'],
+      destructive: labelMembers(['C1']),
+    },
+  },
+  {
+    title:
+      'a labels file moved unchanged under the ignore file next to a deleted labels file',
+    base: [PROJECT, labels('a', [L1]), labels('c', [C1])],
+    change: [moveLabels('a', 'y'), remove(labelsPath('c'))],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:C1'],
+      destructive: labelMembers(['C1']),
+    },
+  },
+  {
+    title: 'a labels file moved under the ignore file with a label removed',
+    base: [PROJECT, labels('a', [L1, L2])],
+    change: [remove(labelsPath('a')), labelsAdd('y', [L1])],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:L2'],
+      destructive: labelMembers(['L2']),
+    },
+  },
+  {
+    title:
+      'a labels file deleted alone next to an unchanged copy of one of its labels under the ignore file',
+    base: [PROJECT, labels('a', [L1, L2]), labels('y', [L1], OTHER)],
+    change: [remove(labelsPath('a'))],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:L2'],
+      destructive: labelMembers(['L2']),
+    },
+  },
+  {
+    title: 'a lone labels file moved unchanged under the ignore file',
+    base: [PROJECT, labels('a', [L1])],
+    change: [moveLabels('a', 'y')],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'a metadata API format labels file deleted next to an added one that holds its label under the ignore file',
+    base: [PROJECT, file(mdapiLabelsPath('c'), labelsXml([X1]))],
+    change: [
+      remove(mdapiLabelsPath('c')),
+      add(mdapiLabelsPath('y'), labelsXml([X1])),
+    ],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'a metadata API format labels file deleted next to an added source format one that holds its label under the ignore file',
+    base: [PROJECT, file(mdapiLabelsPath('c'), labelsXml([X1]))],
+    change: [remove(mdapiLabelsPath('c')), labelsAdd('y', [X1])],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'a labels file deleted next to an added metadata API format one that holds its label under the ignore file',
+    base: [PROJECT, labels('c', [X1])],
+    change: [
+      remove(labelsPath('c')),
+      add(mdapiLabelsPath('y'), labelsXml([X1])),
+    ],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
 ]
 
 describe.each(labelsCases)(
@@ -131,7 +235,7 @@ describe.each(labelsCases)(
       // Act
       const result = await outcomeOf({
         refs,
-        overrides: await ignoreOverrides(ignores),
+        overrides: await patternOverrides(ignores),
       })
 
       // Assert

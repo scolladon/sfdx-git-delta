@@ -48,6 +48,7 @@ const input = (overrides: Partial<UnionDiffInput> = {}): UnionDiffInput => ({
   deletionBasePaths: ['base.xml'],
   shieldPaths: ['member.xml'],
   memberPaths: ['member.xml'],
+  carrierPaths: [],
   ...overrides,
 })
 
@@ -347,6 +348,76 @@ describe('MetadataDiff.runUnion', () => {
 
     // Assert
     expect(result.size).toBe(0)
+  })
+
+  it('Given no member and a carrier path, When runUnion runs, Then only the carrier has an outcome, carrying the labels held by no shield and nothing else', async () => {
+    // Arrange
+    serve({
+      [`${FROM}:base.xml`]: labelsFile(label('Held'), label('Gone')),
+      [`${TO}:shield.xml`]: labelsFile(label('Held')),
+    })
+    const sut = new MetadataDiff(work.config, inFileAttributes, reader)
+
+    // Act
+    const result = await sut.runUnion(
+      input({
+        shieldPaths: ['shield.xml'],
+        memberPaths: [],
+        carrierPaths: ['base.xml'],
+      })
+    )
+
+    // Assert
+    expect([...result.keys()]).toEqual(['base.xml'])
+    expect(result.get('base.xml')).toEqual({
+      manifests: {
+        added: [],
+        modified: [],
+        deleted: [{ type: 'CustomLabel', member: 'Gone' }],
+      },
+      hasPackageContent: false,
+    })
+  })
+
+  it('Given no member, a carrier path and two shield files, When runUnion runs, Then a label held by either shield is not deleted', async () => {
+    // Arrange
+    serve({
+      [`${FROM}:base.xml`]: labelsFile(label('A1'), label('B1'), label('C1')),
+      [`${TO}:s1.xml`]: labelsFile(label('A1')),
+      [`${TO}:s2.xml`]: labelsFile(label('B1')),
+    })
+    const sut = new MetadataDiff(work.config, inFileAttributes, reader)
+
+    // Act
+    const result = await sut.runUnion(
+      input({
+        shieldPaths: ['s1.xml', 's2.xml'],
+        memberPaths: [],
+        carrierPaths: ['base.xml'],
+      })
+    )
+
+    // Assert
+    expect(result.get('base.xml')?.manifests.deleted).toEqual([
+      { type: 'CustomLabel', member: 'C1' },
+    ])
+  })
+
+  it('Given a member and a carrier path, When runUnion runs, Then both carry the deleted labels', async () => {
+    // Arrange
+    serve({
+      [`${FROM}:base.xml`]: labelsFile(label('A1'), label('Gone')),
+      [`${TO}:member.xml`]: labelsFile(label('A1')),
+    })
+    const sut = new MetadataDiff(work.config, inFileAttributes, reader)
+
+    // Act
+    const result = await sut.runUnion(input({ carrierPaths: ['base.xml'] }))
+
+    // Assert
+    const expected = [{ type: 'CustomLabel', member: 'Gone' }]
+    expect(result.get('member.xml')?.manifests.deleted).toEqual(expected)
+    expect(result.get('base.xml')?.manifests.deleted).toEqual(expected)
   })
 
   it('Given a shield member adding an unknown root child absent from the base, When runUnion runs, Then the member reports package content', async () => {

@@ -2,7 +2,7 @@
 import { TAB } from '../constant/cliConstants.js'
 import { ADDITION, DELETION, EMPTY_TREE_OID } from '../constant/gitConstants.js'
 import DiffLineInterpreter from '../service/diffLineInterpreter.js'
-import type { HandlerResult } from '../types/handlerResult.js'
+import type { HandlerResult, ManifestElement } from '../types/handlerResult.js'
 import { emptyResult, mergeResults } from '../types/handlerResult.js'
 import type ChangeSet from '../utils/changeSet.js'
 import { buildIncludeHelper } from '../utils/ignoreHelper.js'
@@ -14,6 +14,16 @@ import BaseProcessor, {
 } from './baseProcessor.js'
 
 type GitChange = typeof ADDITION | typeof DELETION
+
+// An include-destructive member the diff added or changed keeps the diff's
+// kind: the instruction retires nothing the diff brought.
+const instructedBy =
+  (changes: ChangeSet) =>
+  (element: ManifestElement): ManifestElement => ({
+    ...element,
+    changeKind:
+      changes.kindOf(element.type, element.member) ?? element.changeKind,
+  })
 
 export default class IncludeProcessor extends BaseProcessor {
   override get isCollector(): boolean {
@@ -33,14 +43,14 @@ export default class IncludeProcessor extends BaseProcessor {
   }
 
   public override async transformAndCollect(
-    _changes: ChangeSet
+    changes: ChangeSet
   ): Promise<HandlerResult> {
     if (!this._shouldProcess()) {
       return emptyResult()
     }
 
     const includeLines = await this._gatherIncludeLines()
-    return await this._collectIncludes(includeLines)
+    return await this._collectIncludes(includeLines, changes)
   }
 
   protected async _gatherIncludeLines(): Promise<Map<GitChange, string[]>> {
@@ -65,7 +75,8 @@ export default class IncludeProcessor extends BaseProcessor {
   }
 
   protected async _collectIncludes(
-    includeLines: Map<GitChange, string[]>
+    includeLines: Map<GitChange, string[]>,
+    changes: ChangeSet
   ): Promise<HandlerResult> {
     const results: HandlerResult[] = []
 
@@ -86,7 +97,10 @@ export default class IncludeProcessor extends BaseProcessor {
         includeLines.get(DELETION)!,
         { from: this.config.to, to: EMPTY_TREE_OID }
       )
-      results.push(result)
+      results.push({
+        ...result,
+        elements: result.elements.map(instructedBy(changes)),
+      })
     }
 
     return mergeResults(...results)

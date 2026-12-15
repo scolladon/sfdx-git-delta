@@ -32,22 +32,21 @@ import {
 
 const SINGLE_ENTRY = projectJson(['force-app'])
 const PROJECT = file(PROJECT_FILE, SINGLE_ENTRY)
-const { build, outcomeOf, ignoreOverrides } = usePureMoveHarness('pure-move')
+const { build, outcomeOf, patternOverrides } = usePureMoveHarness('pure-move')
 
 const FOO = classFiles(DEFAULT_ROOT, 'Foo')
 const FOO_MOVED_PATHS = FOO.map(({ path }) =>
   path.replace(DEFAULT_ROOT, MOVED_ROOT)
 )
 const FOO_MOVE = movesOf(FOO, DEFAULT_ROOT, MOVED_ROOT)
+const FOO_MOVE_EDITED = [
+  ...FOO_MOVE,
+  add(FOO_MOVED_PATHS[0] as string, CLASS_BODY_CHANGED),
+]
 const FOO_DEPLOYED: Partial<Outcome> = {
   pkg: ['ApexClass:Foo'],
   copied: FOO_MOVED_PATHS,
   changes: ['modify:ApexClass:Foo'],
-}
-
-const FOO_DEPLOYED_AS_ADDED: Partial<Outcome> = {
-  ...FOO_DEPLOYED,
-  changes: ['add:ApexClass:Foo'],
 }
 
 describe('Given a class moved between two directories of one package directory', () => {
@@ -117,12 +116,9 @@ describe('Given a class moved with a content change', () => {
 })
 
 const BILLING_ROOT = 'billing/main/default'
-const BILLING_FOO_PATHS = FOO.map(({ path }) =>
-  path.replace(DEFAULT_ROOT, BILLING_ROOT)
-)
-const BILLING_FOO_DEPLOYED: Partial<Outcome> = {
+const CROSS_DIRECTORY_FOO_DEPLOYED: Partial<Outcome> = {
   pkg: ['ApexClass:Foo'],
-  copied: BILLING_FOO_PATHS,
+  copied: FOO.map(({ path }) => path.replace(DEFAULT_ROOT, BILLING_ROOT)),
   changes: ['modify:ApexClass:Foo'],
 }
 
@@ -154,6 +150,31 @@ const componentCases: readonly Case[] = [
     expected: {},
   },
   {
+    title:
+      'an identical bundle moved into another package directory is neither deployed nor copied',
+    base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...CMP],
+    change: movesOf(CMP, DEFAULT_ROOT, BILLING_ROOT),
+    expected: {},
+  },
+  {
+    title:
+      'a class moved into another package directory with an edit is deployed',
+    base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...FOO],
+    change: [
+      ...movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
+      add(`${BILLING_ROOT}/classes/Foo.cls`, 'public class Foo { }'),
+    ],
+    expected: CROSS_DIRECTORY_FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved into another package directory out of a directory the ignore file covers is deployed',
+    base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...FOO],
+    change: movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
+    ignore: ['force-app/main/'],
+    expected: CROSS_DIRECTORY_FOO_DEPLOYED,
+  },
+  {
     title: 'a bundle moved with one file changed is deployed whole',
     base: [PROJECT, ...CMP],
     change: [...CMP_MOVE, add(CMP_MOVED_PATHS[0] as string, LWC_JS_CHANGED)],
@@ -178,34 +199,29 @@ const componentCases: readonly Case[] = [
     expected: CMP_DEPLOYED(CMP_MOVED_PATHS.slice(0, 2)),
   },
   {
-    title: 'a class moved into another package directory is deployed',
+    title:
+      'a class moved into another package directory is neither deployed nor copied',
     base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...FOO],
     change: movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
-    expected: BILLING_FOO_DEPLOYED,
+    expected: {},
   },
   {
-    title: 'a class moved from outside every package directory is deployed',
+    title:
+      'a class moved from outside every package directory is neither deployed nor copied',
     base: [PROJECT, ...classFiles('unpackaged', 'Foo')],
     change: movesOf(
       classFiles('unpackaged', 'Foo'),
       'unpackaged',
       DEFAULT_ROOT
     ),
-    expected: {
-      pkg: ['ApexClass:Foo'],
-      copied: FOO.map(({ path }) => path),
-      changes: ['modify:ApexClass:Foo'],
-    },
+    expected: {},
   },
   {
-    title: 'a class moved to outside every package directory is deployed',
+    title:
+      'a class moved to outside every package directory is neither deployed nor copied',
     base: [PROJECT, ...FOO],
     change: movesOf(FOO, DEFAULT_ROOT, 'unpackaged'),
-    expected: {
-      pkg: ['ApexClass:Foo'],
-      copied: FOO.map(({ path }) => path.replace(DEFAULT_ROOT, 'unpackaged')),
-      changes: ['modify:ApexClass:Foo'],
-    },
+    expected: {},
   },
   {
     title:
@@ -216,13 +232,13 @@ const componentCases: readonly Case[] = [
   },
   {
     title:
-      'a class moved into a directory the project only declares at the target revision is deployed',
+      'a class moved into a directory the project only declares at the target revision is neither deployed nor copied',
     base: [file(PROJECT_FILE, projectJson(['force-app'])), ...FOO],
     change: [
       ...movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
       add(PROJECT_FILE, projectJson(['force-app', 'billing'])),
     ],
-    expected: BILLING_FOO_DEPLOYED,
+    expected: {},
   },
   {
     title:
@@ -239,19 +255,14 @@ const componentCases: readonly Case[] = [
     expected: {},
   },
   {
-    title: 'a class moved across nested package directories is deployed',
+    title:
+      'a class moved across nested package directories is neither deployed nor copied',
     base: [
       file(PROJECT_FILE, projectJson(['force-app', 'force-app/billing'])),
       ...FOO,
     ],
     change: movesOf(FOO, DEFAULT_ROOT, 'force-app/billing/main/default'),
-    expected: {
-      pkg: ['ApexClass:Foo'],
-      copied: FOO.map(({ path }) =>
-        path.replace(DEFAULT_ROOT, 'force-app/billing/main/default')
-      ),
-      changes: ['modify:ApexClass:Foo'],
-    },
+    expected: {},
   },
   {
     title:
@@ -298,7 +309,7 @@ const componentCases: readonly Case[] = [
     base: [PROJECT, ...FOO],
     change: FOO_MOVE,
     ignore: ['force-app/main/'],
-    expected: FOO_DEPLOYED_AS_ADDED,
+    expected: FOO_DEPLOYED,
   },
   {
     title:
@@ -311,11 +322,53 @@ const componentCases: readonly Case[] = [
   },
   {
     title:
-      'a class moved out of a directory only the destructive ignore file covers',
+      'a class moved out of a directory only the destructive ignore file covers is neither deployed nor copied',
     base: [PROJECT, ...FOO],
     change: FOO_MOVE,
     ignoreDestructive: ['force-app/main/'],
-    expected: FOO_DEPLOYED_AS_ADDED,
+    expected: {},
+  },
+  {
+    title: 'a class moved out of a directory under both ignore files',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE,
+    ignore: ['force-app/main/'],
+    ignoreDestructive: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory the ignore file covers, with no destructive ignore file',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignore: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory the ignore file covers, with an unrelated destructive ignore file',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignore: ['force-app/main/'],
+    ignoreDestructive: ['unrelated/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory only the destructive ignore file covers',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignoreDestructive: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved with an edit out of a directory under both ignore files',
+    base: [PROJECT, ...FOO],
+    change: FOO_MOVE_EDITED,
+    ignore: ['force-app/main/'],
+    ignoreDestructive: ['force-app/main/'],
+    expected: FOO_DEPLOYED,
   },
   {
     title:
@@ -339,7 +392,7 @@ describe.each(componentCases)(
       // Act
       const result = await outcomeOf({
         refs,
-        overrides: await ignoreOverrides(ignores),
+        overrides: await patternOverrides(ignores),
       })
 
       // Assert
@@ -347,6 +400,41 @@ describe.each(componentCases)(
     })
   }
 )
+
+describe('Given a class added under a directory the ignore file covers, then moved out of it unchanged', () => {
+  let additionRefs: ScenarioRefs
+  let moveRefs: ScenarioRefs
+  beforeAll(() => {
+    additionRefs = build(
+      'seq-add',
+      [PROJECT],
+      FOO.map(({ path, content }) => add(path, content))
+    )
+    moveRefs = build('seq-move', [PROJECT, ...FOO], FOO_MOVE)
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  it('When sgd runs over the addition, Then nothing is deployed, destructed or copied', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs: additionRefs,
+      overrides: await patternOverrides({ ignore: ['force-app/main/'] }),
+    })
+
+    // Assert
+    expectOutcome(result, {})
+  })
+
+  it('When sgd runs over the move, Then the class is deployed as modified', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs: moveRefs,
+      overrides: await patternOverrides({ ignore: ['force-app/main/'] }),
+    })
+
+    // Assert
+    expectOutcome(result, FOO_DEPLOYED)
+  })
+})
 
 describe('Given a class renamed while moving', () => {
   let refs: ScenarioRefs
@@ -425,14 +513,12 @@ describe('Given an unusable sfdx-project.json at the target revision', () => {
     )
   }, FIXTURE_HOOK_BUDGET_MS)
 
-  it('When a class moves inside one package directory, Then it is deployed and the skipped check is warned about', async () => {
+  it('When a class moves inside one package directory, Then it is neither deployed nor copied and nothing is warned about', async () => {
     // Act
     const result = await outcomeOf({ refs })
 
     // Assert
-    expectOutcome(result, { ...FOO_DEPLOYED, warnings: result.warnings })
-    expect(result.warnings).toEqual([
-      expect.stringContaining('Could not read the package directories'),
-    ])
+    expectOutcome(result, {})
+    expect(result.warnings).toEqual([])
   })
 })

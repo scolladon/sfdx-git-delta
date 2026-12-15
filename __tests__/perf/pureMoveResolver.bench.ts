@@ -54,6 +54,7 @@ const classPaths = (root: string, index: number): string[] => [
 
 const OLD_ROOT = 'force-app/old/main/default'
 const NEW_ROOT = 'force-app/new/main/default'
+const OTHER_ENTRY_ROOT = 'billing/main/default'
 
 type Scenario = Readonly<{
   lines: string[]
@@ -64,7 +65,11 @@ type Scenario = Readonly<{
 
 // Fresh strings and maps per call: the blob-id maps are the cold state a
 // real run pays for, and reused instances would memoise lookups.
-const createScenario = (movedCount: number, editedCount: number) => {
+const createScenario = (
+  movedCount: number,
+  editedCount: number,
+  newRoot: string = NEW_ROOT
+) => {
   let round = 0
   return (): Scenario => {
     round += 1
@@ -76,7 +81,7 @@ const createScenario = (movedCount: number, editedCount: number) => {
       const edited = index >= movedCount
       const id = `${OBJECT_ID}-${round}-${index}`
       for (const path of classPaths(OLD_ROOT, index)) {
-        const target = path.replace(OLD_ROOT, NEW_ROOT)
+        const target = path.replace(OLD_ROOT, newRoot)
         from.set(path, id)
         to.set(target, edited ? `${id}-edited` : id)
         const deletion = `${DELETION}${TAB}${path}`
@@ -92,21 +97,18 @@ const createScenario = (movedCount: number, editedCount: number) => {
   }
 }
 
-const portsOf = (
-  scenario: Scenario,
-  rootFile: string | undefined = undefined
-): MovePorts =>
+const portsOf = (scenario: Scenario): MovePorts =>
   ({
     getBlobIds: async (revision: string) =>
       revision === baseConfig.from ? scenario.from : scenario.to,
-    getRootFileContent: async () => rootFile,
   }) as unknown as MovePorts
 
 // Seeded from the first ubuntu-latest CI run of these rows (perf-memory.json
 // means): a developer-machine mean under-measures CI, so the ceilings come
 // from CI only and are re-derived from the gh-pages series once it holds more
-// runs. no-candidate-10k-lines has no ceiling: its sub-microsecond mean is
-// dominated by timer noise, so any ceiling would only measure the runner.
+// runs. no-candidate-10k-lines has no ceiling yet: it times the search for a
+// labels file over every line, and its main series still holds the runs that
+// returned without reading a line.
 const WORST_MEAN_MS = {
   'pure-move-2k-components': 97.02,
   'mixed-moves-and-edits-2k': 96.58,
@@ -162,6 +164,24 @@ const runScenario = (
     )
   })
 
+describe('pure-move-2k-components-across-entries', () => {
+  const nextRound = createScenario(COMPONENT_COUNT, 0, OTHER_ENTRY_ROOT)
+  let scenario: Scenario
+  let sut: PureMoveResolver
+  perfBench(
+    'pure-move-2k-components-across-entries',
+    async () => {
+      await sut.resolve(scenario.lines, scenario.cancelled)
+    },
+    {
+      beforeEach: () => {
+        scenario = nextRound()
+        sut = new PureMoveResolver(contextOf(baseConfig), portsOf(scenario))
+      },
+    }
+  )
+})
+
 describe('pure-move-resolver-no-candidate', () => {
   const lines = Array.from(
     { length: NO_CANDIDATE_LINES },
@@ -189,9 +209,6 @@ const CONTAINER_TREE_SIZE = 20_000
 const MOVED_WORKFLOWS = 200
 const SHARED_ROOT = 'force-app/main/default'
 const WORKFLOW_NEW_ROOT = 'force-app/sales'
-const SFDX_PROJECT = JSON.stringify({
-  packageDirectories: [{ path: 'force-app' }],
-})
 
 const unrelatedTree = (size: number, round: number): Map<string, string> => {
   const tree = new Map<string, string>()
@@ -284,7 +301,7 @@ describe('pure-move-resolver-container-moves', () => {
         scenario = nextRound()
         sut = new PureMoveResolver(
           contextOf(baseConfig),
-          portsOf(scenario, SFDX_PROJECT),
+          portsOf(scenario),
           unionDiff
         )
       },
@@ -360,6 +377,11 @@ describe('pure-move-resolver-folder-component', () => {
 const REPO_ROOT = await createTempDir('sgd-bench-labels-union-')
 const refs = buildLabelsUnionRepo(REPO_ROOT, LABELS_FILES, LABELS_PER_FILE)
 
+afterAll(async () => {
+  await GitAdapter.closeAll()
+  await rm(REPO_ROOT, { recursive: true, force: true })
+})
+
 describe('pure-move-resolver-labels-union', () => {
   const config: Config = {
     ...baseConfig,
@@ -374,11 +396,6 @@ describe('pure-move-resolver-labels-union', () => {
   ]
   let sut: PureMoveResolver
 
-  afterAll(async () => {
-    await GitAdapter.closeAll()
-    await rm(REPO_ROOT, { recursive: true, force: true })
-  })
-
   const ceiling = ceiled('labels-union-20-files-5k-labels')
   perfBench(
     'labels-union-20-files-5k-labels',
@@ -387,6 +404,77 @@ describe('pure-move-resolver-labels-union', () => {
     },
     {
       afterRun: ceiling.afterRun,
+      beforeEach: async () => {
+        await GitAdapter.closeAll()
+        sut = new PureMoveResolver(
+          contextOf(config),
+          GitAdapter.getInstance(config)
+        )
+      },
+    }
+  )
+})
+
+describe('pure-move-resolver-labels-union-lone-addition', () => {
+  const config: Config = {
+    ...baseConfig,
+    from: refs.from,
+    to: refs.to,
+    repo: REPO_ROOT,
+  }
+  const addition = `${ADDITION}${TAB}${refs.movedTo}`
+  let sut: PureMoveResolver
+
+  perfBench(
+    'labels-union-lone-addition',
+    async () => {
+      await sut.resolve([addition], [])
+    },
+    {
+      beforeEach: async () => {
+        await GitAdapter.closeAll()
+        sut = new PureMoveResolver(
+          contextOf(config),
+          GitAdapter.getInstance(config)
+        )
+      },
+    }
+  )
+})
+
+const SPLIT_ENTRIES = ['force-app', 'billing'] as const
+const SPLIT_REPO_ROOT = await createTempDir('sgd-bench-labels-union-split-')
+const splitRefs = buildLabelsUnionRepo(
+  SPLIT_REPO_ROOT,
+  LABELS_FILES,
+  LABELS_PER_FILE,
+  { split: { entries: SPLIT_ENTRIES } }
+)
+
+afterAll(async () => {
+  await rm(SPLIT_REPO_ROOT, { recursive: true, force: true })
+})
+
+describe('pure-move-resolver-labels-union-two-entries', () => {
+  const config: Config = {
+    ...baseConfig,
+    from: splitRefs.from,
+    to: splitRefs.to,
+    repo: SPLIT_REPO_ROOT,
+  }
+  const addition = `${ADDITION}${TAB}${splitRefs.movedTo}`
+  const deletion = `${DELETION}${TAB}${splitRefs.movedFrom}`
+  const cancelled: DeferredDeletion[] = [
+    { line: deletion, name: comparisonName(metadata, deletion) },
+  ]
+  let sut: PureMoveResolver
+
+  perfBench(
+    'labels-union-two-entries',
+    async () => {
+      await sut.resolve([addition], cancelled)
+    },
+    {
       beforeEach: async () => {
         await GitAdapter.closeAll()
         sut = new PureMoveResolver(

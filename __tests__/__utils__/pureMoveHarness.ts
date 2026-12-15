@@ -62,6 +62,13 @@ export type Case = {
   ignoreDestructive?: readonly string[]
 }
 
+export type PatternOptions = Readonly<{
+  ignore?: readonly string[]
+  ignoreDestructive?: readonly string[]
+  include?: readonly string[]
+  includeDestructive?: readonly string[]
+}>
+
 export type Run = { refs: ScenarioRefs; overrides?: Partial<ConfigInput> }
 
 export type PureMoveHarness = Readonly<{
@@ -72,9 +79,7 @@ export type PureMoveHarness = Readonly<{
   ) => ScenarioRefs
   outcomeOf: (run: Run) => Promise<Outcome>
   copiedContentOf: (run: Run) => Promise<Record<string, string>>
-  ignoreOverrides: (
-    ignores: Pick<Case, 'ignore' | 'ignoreDestructive'>
-  ) => Promise<Partial<ConfigInput>>
+  patternOverrides: (options: PatternOptions) => Promise<Partial<ConfigInput>>
 }>
 
 export const expectOutcome = (
@@ -238,30 +243,34 @@ export const usePureMoveHarness = (label: string): PureMoveHarness => {
     return Object.fromEntries(entries)
   }
 
-  const ignoreFile = async (lines: readonly string[]): Promise<string> => {
-    // _buildIgnore reads with a plain fs.readFile, so the path must be absolute.
+  const patternFile = async (lines: readonly string[]): Promise<string> => {
+    // pattern files are read with a plain fs.readFile, so the path must be absolute.
     const path = join(
-      await trackedTempDir(`sgd-${label}-ignore-`),
-      '.sgdignore'
+      await trackedTempDir(`sgd-${label}-pattern-`),
+      '.sgdpattern'
     )
     await writeFile(path, `${lines.join('\n')}\n`)
     return path
   }
 
-  const ignoreOverrides = async ({
+  const patternOverrides = async ({
     ignore,
     ignoreDestructive,
-  }: Pick<Case, 'ignore' | 'ignoreDestructive'>): Promise<
-    Partial<ConfigInput>
-  > => ({
-    ...(ignore ? { ignore: await ignoreFile(ignore) } : {}),
+    include,
+    includeDestructive,
+  }: PatternOptions): Promise<Partial<ConfigInput>> => ({
+    ...(ignore ? { ignore: await patternFile(ignore) } : {}),
     ...(ignoreDestructive
-      ? { ignoreDestructive: await ignoreFile(ignoreDestructive) }
+      ? { ignoreDestructive: await patternFile(ignoreDestructive) }
+      : {}),
+    ...(include ? { include: await patternFile(include) } : {}),
+    ...(includeDestructive
+      ? { includeDestructive: await patternFile(includeDestructive) }
       : {}),
   })
 
   const build: PureMoveHarness['build'] = (name, base, change) =>
     buildScenario(fixtureDir, name, base, change)
 
-  return { build, outcomeOf, copiedContentOf, ignoreOverrides }
+  return { build, outcomeOf, copiedContentOf, patternOverrides }
 }

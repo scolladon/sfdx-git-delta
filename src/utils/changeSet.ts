@@ -65,6 +65,7 @@ export default class ChangeSet {
 
   static from(
     elements: readonly ManifestElement[],
+    // Stryker disable next-line ArrayDeclaration -- equivalent: the flip adds one string whose destructured type, from and to are all undefined, so _recordRename returns at from === to and nothing is recorded
     renames: readonly RenameTriple[] = []
   ): ChangeSet {
     const set = new ChangeSet()
@@ -87,6 +88,10 @@ export default class ChangeSet {
       element.member
     )
     this._vote(element)
+  }
+
+  kindOf(type: string, member: string): AddKind | undefined {
+    return this.kinds.get(type)?.get(member)
   }
 
   // Two distinct votes can only come from one proving `to` holds the member
@@ -315,7 +320,7 @@ export default class ChangeSet {
   }
 
   private _isVotedModify(type: string, member: string): boolean {
-    return this.kinds.get(type)?.get(member) === ChangeKind.Modify
+    return this.kindOf(type, member) === ChangeKind.Modify
   }
 
   // One pass over the folded kinds: a pass per kind would walk every member

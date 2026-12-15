@@ -1,5 +1,4 @@
 'use strict'
-import { basename, extname } from 'node:path/posix'
 
 import { buildScopeMatcher } from '../adapter/pathMatching.js'
 import { ADDITION, DELETION, MODIFICATION } from '../constant/gitConstants.js'
@@ -9,13 +8,7 @@ import { comparisonName } from './comparisonName.js'
 import { additionLineOf, lineOf, pathOfLine } from './gitLine.js'
 import type { IgnoreHelper } from './ignoreHelper.js'
 import type { UnionDiffInput } from './metadataDiff/index.js'
-import {
-  entryOf,
-  groupBy,
-  groupByEntry,
-  type RevisionSide,
-} from './revisionSide.js'
-import type { PackageDirectoryKey } from './sfdxProject.js'
+import { groupBy, type RevisionSide } from './revisionSide.js'
 
 export const LABELS_UNION_SCOPE = 'CustomLabels'
 
@@ -23,16 +16,19 @@ const LABELS_XML_NAME = 'CustomLabel'
 const LABELS_EXTENSION = 'labels'
 
 const LABELS_FILE_EXTENSION = `.${LABELS_EXTENSION}`
+const LABELS_FILE_SUFFIX = `${LABELS_FILE_EXTENSION}${METAFILE_SUFFIX}`
 
-const extensionOf = (path: string): string =>
-  extname(basename(path).replace(METAFILE_SUFFIX, ''))
+export const isUnionLabelsFile = (path: string): boolean =>
+  path.endsWith(LABELS_FILE_SUFFIX)
 
+// Asked for every line of a diff: the suffix rules almost all of them out
+// before the registry lookup.
 export const isLabelsContainer = (
   path: string,
   metadata: MetadataRepository
 ): boolean =>
-  metadata.get(path)?.xmlName === LABELS_XML_NAME &&
-  extensionOf(path) === LABELS_FILE_EXTENSION
+  (isUnionLabelsFile(path) || path.endsWith(LABELS_FILE_EXTENSION)) &&
+  metadata.get(path)?.xmlName === LABELS_XML_NAME
 
 export const unionScopeOf = (
   path: string,
@@ -42,14 +38,11 @@ export const unionScopeOf = (
     ? LABELS_UNION_SCOPE
     : comparisonName(metadata, additionLineOf(path))
 
-const LABELS_FILE_SUFFIX = `.${LABELS_EXTENSION}${METAFILE_SUFFIX}`
-
 export type UnionSpec = UnionDiffInput &
   Readonly<{ droppedDeletions: readonly string[] }>
 
 export type UnionSpecInput = Readonly<{
   scope: string
-  entry: PackageDirectoryKey
   listingRoots: readonly string[]
   metadata: MetadataRepository
   source: readonly string[]
@@ -61,16 +54,11 @@ export type UnionSpecInput = Readonly<{
 
 type ListingTarget = Pick<UnionSpecInput, 'scope' | 'listingRoots'>
 
-type ListingInput = Pick<
-  UnionSpecInput,
-  'metadata' | 'source' | 'from' | 'to' | 'lines'
->
+type ListingInput = Omit<UnionSpecInput, keyof ListingTarget>
 
 type DeletionLine = Readonly<{ line: string; position: number }>
 
-type ListedSideEntries = ReadonlyMap<PackageDirectoryKey, readonly string[]>
-
-type ListedSide = ReadonlyMap<string, ListedSideEntries>
+type ListedSide = ReadonlyMap<string, readonly string[]>
 
 export type UnionListing = Readonly<{
   from: ListedSide
@@ -79,8 +67,12 @@ export type UnionListing = Readonly<{
   deletions: ReadonlyMap<string, readonly DeletionLine[]>
 }>
 
-const isLabelsFile = (path: string): boolean =>
-  path.endsWith(LABELS_FILE_SUFFIX)
+// An element is defined once per revision, so one that moved sits in no
+// unchanged file. Only a copy under the global ignore may define it a second
+// time, and that copy still shields it from deletion.
+const mayShareElements = (input: ListingInput, path: string): boolean =>
+  input.from.blobIds.get(path) !== input.to.blobIds.get(path) ||
+  !keeps(input.ignore, ADDITION, path)
 
 const listSide = (
   input: ListingInput,
@@ -93,16 +85,11 @@ const listSide = (
   )
   const isListed = (path: string): boolean =>
     inSource(path) &&
-    (isLabelsFile(path) || inAnyRoots(path)) &&
+    (isUnionLabelsFile(path) || inAnyRoots(path)) &&
+    mayShareElements(input, path) &&
     input.metadata.has(path)
-  const byScope = groupBy([...side.blobIds.keys()].filter(isListed), path =>
+  return groupBy([...side.blobIds.keys()].filter(isListed), path =>
     unionScopeOf(path, input.metadata)
-  )
-  return new Map(
-    [...byScope].map(([scope, paths]): [string, ListedSideEntries] => [
-      scope,
-      groupByEntry(paths, side),
-    ])
   )
 }
 
@@ -131,7 +118,7 @@ export const listUnionCandidates = (
 })
 
 const inScopeOf = (input: UnionSpecInput): ((path: string) => boolean) => {
-  if (input.scope === LABELS_UNION_SCOPE) return isLabelsFile
+  if (input.scope === LABELS_UNION_SCOPE) return isUnionLabelsFile
   return buildScopeMatcher(input.listingRoots)
 }
 
@@ -139,9 +126,7 @@ const candidates = (
   input: UnionSpecInput,
   buckets: ListedSide
 ): readonly string[] =>
-  (buckets.get(input.scope)?.get(input.entry) ?? [])
-    .filter(inScopeOf(input))
-    .sort()
+  (buckets.get(input.scope) ?? []).filter(inScopeOf(input)).sort()
 
 const keeps = (
   ignore: Pick<IgnoreHelper, 'keep'>,
@@ -149,13 +134,10 @@ const keeps = (
   path: string
 ): boolean => ignore.keep(lineOf(type, path))
 
-const staysInEntry = (input: UnionSpecInput, path: string): boolean =>
-  !input.to.blobIds.has(path) || entryOf(input.to, path) === input.entry
-
-// A deleted file under the destructive ignore cannot vouch for additions.
+// A from file vouches for additions when the global ignore keeps it, deleted
+// or not: a deleted one is then a move source the tool deployed.
 const vouchesForAdditions = (input: UnionSpecInput, path: string): boolean =>
-  keeps(input.ignore, ADDITION, path) &&
-  (input.to.blobIds.has(path) || keeps(input.ignore, DELETION, path))
+  keeps(input.ignore, ADDITION, path)
 
 const vouchesForDeletions = (input: UnionSpecInput, path: string): boolean =>
   keeps(input.ignore, ADDITION, path) && keeps(input.ignore, DELETION, path)
@@ -176,24 +158,40 @@ const droppedDeletionsOf = (
     .sort((a, b) => a.position - b.position)
     .map(({ line }) => line)
 
+// With no member there is no outcome to carry the union's deletions: the
+// first deleted base file carries them, and its D line stays in the diff.
+const carriersOf = (
+  deletionBase: readonly string[],
+  shields: readonly string[],
+  memberPaths: readonly string[],
+  listing: UnionListing
+): readonly string[] => {
+  if (memberPaths.length > 0 || shields.length === 0) return []
+  return deletionBase.filter(path => listing.deletions.has(path)).slice(0, 1)
+}
+
 export const buildUnionSpec = (
   input: UnionSpecInput,
   listing: UnionListing
 ): UnionSpec => {
-  const fromPaths = candidates(input, listing.from).filter(path =>
-    staysInEntry(input, path)
-  )
+  const fromPaths = candidates(input, listing.from)
   const deletionBase = fromPaths.filter(path =>
     vouchesForDeletions(input, path)
   )
   const shields = candidates(input, listing.to)
+  const memberPaths = shields.filter(path => listing.emitted.has(path))
+  const carrierPaths = carriersOf(deletionBase, shields, memberPaths, listing)
   return {
     additionBasePaths: fromPaths.filter(path =>
       vouchesForAdditions(input, path)
     ),
     deletionBasePaths: deletionBase,
     shieldPaths: shields,
-    memberPaths: shields.filter(path => listing.emitted.has(path)),
-    droppedDeletions: droppedDeletionsOf(deletionBase, listing),
+    memberPaths,
+    carrierPaths,
+    droppedDeletions: droppedDeletionsOf(
+      deletionBase.filter(path => !carrierPaths.includes(path)),
+      listing
+    ),
   }
 }

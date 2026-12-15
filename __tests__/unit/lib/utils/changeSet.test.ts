@@ -244,6 +244,41 @@ describe('ChangeSet', () => {
     })
   })
 
+  describe('Given a member voted add', () => {
+    const sut = ChangeSet.from([
+      {
+        target: ManifestTarget.Package,
+        type: 'ApexClass',
+        member: 'Foo',
+        changeKind: ChangeKind.Add,
+      },
+    ])
+
+    it('When kindOf is asked for that member, Then it answers add', () => {
+      // Act
+      const result = sut.kindOf('ApexClass', 'Foo')
+
+      // Assert
+      expect(result).toBe(ChangeKind.Add)
+    })
+
+    it('When kindOf is asked for another member of that type, Then it answers undefined', () => {
+      // Act
+      const result = sut.kindOf('ApexClass', 'Bar')
+
+      // Assert
+      expect(result).toBeUndefined()
+    })
+
+    it('When kindOf is asked for a type with no member, Then it answers undefined', () => {
+      // Act
+      const result = sut.kindOf('CustomObject', 'Foo')
+
+      // Assert
+      expect(result).toBeUndefined()
+    })
+  })
+
   describe('Given a member voted add and modify', () => {
     it('When reading byChangeKind, Then it is listed once, under modify', () => {
       // Arrange

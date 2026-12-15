@@ -18,7 +18,6 @@ import {
   type MoveEnv,
   type MoveGroup,
   type Probe,
-  spansEntries,
 } from './componentMove.js'
 import { eachLimit } from './concurrency/index.js'
 import { getConcurrencyThreshold } from './concurrencyUtils.js'
@@ -34,8 +33,9 @@ import { Logger, lazy } from './LoggingService.js'
 import MetadataDiff, { type DiffOutcome } from './metadataDiff/index.js'
 import type { DeferredDeletion } from './repoGitDiff.js'
 import { type RevisionSide, type RevisionView } from './revisionSide.js'
-import { loadSfdxProject } from './sfdxProject.js'
 import {
+  hasLabelsFileChange,
+  labelsTriggers,
   toUnionTargets,
   triggersOf,
   type UnionTarget,
@@ -48,13 +48,18 @@ export type MoveResolution = Readonly<{
   skipCause: string | undefined
 }>
 
-export type MovePorts = Pick<GitAdapter, 'getBlobIds' | 'getRootFileContent'>
+export type MovePorts = Pick<GitAdapter, 'getBlobIds'>
 
 export type UnionDiffPort = Pick<MetadataDiff, 'runUnion'>
 
 type Judgement = Readonly<{
   dropped: ReadonlySet<string>
   triggers: readonly UnionTrigger[]
+}>
+
+type JudgementInput = Readonly<{
+  lines: readonly string[]
+  probes: ReadonlyMap<string, Probe>
 }>
 
 type UnionResult = Readonly<{
@@ -100,7 +105,10 @@ export default class PureMoveResolver {
     lines: readonly string[],
     cancelled: readonly DeferredDeletion[]
   ): Promise<MoveResolution> {
-    if (cancelled.length === 0) {
+    if (
+      cancelled.length === 0 &&
+      !hasLabelsFileChange(lines, this.ctx.metadata)
+    ) {
       return { lines, unions: NO_UNIONS, skipCause: undefined }
     }
     try {
@@ -127,8 +135,8 @@ export default class PureMoveResolver {
       ignore,
     }
     const groups = this.groupMoves(lines, cancelled)
-    const probes = await this.probeAll(groups, view)
-    const judged = this.judge(groups, probes, view, env)
+    const probes = await this.probeAll(groups)
+    const judged = this.judge(groups, { lines, probes }, view, env)
     const unions = await this.diffUnions(judged.triggers, { lines, view, env })
     const dropped = new Set([...judged.dropped, ...unions.dropped])
     return {
@@ -173,39 +181,19 @@ export default class PureMoveResolver {
     return { from, to }
   }
 
+  // Every path of a side is one entry: a move is recognised whatever the
+  // package directories.
   private async loadSide(revision: string): Promise<RevisionSide> {
-    const [project, blobIds] = await Promise.all([
-      loadSfdxProject(this.git, revision),
-      this.git.getBlobIds(revision),
-    ])
-    return { project, blobIds }
+    return {
+      blobIds: await this.git.getBlobIds(revision),
+    }
   }
 
-  // A group spanning package directories is never a pure move; only an
-  // element-comparing handler still needs its lines for union triggers, and a
-  // group's lines share one handler, so one line tells which case it is.
   private async probeAll(
-    groups: readonly MoveGroup[],
-    view: RevisionView
+    groups: readonly MoveGroup[]
   ): Promise<ReadonlyMap<string, Probe>> {
     const probes = new Map<string, Probe>()
-    const spanning = new Set(groups.filter(group => spansEntries(group, view)))
-    const local = groups.filter(group => !spanning.has(group))
-    await this.probeLines(
-      [
-        ...local.flatMap(linesOf),
-        ...[...spanning].flatMap(group => linesOf(group).slice(0, 1)),
-      ],
-      probes
-    )
-    // Only the head line of a spanning group is probed so far.
-    const comparing = [...spanning].filter(group =>
-      linesOf(group).some(line => probes.get(line)?.comparesElements)
-    )
-    await this.probeLines(
-      comparing.flatMap(group => linesOf(group).slice(1)),
-      probes
-    )
+    await this.probeLines(groups.flatMap(linesOf), probes)
     return probes
   }
 
@@ -239,11 +227,11 @@ export default class PureMoveResolver {
 
   private judge(
     groups: readonly MoveGroup[],
-    probes: ReadonlyMap<string, Probe>,
+    { lines, probes }: JudgementInput,
     view: RevisionView,
     env: MoveEnv
   ): Judgement {
-    const candidates = this.candidatesOf(groups, probes, view, env)
+    const candidates = this.candidatesOf(groups, probes, env)
     const indexes = indexComponents([...candidates.values()], view, env)
     const pure = [...candidates].filter(([group, candidate]) =>
       isPure(group.name, candidate, view, indexes)
@@ -260,20 +248,23 @@ export default class PureMoveResolver {
     }
     return {
       dropped: new Set(pure.flatMap(([group]) => group.additions)),
-      // A pure group holds no element-comparing probe, so it yields no trigger.
-      triggers: groups.flatMap(group => triggersOf(group, probes, view, env)),
+      triggers: [
+        // A pure group holds no element-comparing probe, so it yields no
+        // trigger.
+        ...groups.flatMap(group => triggersOf(group, probes, env)),
+        ...labelsTriggers(lines, env),
+      ],
     }
   }
 
   private candidatesOf(
     groups: readonly MoveGroup[],
     probes: ReadonlyMap<string, Probe>,
-    view: RevisionView,
     env: MoveEnv
   ): ReadonlyMap<MoveGroup, Candidate> {
     return new Map(
       groups.flatMap((group): [MoveGroup, Candidate][] => {
-        const candidate = candidateOf(group, probes, view, env)
+        const candidate = candidateOf(group, probes, env)
         return candidate ? [[group, candidate]] : []
       })
     )
@@ -289,6 +280,7 @@ export default class PureMoveResolver {
       {
         metadata: base.env.metadata,
         source: base.env.source,
+        ignore: base.env.ignore,
         from: base.view.from,
         to: base.view.to,
         lines: base.lines,
@@ -317,21 +309,23 @@ export default class PureMoveResolver {
     context: DiffContext
   ): Promise<UnionResult> {
     const spec = this.specOf(target, context)
-    // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
-    const label = `${target.scope} in ${String(target.entry)}`
+    // Nothing carries an outcome, so no deletion may be dropped either.
+    if (spec.memberPaths.length === 0 && spec.carrierPaths.length === 0) {
+      return NO_RESULT
+    }
     try {
       const outcomes = await this.unionDiff.runUnion(spec)
       // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
-        lazy`Union diff of ${label}: ${spec.memberPaths.length} member(s)`
+        lazy`Union diff of ${target.scope}: ${spec.memberPaths.length} member(s)`
       )
       return { outcomes, dropped: new Set(spec.droppedDeletions) }
     } catch (error) {
       // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
         // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
-        lazy`Union diff of ${label} kept as is: ${() => getErrorMessage(error)}`
+        lazy`Union diff of ${target.scope} kept as is: ${() => getErrorMessage(error)}`
       )
       return NO_RESULT
     }

@@ -8,12 +8,7 @@ import type { MetadataRepository } from '../metadata/MetadataRepository.js'
 import { comparisonName } from './comparisonName.js'
 import { additionLineOf, pathOfLine } from './gitLine.js'
 import type { IgnoreHelper } from './ignoreHelper.js'
-import {
-  type BlobIds,
-  entryOf,
-  groupBy,
-  type RevisionView,
-} from './revisionSide.js'
+import { type BlobIds, groupBy, type RevisionView } from './revisionSide.js'
 import { componentListingRoot } from './treeIndexScope.js'
 
 export type Probe = Readonly<{
@@ -128,18 +123,6 @@ const sharedIdentity = (probes: readonly Probe[]): Identity | undefined => {
   return shared ? { type, member } : undefined
 }
 
-const entryCount = (moved: MovedPaths, view: RevisionView): number =>
-  new Set([
-    ...moved.deletions.map(path => entryOf(view.from, path)),
-    ...moved.additions.map(path => entryOf(view.to, path)),
-  ]).size
-
-const sameEntry = (moved: MovedPaths, view: RevisionView): boolean =>
-  entryCount(moved, view) === 1
-
-export const spansEntries = (group: MoveGroup, view: RevisionView): boolean =>
-  entryCount(movedPathsOf(group), view) > 1
-
 const sameSet = (
   found: readonly string[],
   expected: readonly string[]
@@ -166,6 +149,7 @@ const isComplete = (
 ): boolean => {
   const inRoots = buildScopeMatcher(roots)
   const listed = (index: ComponentIndex): readonly string[] =>
+    // Stryker disable next-line ArrayDeclaration -- equivalent: the flip adds one string to the unindexed fallback; inRoots accepts it only for a root scope or a root equal to it, but candidateOf builds roots solely from componentListingRoot (a non-empty type-directory prefix), so it is filtered out and listed stays empty
     (index.get(name) ?? []).filter(inRoots)
   return (
     sameSet(listed(indexes.from), moved.deletions) &&
@@ -184,7 +168,6 @@ export const isPure = (
 export const candidateOf = (
   group: MoveGroup,
   probes: ReadonlyMap<string, Probe>,
-  view: RevisionView,
   env: MoveEnv
 ): Candidate | undefined => {
   const known = probesOf(group, probes)
@@ -195,7 +178,6 @@ export const candidateOf = (
   if (!moved.deletions.every(path => isKept(path, env.ignore))) {
     return undefined
   }
-  if (!sameEntry(moved, view)) return undefined
   const roots = listingRoots(moved, env.metadata)
   const label = `${identity.type}:${identity.member}`
   return roots ? { moved, roots, label } : undefined

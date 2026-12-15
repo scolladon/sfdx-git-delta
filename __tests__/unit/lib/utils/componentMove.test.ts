@@ -19,7 +19,6 @@ import {
   probesOf,
 } from '../../../../src/utils/componentMove'
 import type { RevisionView } from '../../../../src/utils/revisionSide'
-import { SfdxProject } from '../../../../src/utils/sfdxProject'
 
 const OLD_DIR = 'force-app/main/default/classes'
 const NEW_DIR = 'force-app/other/classes'
@@ -28,14 +27,10 @@ const OLD_META = `${OLD_DIR}/Foo.cls-meta.xml`
 const NEW_CLS = `${NEW_DIR}/Foo.cls`
 const NEW_META = `${NEW_DIR}/Foo.cls-meta.xml`
 const SOURCE = ['force-app']
-const PROJECT = SfdxProject.parse(
-  JSON.stringify({ packageDirectories: [{ path: 'force-app' }] })
-)
 
 const idOf = (hex: string): ObjectId => ObjectId.from(hex.padEnd(40, '0'))
 
-const sideOf = (files: Record<string, string>, project = PROJECT) => ({
-  project,
+const sideOf = (files: Record<string, string>) => ({
   blobIds: new Map(
     Object.entries(files).map(([path, hex]) => [path, idOf(hex)])
   ),
@@ -149,9 +144,9 @@ describe('Given the pure component move checks', () => {
   })
 
   describe('candidateOf', () => {
-    it('When the group is a plain move inside one entry, Then it is a candidate labelled by its identity', () => {
+    it('When the group is a plain move, Then it is a candidate labelled by its identity', () => {
       // Act
-      const result = candidateOf(group, probesFor(group), sameBlobs, env)
+      const result = candidateOf(group, probesFor(group), env)
 
       // Assert
       expect(result?.label).toBe('ApexClass:Foo')
@@ -163,7 +158,7 @@ describe('Given the pure component move checks', () => {
       const empty = { name: 'none', deletions: [], additions: [] }
 
       // Act
-      const result = candidateOf(empty, new Map(), sameBlobs, env)
+      const result = candidateOf(empty, new Map(), env)
 
       // Assert
       expect(result).toBeUndefined()
@@ -175,7 +170,7 @@ describe('Given the pure component move checks', () => {
       probes.set(group.additions[0] as string, probe('Bar'))
 
       // Act
-      const result = candidateOf(group, probes, sameBlobs, env)
+      const result = candidateOf(group, probes, env)
 
       // Assert
       expect(result).toBeUndefined()
@@ -186,7 +181,6 @@ describe('Given the pure component move checks', () => {
       const result = candidateOf(
         group,
         probesFor(group, probe('Foo', true)),
-        sameBlobs,
         env
       )
 
@@ -196,7 +190,7 @@ describe('Given the pure component move checks', () => {
 
     it('When a deleted file is ignored, Then it is no candidate', () => {
       // Act
-      const result = candidateOf(group, probesFor(group), sameBlobs, {
+      const result = candidateOf(group, probesFor(group), {
         ...env,
         ignore: { keep: () => false },
       })
@@ -214,7 +208,7 @@ describe('Given the pure component move checks', () => {
       })
 
       // Act
-      const result = candidateOf(group, probes, sameBlobs, env)
+      const result = candidateOf(group, probes, env)
 
       // Assert
       expect(result).toBeUndefined()
@@ -226,7 +220,7 @@ describe('Given the pure component move checks', () => {
       probes.set(group.additions[0] as string, probe('Foo', true))
 
       // Act
-      const result = candidateOf(group, probes, sameBlobs, env)
+      const result = candidateOf(group, probes, env)
 
       // Assert
       expect(result).toBeUndefined()
@@ -234,29 +228,10 @@ describe('Given the pure component move checks', () => {
 
     it('When only one deleted file is ignored, Then it is no candidate', () => {
       // Act
-      const result = candidateOf(group, probesFor(group), sameBlobs, {
+      const result = candidateOf(group, probesFor(group), {
         ...env,
         ignore: { keep: line => line !== `A\t${OLD_META}` },
       })
-
-      // Assert
-      expect(result).toBeUndefined()
-    })
-
-    it('When the files change package directory, Then it is no candidate', () => {
-      // Arrange
-      const project = SfdxProject.parse(
-        JSON.stringify({
-          packageDirectories: [
-            { path: 'force-app/main' },
-            { path: 'force-app/other' },
-          ],
-        })
-      )
-      const view = { from: sideOf({}, project), to: sideOf({}, project) }
-
-      // Act
-      const result = candidateOf(group, probesFor(group), view, env)
 
       // Assert
       expect(result).toBeUndefined()
@@ -267,7 +242,7 @@ describe('Given the pure component move checks', () => {
       const stray = groupOf([OLD_CLS], ['force-app/README.md'])
 
       // Act
-      const result = candidateOf(stray, probesFor(stray), sameBlobs, env)
+      const result = candidateOf(stray, probesFor(stray), env)
 
       // Assert
       expect(result).toBeUndefined()
@@ -286,7 +261,7 @@ describe('Given the pure component move checks', () => {
 
     it('When a candidate exists, Then ignored files are left out', () => {
       // Arrange
-      const candidate = candidateOf(group, probesFor(group), sameBlobs, env)
+      const candidate = candidateOf(group, probesFor(group), env)
       const view = viewOf(
         { [OLD_CLS]: 'a1', [OLD_META]: 'b1' },
         { [NEW_CLS]: 'a1' }
@@ -307,7 +282,7 @@ describe('Given the pure component move checks', () => {
       // Arrange
       const outOfSource = `${NEW_DIR}/sub/Foo.cls`
       const inSource = [OLD_CLS, OLD_META, NEW_CLS, NEW_META]
-      const candidate = candidateOf(group, probesFor(group), sameBlobs, env)
+      const candidate = candidateOf(group, probesFor(group), env)
       const view = viewOf(
         { [OLD_CLS]: 'a1', [OLD_META]: 'b1' },
         { [NEW_CLS]: 'a1', [NEW_META]: 'b1', [outOfSource]: 'c1' }
@@ -326,7 +301,7 @@ describe('Given the pure component move checks', () => {
     it('When a same-named file sits outside every candidate root, Then it is left out', () => {
       // Arrange
       const elsewhere = 'force-app/elsewhere/classes/Foo.cls'
-      const candidate = candidateOf(group, probesFor(group), sameBlobs, env)
+      const candidate = candidateOf(group, probesFor(group), env)
       const view = viewOf(
         { [OLD_CLS]: 'a1', [OLD_META]: 'b1', [elsewhere]: 'c1' },
         { [NEW_CLS]: 'a1', [NEW_META]: 'b1' }
@@ -342,7 +317,7 @@ describe('Given the pure component move checks', () => {
 
   describe('isPure', () => {
     const verdict = (view: RevisionView): boolean => {
-      const candidate = candidateOf(group, probesFor(group), view, env)
+      const candidate = candidateOf(group, probesFor(group), env)
       if (!candidate) return false
       const indexes = indexComponents([candidate], view, env)
       return isPure(group.name, candidate, view, indexes)
@@ -379,7 +354,7 @@ describe('Given the pure component move checks', () => {
         { [OLD_CLS]: 'a1', [OLD_META]: 'b1' },
         { [NEW_CLS]: 'a1', [`${NEW_DIR}/sub/Foo.cls-meta.xml`]: 'b1' }
       )
-      const candidate = candidateOf(regrouped, probesFor(regrouped), view, env)
+      const candidate = candidateOf(regrouped, probesFor(regrouped), env)
       const indexes = indexComponents(candidate ? [candidate] : [], view, env)
 
       // Act
@@ -407,7 +382,7 @@ describe('Given the pure component move checks', () => {
         { [NEW_CLS]: 'a1', [NEW_META]: 'b1', [barNew]: 'd1', [bystander]: 'e1' }
       )
       const candidates = [group, bar].flatMap(moved => {
-        const found = candidateOf(moved, probesFor(moved), view, env)
+        const found = candidateOf(moved, probesFor(moved), env)
         return found ? [found] : []
       })
       const indexes = indexComponents(candidates, view, env)
@@ -447,7 +422,7 @@ describe('Given the pure component move checks', () => {
             ])
           )
         )
-        const candidate = candidateOf(bundle, probesFor(bundle), view, env)
+        const candidate = candidateOf(bundle, probesFor(bundle), env)
         if (!candidate) return false
         const indexes = indexComponents([candidate], view, env)
         return isPure(bundle.name, candidate, view, indexes)
@@ -492,28 +467,24 @@ describe('Given the pure component move checks', () => {
 
     it('When the moved files share no common directory, Then relative paths are the paths themselves', () => {
       // Arrange
-      const rootProject = SfdxProject.parse(
-        JSON.stringify({ packageDirectories: [{ path: '.' }] })
-      )
       const scattered = groupOf(
         ['a/classes/Foo.cls', 'b/classes/Foo.cls-meta.xml'],
         ['c/classes/Foo.cls', 'd/classes/Foo.cls-meta.xml']
       )
       const view: RevisionView = {
-        from: sideOf(
-          { 'a/classes/Foo.cls': 'a1', 'b/classes/Foo.cls-meta.xml': 'b1' },
-          rootProject
-        ),
-        to: sideOf(
-          { 'c/classes/Foo.cls': 'a1', 'd/classes/Foo.cls-meta.xml': 'b1' },
-          rootProject
-        ),
+        from: sideOf({
+          'a/classes/Foo.cls': 'a1',
+          'b/classes/Foo.cls-meta.xml': 'b1',
+        }),
+        to: sideOf({
+          'c/classes/Foo.cls': 'a1',
+          'd/classes/Foo.cls-meta.xml': 'b1',
+        }),
       }
       const rootEnv = { ...env, source: ['.'] }
       const candidate = candidateOf(
         scattered,
         probesFor(scattered),
-        view,
         rootEnv
       ) as Candidate
       const indexes = indexComponents([candidate], view, rootEnv)
@@ -534,7 +505,7 @@ describe('Given the pure component move checks', () => {
         { [before[0] as string]: 'a1', [before[1] as string]: 'b1' },
         { [after[0] as string]: 'a1', [after[1] as string]: 'b1' }
       )
-      const candidate = candidateOf(nested, probesFor(nested), view, env)
+      const candidate = candidateOf(nested, probesFor(nested), env)
       const indexes = indexComponents(candidate ? [candidate] : [], view, env)
 
       // Act
@@ -549,12 +520,7 @@ describe('Given the pure component move checks', () => {
     it('When the destination lists the files in another order, Then it is still pure', () => {
       // Arrange
       const reordered = groupOf([OLD_CLS, OLD_META], [NEW_META, NEW_CLS])
-      const candidate = candidateOf(
-        reordered,
-        probesFor(reordered),
-        sameBlobs,
-        env
-      )
+      const candidate = candidateOf(reordered, probesFor(reordered), env)
       const indexes = indexComponents(
         candidate ? [candidate] : [],
         sameBlobs,
@@ -576,12 +542,7 @@ describe('Given the pure component move checks', () => {
         ...env,
         ignore: { keep: (line: string) => line !== `A\t${NEW_META}` },
       }
-      const candidate = candidateOf(
-        group,
-        probesFor(group),
-        sameBlobs,
-        ignoring
-      )
+      const candidate = candidateOf(group, probesFor(group), ignoring)
       const indexes = indexComponents(
         candidate ? [candidate] : [],
         sameBlobs,
@@ -608,7 +569,7 @@ describe('Given the pure component move checks', () => {
         { [OLD_CLS]: 'a1', [OLD_META]: 'b1' },
         { [NEW_CLS]: 'a1', [NEW_META]: 'b1', [bystander]: 'c1' }
       )
-      const candidate = candidateOf(group, probesFor(group), view, ignoring)
+      const candidate = candidateOf(group, probesFor(group), ignoring)
       const indexes = indexComponents(
         candidate ? [candidate] : [],
         view,
@@ -626,7 +587,7 @@ describe('Given the pure component move checks', () => {
 
     it('When the revisions hold no blob for the moved files, Then it is not pure', () => {
       // Arrange
-      const candidate = candidateOf(group, probesFor(group), sameBlobs, env)
+      const candidate = candidateOf(group, probesFor(group), env)
       const indexes = indexComponents(
         candidate ? [candidate] : [],
         sameBlobs,
@@ -650,7 +611,7 @@ describe('Given the pure component move checks', () => {
         { [OLD_CLS]: 'a1', [OLD_META]: 'b1' },
         { [NEW_CLS]: 'a1' }
       )
-      const candidate = candidateOf(partial, probesFor(partial), view, env)
+      const candidate = candidateOf(partial, probesFor(partial), env)
       const indexes = indexComponents(candidate ? [candidate] : [], view, env)
 
       // Act
