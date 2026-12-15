@@ -1,6 +1,6 @@
 'use strict'
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import GitAdapter from '../../../src/adapter/GitAdapter'
 import { IgnoreHelper } from '../../../src/utils/ignoreHelper'
@@ -490,78 +490,126 @@ type DesignRule = Readonly<{
   matches: RegExp
 }>
 const INCLUDE_DESTRUCTIVE =
-  'an include-destructive member is retired whatever the diff'
+  'an include-destructive member the diff does not add or modify is retired'
 const IN_FILE_KITS = ['workflow', 'sharing-rules']
-const INCLUDED_KITS = [
-  'class-included',
-  'class-included-ignored-dir',
-  'labels-included',
-]
 const CLASS_IGNORE_KITS = [
   'class-ignored-dir',
   'class-ignored-dir-unrelated-destructive',
 ]
-const FOO_FILES_LEFT =
-  / leaves \[force-app\/main\/default\/classes\/Foo\.cls[^\]]*\] out of the copy$/
-const CONTAINER = /(Workflow|SharingRules):Account\b(?!\.)/
+const CONTAINER_RULE =
+  'an in-file container is packaged with an added or changed element and never retired on its own'
 const REPORT_FOLDER_MOVE =
   'a report moved to another folder with an edit is reported added, the org relocates its record'
 const DESTRUCTIVE_IGNORED_DELETION =
   'a deletion the destructive ignore file drops is not retired'
 const IGNORED_DELETION = 'a deletion the ignore file drops is not retired'
-const INCLUDED_MEMBERS =
-  '(?:ApexClass:Foo|CustomLabel:L[12](?:, CustomLabel:L2)?)'
+const INCLUDED_ADDED =
+  'an included member the diff does not modify is reported added'
+const MOVE_OUT_OF_IGNORED =
+  'a component moved out of a directory the ignore file covers is modified, the tree held it'
+const ABSENT_KEPT_DELETION =
+  'a deletion the destructive ignore file keeps is not mirrored by an addition the global ignore file drops'
+
+// A pair of states that hold the same version of Foo, in either directory.
+const SAME_VERSION = '(?:moved-)?(v[12])>(?:moved-)?\\1'
+const MEMBERS = '\\[[^\\]]*\\]'
+const FOO_MEMBER = '\\[ApexClass:Foo\\]'
+const CONTAINER_MEMBER = '\\[(?:Workflow|SharingRules):Account\\]'
+const INCLUDED_LABELS = '\\[CustomLabel:L[12](?:, CustomLabel:L2)?\\]'
+const FOO_FILES_LEFT = new RegExp(
+  '^\\S+>\\S+ leaves \\[force-app/main/default/classes/Foo\\.cls(?:, force-app/main/default/classes/Foo\\.cls-meta\\.xml)?\\] out of the copy$'
+)
 const BY_DESIGN: readonly DesignRule[] = [
   {
     rule: 'a container that only lost elements is not copied, the destructive manifest carries the removal',
     law: 'changed-files-copied',
     kits: ['labels', ...IN_FILE_KITS],
-    matches: /^(l1-l2>l[12]|a1-a2>a[12]|r1-r2>r[12]) /,
+    matches:
+      /^(l1-l2>l[12]|a1-a2>a[12]|r1-r2>r[12]) leaves \[force-app\/main\/default\/(labels\/CustomLabels\.labels|workflows\/Account\.workflow|sharingRules\/Account\.sharingRules)-meta\.xml\] out of the copy$/,
   },
   {
     rule: INCLUDE_DESTRUCTIVE,
     law: 'identity',
     kits: ['class-include-destructive'],
-    matches: /^(\S+)>\1 lists \[ApexClass:Foo\]$/,
+    matches: new RegExp(
+      `^(\\S+)>\\1 lists ${FOO_MEMBER} in the destructive manifest$`
+    ),
   },
   {
     rule: INCLUDE_DESTRUCTIVE,
     law: 'reversal-delete',
     kits: ['class-include-destructive'],
-    matches: /^\S+>\S+ deletes \[ApexClass:Foo\] that /,
+    matches: new RegExp(
+      `^${SAME_VERSION} deletes ${FOO_MEMBER} that \\S+ does not package \\(pkg \\[\\]\\)$`
+    ),
   },
   {
     rule: INCLUDE_DESTRUCTIVE,
     law: 'kind-matches-presence',
     kits: ['class-include-destructive'],
-    matches: / reports \[ApexClass:Foo\] as deleted, \S+ still holds it$/,
+    matches: new RegExp(
+      `^${SAME_VERSION} reports ${FOO_MEMBER} as deleted, (?:moved-)?\\1 still holds it$`
+    ),
   },
   {
     rule: INCLUDE_DESTRUCTIVE,
     law: 'deletes-the-living',
     kits: ['class-include-destructive'],
-    matches: / deletes \[ApexClass:Foo\] that \S+ still holds$/,
+    matches: new RegExp(
+      `^${SAME_VERSION} deletes ${FOO_MEMBER} that (?:moved-)?\\1 still holds$`
+    ),
   },
   {
-    rule: 'an included member is listed whatever the diff',
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'reversal-kinds',
+    kits: ['class-include-destructive'],
+    matches: new RegExp(
+      `^${SAME_VERSION} brings \\[\\] but \\S+ retires ${FOO_MEMBER}, unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: 'an included member is listed in the package whatever the diff',
     law: 'identity',
-    kits: INCLUDED_KITS,
-    matches:
-      /^(\S+)>\1 lists \[(ApexClass:Foo|CustomLabel:L[12](, CustomLabel:L2)?)\]$/,
+    kits: ['class-included', 'class-included-ignored-dir'],
+    matches: new RegExp(`^(\\S+)>\\1 lists ${FOO_MEMBER} in the package$`),
   },
   {
-    rule: 'an included member is reported added whatever from holds',
+    rule: 'an included member is listed in the package whatever the diff',
+    law: 'identity',
+    kits: ['labels-included'],
+    matches: new RegExp(`^(\\S+)>\\1 lists ${INCLUDED_LABELS} in the package$`),
+  },
+  {
+    rule: INCLUDED_ADDED,
     law: 'kind-matches-presence',
-    kits: INCLUDED_KITS,
-    matches:
-      / reports \[(ApexClass:Foo|CustomLabel:L[12](, CustomLabel:L2)?)\] as added, \S+ already holds it$/,
+    kits: ['class-included'],
+    matches: new RegExp(
+      `^${SAME_VERSION} reports ${FOO_MEMBER} as added, (?:moved-)?\\1 already holds it$`
+    ),
   },
   {
-    rule: 'a component moved out of a directory the ignore file covers is modified, the tree held it',
+    rule: INCLUDED_ADDED,
+    law: 'kind-matches-presence',
+    kits: ['class-included-ignored-dir'],
+    matches: new RegExp(
+      `^\\S+>\\S+ reports ${FOO_MEMBER} as added, \\S+ already holds it$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'kind-matches-presence',
+    kits: ['labels-included'],
+    matches: new RegExp(
+      `^\\S+>\\S+ reports ${INCLUDED_LABELS} as added, \\S+ already holds it$`
+    ),
+  },
+  {
+    rule: MOVE_OUT_OF_IGNORED,
     law: 'modified-held-on-both-sides',
     kits: CLASS_IGNORE_KITS,
-    matches:
-      /^v[12]>moved-v[12] reports \[ApexClass:Foo\] as modified, v[12] does not hold it$/,
+    matches: new RegExp(
+      `^v[12]>moved-v[12] reports ${FOO_MEMBER} as modified, v[12] does not hold it$`
+    ),
   },
   {
     rule: 'a file under the ignore file is not copied',
@@ -577,121 +625,178 @@ const BY_DESIGN: readonly DesignRule[] = [
       /^b-l1>a-l1\+b-l2 leaves \[force-app\/a\/labels\/CustomLabels\.labels-meta\.xml\] out of the copy$/,
   },
   {
-    rule: 'a deletion the destructive ignore file keeps is not mirrored by an addition the global ignore file drops',
+    rule: ABSENT_KEPT_DELETION,
     law: 'reversal-delete',
     kits: ['class-ignored-dir-unrelated-destructive'],
-    matches: /^v[12]>absent deletes \[ApexClass:Foo\]/,
+    matches: new RegExp(
+      `^v([12])>absent deletes ${FOO_MEMBER} that absent>v\\1 does not package \\(pkg \\[\\]\\)$`
+    ),
   },
   {
-    rule: 'an in-file container is packaged with an added or changed element and never retired on its own',
+    rule: ABSENT_KEPT_DELETION,
+    law: 'reversal-kinds',
+    kits: ['class-ignored-dir-unrelated-destructive'],
+    matches: new RegExp(
+      `^absent>(v[12]) brings \\[\\] but \\1>absent retires ${FOO_MEMBER}, unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: CONTAINER_RULE,
     law: 'reversal-kinds',
     kits: [...IN_FILE_KITS, 'two-entries'],
-    matches: CONTAINER,
+    matches: new RegExp(
+      `^absent>\\S+ brings ${MEMBERS} but \\S+>absent retires ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$|^\\S+>\\S+ modifies ${MEMBERS} but \\S+ modifies ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$`
+    ),
   },
   {
-    rule: 'an in-file container is packaged with an added or changed element and never retired on its own',
+    rule: CONTAINER_RULE,
     law: 'inventory',
     kits: [...IN_FILE_KITS, 'two-entries'],
-    matches: CONTAINER,
+    matches: new RegExp(
+      `^([^>]+)>absent does not retire ${CONTAINER_MEMBER} that only \\1 holds$`
+    ),
   },
   {
     rule: 'a Bot is packaged beside an added or changed version and not listed beside a deleted one',
     law: 'reversal-kinds',
     kits: ['bot'],
     matches:
-      /modifies \[Bot:TestBot\] but \S+ modifies \[\]$|modifies \[\] but \S+ modifies \[Bot:TestBot\]$/,
+      /^(bot>bot\+v1(\+v2|-changed)?|bot\+v1>bot\+v1\+v2) modifies \[Bot:TestBot\] but \S+ modifies \[\], unmatched \[Bot:TestBot\]$/,
   },
   {
     rule: REPORT_FOLDER_MOVE,
     law: 'reversal-kinds',
     kits: ['report'],
-    matches:
-      /^(folder\+report-changed>report-in-other-folder|report-in-other-folder>folder\+report-changed) /,
-  },
-  {
-    rule: REPORT_FOLDER_MOVE,
-    law: 'inventory',
-    kits: ['report'],
-    matches:
-      /^(folder\+report-changed>report-in-other-folder|report-in-other-folder>folder\+report-changed) does not retire \[Report:/,
-  },
-  {
-    rule: REPORT_FOLDER_MOVE,
-    law: 'composition',
-    kits: ['report'],
-    matches:
-      / mentions \[Report:(MyFolder|Other)\/R\] that neither half via (report-in-other-folder|folder\+report-changed) mentions$/,
-  },
-  {
-    rule: 'the ignore files hide one direction of a move or a lifecycle',
-    law: 'reversal-kinds',
-    kits: [...CLASS_IGNORE_KITS, 'class-destructive-ignored-dir'],
-    matches:
-      /\[ApexClass:Foo\] but \S+ (retires|modifies) \[\]$|\[\] but \S+ (retires|modifies) \[ApexClass:Foo\]$/,
-  },
-  {
-    rule: DESTRUCTIVE_IGNORED_DELETION,
-    law: 'inventory',
-    kits: ['class-destructive-ignored-dir'],
-    matches: /^(v[12]|moved-v[12])>absent does not retire \[ApexClass:Foo\]/,
-  },
-  {
-    rule: DESTRUCTIVE_IGNORED_DELETION,
-    law: 'composition',
-    kits: ['class-destructive-ignored-dir'],
-    matches:
-      /^moved-v([12])>absent mentions \[ApexClass:Foo\] that neither half via v\1 mentions$/,
-  },
-  {
-    rule: INCLUDE_DESTRUCTIVE,
-    law: 'reversal-kinds',
-    kits: ['class-include-destructive'],
-    matches: /^(\S+)>(\S+) brings \[\] but \2>\1 retires \[ApexClass:Foo\]$/,
-  },
-  {
-    rule: 'an included member is reported added whatever from holds',
-    law: 'reversal-kinds',
-    kits: INCLUDED_KITS,
     matches: new RegExp(
-      `^\\S+>\\S+ brings \\[${INCLUDED_MEMBERS}\\] but \\S+>\\S+ retires \\[(${INCLUDED_MEMBERS})?\\]$`
+      `^(folder\\+report-changed>report-in-other-folder|report-in-other-folder>folder\\+report-changed) brings ${MEMBERS} but \\S+ retires ${MEMBERS}, unmatched \\[Report:(?:MyFolder|Other)/R\\]$`
     ),
   },
   {
-    rule: 'a component moved out of a directory the ignore file covers is modified, the tree held it',
+    rule: REPORT_FOLDER_MOVE,
+    law: 'inventory',
+    kits: ['report'],
+    matches:
+      /^(folder\+report-changed>report-in-other-folder|report-in-other-folder>folder\+report-changed) does not retire \[Report:(MyFolder|Other)\/R\] that only (folder\+report-changed|report-in-other-folder) holds$/,
+  },
+  {
+    rule: REPORT_FOLDER_MOVE,
+    law: 'composition',
+    kits: ['report'],
+    matches:
+      /^\S+>\S+ mentions \[Report:(MyFolder|Other)\/R\] that neither half via (report-in-other-folder|folder\+report-changed) mentions$/,
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'reversal-kinds',
+    kits: ['class-destructive-ignored-dir'],
+    matches: new RegExp(
+      `^absent>(v[12]) brings ${FOO_MEMBER} but \\1>absent retires \\[\\], unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'inventory',
+    kits: ['class-destructive-ignored-dir'],
+    matches: new RegExp(
+      `^v([12])>absent does not retire ${FOO_MEMBER} that only v\\1 holds$`
+    ),
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'composition',
+    kits: ['class-destructive-ignored-dir'],
+    matches: new RegExp(
+      `^moved-v([12])>absent mentions ${FOO_MEMBER} that neither half via v\\1 mentions$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'reversal-kinds',
+    kits: ['class-included'],
+    matches: new RegExp(
+      `^${SAME_VERSION} brings ${FOO_MEMBER} but \\S+ retires \\[\\], unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: 'an included member is reported added whatever the diff, and the ignore file drops its deletion',
     law: 'reversal-kinds',
     kits: ['class-included-ignored-dir'],
-    matches:
-      /^moved-v[12]>v[12] modifies \[\] but v[12]>moved-v[12] modifies \[ApexClass:Foo\]$/,
+    matches: new RegExp(
+      `^\\S+>\\S+ brings ${FOO_MEMBER} but \\S+ retires \\[\\], unmatched ${FOO_MEMBER}$`
+    ),
+  },
+  {
+    rule: INCLUDED_ADDED,
+    law: 'reversal-kinds',
+    kits: ['labels-included'],
+    matches: new RegExp(
+      `^\\S+>\\S+ brings ${INCLUDED_LABELS} but \\S+ retires (?:\\[\\]|${INCLUDED_LABELS}), unmatched \\[CustomLabel:L[12]\\]$`
+    ),
+  },
+  {
+    rule: MOVE_OUT_OF_IGNORED,
+    law: 'reversal-kinds',
+    kits: [...CLASS_IGNORE_KITS, 'class-included-ignored-dir'],
+    matches: new RegExp(
+      `^moved-v[12]>v[12] modifies \\[\\] but v[12]>moved-v[12] modifies ${FOO_MEMBER}, unmatched ${FOO_MEMBER}$`
+    ),
   },
   {
     rule: 'a component moved into a directory the ignore file covers is not retired, the tree still holds it',
     law: 'inventory',
     kits: CLASS_IGNORE_KITS,
-    matches:
-      /^moved-v([12])>v[12] does not retire \[ApexClass:Foo\] that only moved-v\1 holds$/,
+    matches: new RegExp(
+      `^moved-v([12])>v[12] does not retire ${FOO_MEMBER} that only moved-v\\1 holds$`
+    ),
   },
   {
     rule: IGNORED_DELETION,
     law: 'inventory',
     kits: ['class-included-ignored-dir'],
-    matches:
-      /^v([12])>absent does not retire \[ApexClass:Foo\] that only v\1 holds$/,
+    matches: new RegExp(
+      `^v([12])>absent does not retire ${FOO_MEMBER} that only v\\1 holds$`
+    ),
   },
   {
     rule: IGNORED_DELETION,
     law: 'composition',
     kits: ['class-ignored-dir'],
-    matches:
-      /^moved-v[12]>absent mentions \[ApexClass:Foo\] that neither half via v[12] mentions$/,
+    matches: new RegExp(
+      `^moved-v[12]>absent mentions ${FOO_MEMBER} that neither half via v[12] mentions$`
+    ),
   },
 ]
-const designRuleOf = (law: string, kit: string, detail: string): boolean =>
-  BY_DESIGN.some(
+
+// Which entries absorbed which details, over every kit of the run.
+const claimsOf = new Map<string, DesignRule[]>()
+const designRulesOf = (
+  law: string,
+  kit: string,
+  detail: string
+): DesignRule[] => {
+  const claimed = BY_DESIGN.filter(
     entry =>
       entry.law === law &&
       entry.kits.includes(kit) &&
       entry.matches.test(detail)
   )
+  if (claimed.length) claimsOf.set(`${law} | ${kit} | ${detail}`, claimed)
+  return claimed
+}
+
+afterAll(() => {
+  const claimed = new Set([...claimsOf.values()].flat())
+  const absorbsNothing = BY_DESIGN.filter(entry => !claimed.has(entry)).map(
+    ({ law, kits, rule }) => `${law} | ${kits.join(', ')} | ${rule}`
+  )
+  const absorbedTwice = [...claimsOf]
+    .filter(([, entries]) => entries.length > 1)
+    .map(([detail]) => detail)
+  expect({ absorbsNothing, absorbedTwice }).toEqual({
+    absorbsNothing: [],
+    absorbedTwice: [],
+  })
+})
 
 const { build, outcomeOf, patternOverrides } = usePureMoveHarness('laws')
 
@@ -703,6 +808,10 @@ const union = (left: readonly string[], right: readonly string[]): string[] => [
 const duplicatesOf = (members: readonly string[]): string[] =>
   members.filter((member, index) => members.indexOf(member) !== index)
 const show = (members: readonly string[]): string => `[${members.join(', ')}]`
+const unmatched = (
+  left: readonly string[],
+  right: readonly string[]
+): string[] => [...minus(left, right), ...minus(right, left)]
 const sameSet = (left: readonly string[], right: readonly string[]): boolean =>
   show([...new Set(left)].sort()) === show([...new Set(right)].sort())
 
@@ -766,7 +875,7 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
 
   const report = (law: string, found: readonly string[]): void => {
     expect(
-      found.filter(detail => !designRuleOf(law, kit.name, detail))
+      found.filter(detail => !designRulesOf(law, kit.name, detail).length)
     ).toEqual([])
   }
 
@@ -820,8 +929,16 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
     const found = names.flatMap(name => {
       const outcome = run(name, name)
       if (!outcome) return []
-      const listed = union(outcome.pkg, outcome.destructive)
-      return listed.length ? [`${key(name, name)} lists ${show(listed)}`] : []
+      return [
+        ...(outcome.pkg.length
+          ? [`${key(name, name)} lists ${show(outcome.pkg)} in the package`]
+          : []),
+        ...(outcome.destructive.length
+          ? [
+              `${key(name, name)} lists ${show(outcome.destructive)} in the destructive manifest`,
+            ]
+          : []),
+      ]
     })
     report('identity', found)
   })
@@ -852,11 +969,11 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
         ...(sameSet(there.born, back.gone)
           ? []
           : [
-              `${key(from, to)} brings ${show(there.born)} but ${key(to, from)} retires ${show(back.gone)}`,
+              `${key(from, to)} brings ${show(there.born)} but ${key(to, from)} retires ${show(back.gone)}, unmatched ${show(unmatched(there.born, back.gone))}`,
             ]),
         ...(from < to && !sameSet(there.modified, back.modified)
           ? [
-              `${key(from, to)} modifies ${show(there.modified)} but ${key(to, from)} modifies ${show(back.modified)}`,
+              `${key(from, to)} modifies ${show(there.modified)} but ${key(to, from)} modifies ${show(back.modified)}, unmatched ${show(unmatched(there.modified, back.modified))}`,
             ]
           : []),
       ]
