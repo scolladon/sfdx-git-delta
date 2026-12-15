@@ -101,18 +101,7 @@ export default class RepoGitDiff {
     pending: PendingCancellation,
     ignoreHelper: IgnoreHelper
   ): AsyncGenerator<string> {
-    const withHeldAddition = pending.deferredDeletions.filter(deletion =>
-      this._hasHeldAddition(deletion, pending)
-    )
-    const vouching = await this._vouchingHeldNames(
-      new Set(withHeldAddition.map(({ name }) => name)),
-      withHeldAddition,
-      pending.additionNames,
-      ignoreHelper
-    )
-    const vouched = new Set(
-      withHeldAddition.filter(({ name }) => vouching.has(name))
-    )
+    const vouched = await this._vouchedDeletions(pending, ignoreHelper)
     for (const deletion of pending.deferredDeletions) {
       if (pending.additionNames.has(deletion.name)) {
         this.cancelledDeletions.push(deletion)
@@ -121,6 +110,21 @@ export default class RepoGitDiff {
       }
     }
     this._settleDepartures(pending, ignoreHelper)
+  }
+
+  private async _vouchedDeletions(
+    pending: PendingCancellation,
+    ignoreHelper: IgnoreHelper
+  ): Promise<ReadonlySet<DeferredDeletion>> {
+    const withHeldAddition = pending.deferredDeletions.filter(deletion =>
+      this._hasHeldAddition(deletion, pending)
+    )
+    const vouching = await this._vouchingHeldNames(
+      withHeldAddition,
+      pending.additionNames,
+      ignoreHelper
+    )
+    return new Set(withHeldAddition.filter(({ name }) => vouching.has(name)))
   }
 
   // The name of a labels file does not identify the labels it holds. Between
@@ -273,8 +277,7 @@ export default class RepoGitDiff {
   // unignored path keeps its deletions, because the ignored copy is then a
   // stale duplicate rather than a move into the ignore set.
   protected async _vouchingHeldNames(
-    held: ReadonlySet<string>,
-    deferred: readonly DeferredDeletion[],
+    withHeldAddition: readonly DeferredDeletion[],
     registered: ReadonlySet<string>,
     ignoreHelper: IgnoreHelper
   ): Promise<ReadonlySet<string>> {
@@ -282,9 +285,9 @@ export default class RepoGitDiff {
     // tree says, so excluding it keeps the read to the names whose answer
     // can still change an outcome.
     const candidates = new Set(
-      deferred
+      withHeldAddition
         .map(({ name }) => name)
-        .filter(name => held.has(name) && !registered.has(name))
+        .filter(name => !registered.has(name))
     )
     if (candidates.size === 0) return candidates
     const visible = await this._visibleNamesAtTo(candidates, ignoreHelper)
