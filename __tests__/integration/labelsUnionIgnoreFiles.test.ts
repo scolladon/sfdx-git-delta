@@ -174,6 +174,17 @@ const labelsCases: readonly Case[] = [
     },
   },
   {
+    title:
+      'a labels file deleted alone next to an unchanged copy of one of its labels under the ignore file',
+    base: [PROJECT, labels('a', [L1, L2]), labels('y', [L1], OTHER)],
+    change: [remove(labelsPath('a'))],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:L2'],
+      destructive: labelMembers(['L2']),
+    },
+  },
+  {
     title: 'a lone labels file moved unchanged under the ignore file',
     base: [PROJECT, labels('a', [L1])],
     change: [moveLabels('a', 'y')],

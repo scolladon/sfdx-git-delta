@@ -54,10 +54,7 @@ export type UnionSpecInput = Readonly<{
 
 type ListingTarget = Pick<UnionSpecInput, 'scope' | 'listingRoots'>
 
-type ListingInput = Pick<
-  UnionSpecInput,
-  'metadata' | 'source' | 'from' | 'to' | 'lines'
->
+type ListingInput = Omit<UnionSpecInput, keyof ListingTarget>
 
 type DeletionLine = Readonly<{ line: string; position: number }>
 
@@ -69,6 +66,13 @@ export type UnionListing = Readonly<{
   emitted: ReadonlySet<string>
   deletions: ReadonlyMap<string, readonly DeletionLine[]>
 }>
+
+// An element is defined once per revision, so one that moved sits in no
+// unchanged file. Only a copy under the global ignore may define it a second
+// time, and that copy still shields it from deletion.
+const mayShareElements = (input: ListingInput, path: string): boolean =>
+  input.from.blobIds.get(path) !== input.to.blobIds.get(path) ||
+  !keeps(input.ignore, ADDITION, path)
 
 const listSide = (
   input: ListingInput,
@@ -82,6 +86,7 @@ const listSide = (
   const isListed = (path: string): boolean =>
     inSource(path) &&
     (isUnionLabelsFile(path) || inAnyRoots(path)) &&
+    mayShareElements(input, path) &&
     input.metadata.has(path)
   return groupBy([...side.blobIds.keys()].filter(isListed), path =>
     unionScopeOf(path, input.metadata)

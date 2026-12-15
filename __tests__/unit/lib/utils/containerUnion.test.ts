@@ -14,7 +14,8 @@ import {
   unionScopeOf,
 } from '../../../../src/utils/containerUnion'
 
-const OBJECT_ID = ObjectId.from('a'.repeat(40))
+const OLD_ID = ObjectId.from('a'.repeat(40))
+const NEW_ID = ObjectId.from('b'.repeat(40))
 const LABELS = 'force-app/a/labels/CustomLabels.labels-meta.xml'
 const OTHER_LABELS = 'force-app/b/labels/Other.labels-meta.xml'
 const DECOMPOSED = 'force-app/a/labels/D1.label-meta.xml'
@@ -89,9 +90,11 @@ describe('Given containerUnion path rules', () => {
     const IN_OTHER_APP = 'other-app/x/labels/CustomLabels.labels-meta.xml'
     const OUT_OF_SOURCE = 'force-app/z/labels/CustomLabels.labels-meta.xml'
     const SOURCE = ['force-app/a', 'force-app/b', 'other-app']
-    const sideOf = (paths: readonly string[]) => ({
-      blobIds: new Map(paths.map(path => [path, OBJECT_ID])),
+    const sideOf = (id: ObjectId) => (paths: readonly string[]) => ({
+      blobIds: new Map(paths.map(path => [path, id])),
     })
+    const fromOf = sideOf(OLD_ID)
+    const toOf = sideOf(NEW_ID)
 
     const specOf = (overrides: Partial<UnionSpecInput> = {}) => {
       const input: UnionSpecInput = {
@@ -100,8 +103,8 @@ describe('Given containerUnion path rules', () => {
         metadata,
         source: SOURCE,
         ignore: { keep: () => true },
-        from: sideOf([IN_A, IN_B, OUT_OF_SOURCE, CLASS]),
-        to: sideOf([IN_A, IN_B, OUT_OF_SOURCE]),
+        from: fromOf([IN_A, IN_B, OUT_OF_SOURCE, CLASS]),
+        to: toOf([IN_A, IN_B, OUT_OF_SOURCE]),
         lines: [],
         ...overrides,
       }
@@ -113,7 +116,7 @@ describe('Given containerUnion path rules', () => {
       const paths = [IN_A, IN_B, IN_OTHER_APP, OUT_OF_SOURCE]
 
       // Act
-      const result = specOf({ from: sideOf(paths), to: sideOf(paths) })
+      const result = specOf({ from: fromOf(paths), to: toOf(paths) })
 
       // Assert
       expect(result).toEqual({
@@ -123,6 +126,53 @@ describe('Given containerUnion path rules', () => {
         memberPaths: [],
         carrierPaths: [],
         droppedDeletions: [],
+      })
+    })
+
+    describe('Given a file unchanged between the revisions', () => {
+      const A_CHANGED_B_NOT = {
+        from: fromOf([IN_A, IN_B]),
+        to: {
+          blobIds: new Map([
+            [IN_A, NEW_ID],
+            [IN_B, OLD_ID],
+          ]),
+        },
+      }
+
+      it('When both ignore files keep it, Then it is neither base nor shield', () => {
+        // Act
+        const result = specOf(A_CHANGED_B_NOT)
+
+        // Assert
+        expect(result.additionBasePaths).toEqual([IN_A])
+        expect(result.deletionBasePaths).toEqual([IN_A])
+        expect(result.shieldPaths).toEqual([IN_A])
+      })
+
+      it('When the ignore file covers it, Then it is a shield and no base', () => {
+        // Act
+        const result = specOf({
+          ...A_CHANGED_B_NOT,
+          ignore: { keep: line => line !== `A\t${IN_B}` },
+        })
+
+        // Assert
+        expect(result.additionBasePaths).toEqual([IN_A])
+        expect(result.deletionBasePaths).toEqual([IN_A])
+        expect(result.shieldPaths).toEqual([IN_A, IN_B])
+      })
+
+      it('When only the destructive ignore file covers it, Then it is neither base nor shield', () => {
+        // Act
+        const result = specOf({
+          ...A_CHANGED_B_NOT,
+          ignore: { keep: line => line !== `D\t${IN_B}` },
+        })
+
+        // Assert
+        expect(result.additionBasePaths).toEqual([IN_A])
+        expect(result.shieldPaths).toEqual([IN_A])
       })
     })
 
@@ -146,7 +196,7 @@ describe('Given containerUnion path rules', () => {
       'When a from file is %s, Then in the addition base: %s, in the deletion base: %s, deletion within addition',
       (_title, present, keptForDeletion, inAddition, inDeletion) => {
         // Arrange
-        const to = sideOf(present ? [IN_A, IN_B] : [IN_B])
+        const to = toOf(present ? [IN_A, IN_B] : [IN_B])
 
         // Act
         const result = specOf({
@@ -190,8 +240,8 @@ describe('Given containerUnion path rules', () => {
     it('When candidates are read from unordered listings, Then bases and shields come out in path order', () => {
       // Act
       const result = specOf({
-        from: sideOf([IN_B, IN_A]),
-        to: sideOf([IN_B, IN_A]),
+        from: fromOf([IN_B, IN_A]),
+        to: toOf([IN_B, IN_A]),
       })
 
       // Assert
@@ -232,8 +282,8 @@ describe('Given containerUnion path rules', () => {
 
       // Act
       const result = specOf({
-        from: sideOf(paths),
-        to: sideOf([IN_OTHER_APP]),
+        from: fromOf(paths),
+        to: toOf([IN_OTHER_APP]),
         lines: [...deletions, `M\t${IN_OTHER_APP}`],
       })
 
@@ -246,7 +296,7 @@ describe('Given containerUnion path rules', () => {
       const lines = [`D\t${IN_A}`]
 
       // Act
-      const result = specOf({ to: sideOf([IN_B]), lines })
+      const result = specOf({ to: toOf([IN_B]), lines })
 
       // Assert
       expect(result.memberPaths).toEqual([])
@@ -259,7 +309,7 @@ describe('Given containerUnion path rules', () => {
       const lines = [`D\t${IN_B}`, `D\t${IN_A}`]
 
       // Act
-      const result = specOf({ to: sideOf([IN_OTHER_APP]), lines })
+      const result = specOf({ to: toOf([IN_OTHER_APP]), lines })
 
       // Assert
       expect(result.carrierPaths).toEqual([IN_A])
@@ -269,7 +319,7 @@ describe('Given containerUnion path rules', () => {
     it('When a base file is deleted and a member exists, Then no file carries and the D line is dropped', () => {
       // Act
       const result = specOf({
-        to: sideOf([IN_B]),
+        to: toOf([IN_B]),
         lines: [`D\t${IN_A}`, `M\t${IN_B}`],
       })
 
@@ -280,7 +330,7 @@ describe('Given containerUnion path rules', () => {
 
     it('When a base file is deleted and no shield file exists, Then no file carries and the D line is kept out of the dropped ones', () => {
       // Act
-      const result = specOf({ to: sideOf([]), lines: [`D\t${IN_A}`] })
+      const result = specOf({ to: toOf([]), lines: [`D\t${IN_A}`] })
 
       // Assert
       expect(result.carrierPaths).toEqual([])
@@ -290,7 +340,7 @@ describe('Given containerUnion path rules', () => {
     it('When no D line names a deletion base file, Then no file carries', () => {
       // Act
       const result = specOf({
-        to: sideOf([IN_B]),
+        to: toOf([IN_B]),
         ignore: { keep: line => line !== `D\t${IN_A}` },
         lines: [],
       })
@@ -304,7 +354,7 @@ describe('Given containerUnion path rules', () => {
       const unknown = 'force-app/a/misc/Unknown.labels-meta.xml'
 
       // Act
-      const result = specOf({ from: sideOf([unknown]), to: sideOf([unknown]) })
+      const result = specOf({ from: fromOf([unknown]), to: toOf([unknown]) })
 
       // Assert
       expect(result.shieldPaths).toEqual([])
@@ -313,7 +363,7 @@ describe('Given containerUnion path rules', () => {
 
     it('When the listing holds no file of the scope, Then the spec is empty', () => {
       // Act
-      const result = specOf({ from: sideOf([]), to: sideOf([]) })
+      const result = specOf({ from: fromOf([]), to: toOf([]) })
 
       // Assert
       expect(result.shieldPaths).toEqual([])
@@ -328,8 +378,8 @@ describe('Given containerUnion path rules', () => {
         metadata,
         source: SOURCE,
         ignore: { keep: () => true },
-        from: sideOf([IN_A, CLASS]),
-        to: sideOf([IN_A, CLASS]),
+        from: fromOf([IN_A, CLASS]),
+        to: toOf([IN_A, CLASS]),
         lines: [],
       }
 
@@ -349,8 +399,8 @@ describe('Given containerUnion path rules', () => {
       const result = specOf({
         scope,
         listingRoots: ['.'],
-        from: sideOf([IN_A, CLASS]),
-        to: sideOf([IN_A, CLASS]),
+        from: fromOf([IN_A, CLASS]),
+        to: toOf([IN_A, CLASS]),
       })
 
       // Assert
@@ -371,8 +421,8 @@ describe('Given containerUnion path rules', () => {
         metadata,
         source: SOURCE,
         ignore: { keep: () => true },
-        from: sideOf([mine, sibling, inOtherRoots]),
-        to: sideOf([mine, sibling, inOtherRoots]),
+        from: fromOf([mine, sibling, inOtherRoots]),
+        to: toOf([mine, sibling, inOtherRoots]),
         lines: [],
       }
       const listing = listUnionCandidates(input, [

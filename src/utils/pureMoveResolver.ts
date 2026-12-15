@@ -280,6 +280,7 @@ export default class PureMoveResolver {
       {
         metadata: base.env.metadata,
         source: base.env.source,
+        ignore: base.env.ignore,
         from: base.view.from,
         to: base.view.to,
         lines: base.lines,

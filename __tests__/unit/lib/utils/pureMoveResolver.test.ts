@@ -912,12 +912,29 @@ describe('PureMoveResolver', () => {
     })
 
     describe('Given a labels file deleted alone next to an unchanged labels file', () => {
-      it('When resolve runs, Then the deleted file carries the union, its D line is kept and no other line is dropped', async () => {
+      const deletedNextToUnchanged: Layout = {
+        from: { [LABELS_OLD]: 'a1', [OTHER_OLD]: 'b1' },
+        to: { [OTHER_OLD]: 'b1' },
+      }
+
+      it('When both ignore files keep the unchanged file, Then no union runs and the D line is kept', async () => {
         // Arrange
-        arrangeLabels({
-          from: { [LABELS_OLD]: 'a1', [OTHER_OLD]: 'b1' },
-          to: { [OTHER_OLD]: 'b1' },
-        })
+        arrangeLabels(deletedNextToUnchanged)
+        const deletedLine = `D\t${LABELS_OLD}`
+        const sut = newSut()
+
+        // Act
+        const result = await sut.resolve([deletedLine], [])
+
+        // Assert
+        expect(runUnion).not.toHaveBeenCalled()
+        expect(result.lines).toEqual([deletedLine])
+      })
+
+      it('When the ignore file covers the unchanged file, Then the deleted file carries the union, its D line is kept and no other line is dropped', async () => {
+        // Arrange
+        arrangeLabels(deletedNextToUnchanged)
+        mockKeep.mockImplementation(line => line !== `A\t${OTHER_OLD}`)
         runUnion.mockResolvedValue(new Map([[LABELS_OLD, OUTCOME]]))
         const deletedLine = `D\t${LABELS_OLD}`
         const sut = newSut()
