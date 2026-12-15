@@ -35,6 +35,8 @@ const { build, outcomeOf, patternOverrides } = usePureMoveHarness(
 
 const B3: LabelEntry = ['B3', 'b3']
 const X1: LabelEntry = ['X', 'x']
+const O1: LabelEntry = ['O1', 'o1']
+const O2: LabelEntry = ['O2', 'o2']
 
 const BILLING = 'billing'
 
@@ -115,6 +117,31 @@ const labelsCases: readonly Case[] = [
       pkg: labelMembers(['L1', 'L2']),
       copied: [labelsPath('x')],
       elements: { [labelsPath('x')]: asPairs([L1, L2]) },
+    },
+  },
+  {
+    title:
+      'a labels file deleted alone whose label an added labels file under the ignore file holds',
+    base: [PROJECT, labels('a', [L1])],
+    change: [remove(labelsPath('a')), labelsAdd('y', [L1], OTHER)],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'a labels file deleted next to an unrelated labels edit whose label an added labels file under the ignore file holds',
+    base: [PROJECT, labels('a', [L1]), labels('o', [O1], OTHER)],
+    change: [
+      remove(labelsPath('a')),
+      labelsAdd('y', [L1], OTHER),
+      labelsAdd('o', [O1, O2], OTHER),
+    ],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['add:CustomLabel:O2'],
+      pkg: labelMembers(['O2']),
+      copied: [labelsPath('o', OTHER)],
+      elements: { [labelsPath('o', OTHER)]: asPairs([O2]) },
     },
   },
 ]

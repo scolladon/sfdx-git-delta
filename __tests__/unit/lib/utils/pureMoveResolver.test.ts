@@ -903,6 +903,33 @@ describe('PureMoveResolver', () => {
       })
     })
 
+    describe('Given a labels file deleted alone next to an unchanged labels file', () => {
+      it('When resolve runs, Then the deleted file carries the union, its D line is kept and no other line is dropped', async () => {
+        // Arrange
+        arrangeLabels({
+          from: { [LABELS_OLD]: 'a1', [OTHER_OLD]: 'b1' },
+          to: { [OTHER_OLD]: 'b1' },
+        })
+        runUnion.mockResolvedValue(new Map([[LABELS_OLD, OUTCOME]]))
+        const deletedLine = `D\t${LABELS_OLD}`
+        const sut = newSut()
+
+        // Act
+        const result = await sut.resolve([deletedLine], [])
+
+        // Assert
+        expect(runUnion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            carrierPaths: [LABELS_OLD],
+            memberPaths: [],
+            shieldPaths: [OTHER_OLD],
+          })
+        )
+        expect(result.unions).toEqual(new Map([[LABELS_OLD, OUTCOME]]))
+        expect(result.lines).toEqual([deletedLine])
+      })
+    })
+
     describe('Given a labels file only modified with no cancelled deletion', () => {
       it('When resolve runs, Then no git port is touched and no union runs', async () => {
         // Arrange

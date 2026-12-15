@@ -156,6 +156,18 @@ const droppedDeletionsOf = (
     .sort((a, b) => a.position - b.position)
     .map(({ line }) => line)
 
+// With no member there is no outcome to carry the union's deletions: the
+// first deleted base file carries them, and its D line stays in the diff.
+const carriersOf = (
+  deletionBase: readonly string[],
+  shields: readonly string[],
+  memberPaths: readonly string[],
+  listing: UnionListing
+): readonly string[] => {
+  if (memberPaths.length > 0 || shields.length === 0) return []
+  return deletionBase.filter(path => listing.deletions.has(path)).slice(0, 1)
+}
+
 export const buildUnionSpec = (
   input: UnionSpecInput,
   listing: UnionListing
@@ -165,13 +177,19 @@ export const buildUnionSpec = (
     vouchesForDeletions(input, path)
   )
   const shields = candidates(input, listing.to)
+  const memberPaths = shields.filter(path => listing.emitted.has(path))
+  const carrierPaths = carriersOf(deletionBase, shields, memberPaths, listing)
   return {
     additionBasePaths: fromPaths.filter(path =>
       vouchesForAdditions(input, path)
     ),
     deletionBasePaths: deletionBase,
     shieldPaths: shields,
-    memberPaths: shields.filter(path => listing.emitted.has(path)),
-    droppedDeletions: droppedDeletionsOf(deletionBase, listing),
+    memberPaths,
+    carrierPaths,
+    droppedDeletions: droppedDeletionsOf(
+      deletionBase.filter(path => !carrierPaths.includes(path)),
+      listing
+    ),
   }
 }

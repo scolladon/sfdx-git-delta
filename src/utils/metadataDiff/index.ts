@@ -40,6 +40,8 @@ export type UnionDiffInput = Readonly<{
   deletionBasePaths: readonly string[]
   shieldPaths: readonly string[]
   memberPaths: readonly string[]
+  // Deleted base files that carry the deletions when no member does.
+  carrierPaths: readonly string[]
 }>
 
 type ReaderPort = Pick<GitAdapter, 'getStringContent'>
@@ -67,6 +69,19 @@ const commonEntries = (
   const others = rest.map(list => new Set(list.map(entryKey)))
   return first.filter(entry => others.every(keys => keys.has(entryKey(entry))))
 }
+
+const withDeleted = (
+  outcome: DiffOutcome,
+  deleted: CompareEntry[]
+): DiffOutcome => ({
+  ...outcome,
+  manifests: { ...outcome.manifests, deleted },
+})
+
+const carrierOutcome = (deleted: CompareEntry[]): DiffOutcome => ({
+  manifests: { added: [], modified: [], deleted },
+  hasPackageContent: false,
+})
 
 const outcomeOf = (
   engine: StreamingDiff,
@@ -165,14 +180,16 @@ export default class MetadataDiff {
     const deleted = commonEntries(
       [...outcomes.values()].map(outcome => outcome.manifests.deleted)
     ).filter(entry => deletable.has(entryKey(entry)))
-    return new Map(
-      [...outcomes]
-        .filter(([path]) => members.has(path))
-        .map(([path, outcome]) => [
-          path,
-          { ...outcome, manifests: { ...outcome.manifests, deleted } },
-        ])
+    const memberOutcomes = [...outcomes]
+      .filter(([path]) => members.has(path))
+      .map(([path, outcome]): [string, DiffOutcome] => [
+        path,
+        withDeleted(outcome, deleted),
+      ])
+    const carrierOutcomes = input.carrierPaths.map(
+      (path): [string, DiffOutcome] => [path, carrierOutcome(deleted)]
     )
+    return new Map([...memberOutcomes, ...carrierOutcomes])
   }
 
   private async _diffShieldFiles(

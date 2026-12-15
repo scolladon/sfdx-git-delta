@@ -116,6 +116,7 @@ describe('Given containerUnion path rules', () => {
         deletionBasePaths: [IN_A, IN_B, IN_OTHER_APP],
         shieldPaths: [IN_A, IN_B, IN_OTHER_APP],
         memberPaths: [],
+        carrierPaths: [],
         droppedDeletions: [],
       })
     })
@@ -204,7 +205,7 @@ describe('Given containerUnion path rules', () => {
     it('When a D line targets a base file, Then it is dropped; a D line of a non-base file is not', () => {
       // Act
       const result = specOf({
-        lines: [`D\t${IN_A}`, `D\t${OUT_OF_SOURCE}`],
+        lines: [`D\t${IN_A}`, `D\t${OUT_OF_SOURCE}`, `M\t${IN_B}`],
       })
 
       // Assert
@@ -221,13 +222,76 @@ describe('Given containerUnion path rules', () => {
 
     it('When several D lines target base files, Then they are dropped in the order of the input lines', () => {
       // Arrange
+      const deletions = [`D\t${IN_B}`, `D\t${IN_A}`]
+      const paths = [IN_A, IN_B, IN_OTHER_APP]
+
+      // Act
+      const result = specOf({
+        from: sideOf(paths),
+        to: sideOf([IN_OTHER_APP]),
+        lines: [...deletions, `M\t${IN_OTHER_APP}`],
+      })
+
+      // Assert
+      expect(result.droppedDeletions).toEqual(deletions)
+    })
+
+    it('When a deleted base file is the only change and a shield file holds at --to, Then it carries the union and its D line is kept', () => {
+      // Arrange
+      const lines = [`D\t${IN_A}`]
+
+      // Act
+      const result = specOf({ to: sideOf([IN_B]), lines })
+
+      // Assert
+      expect(result.memberPaths).toEqual([])
+      expect(result.carrierPaths).toEqual([IN_A])
+      expect(result.droppedDeletions).toEqual([])
+    })
+
+    it('When several base files are deleted with no member, Then the first in path order carries and the other D lines are dropped', () => {
+      // Arrange
       const lines = [`D\t${IN_B}`, `D\t${IN_A}`]
 
       // Act
-      const result = specOf({ lines })
+      const result = specOf({ to: sideOf([IN_OTHER_APP]), lines })
 
       // Assert
-      expect(result.droppedDeletions).toEqual(lines)
+      expect(result.carrierPaths).toEqual([IN_A])
+      expect(result.droppedDeletions).toEqual([`D\t${IN_B}`])
+    })
+
+    it('When a base file is deleted and a member exists, Then no file carries and the D line is dropped', () => {
+      // Act
+      const result = specOf({
+        to: sideOf([IN_B]),
+        lines: [`D\t${IN_A}`, `M\t${IN_B}`],
+      })
+
+      // Assert
+      expect(result.carrierPaths).toEqual([])
+      expect(result.droppedDeletions).toEqual([`D\t${IN_A}`])
+    })
+
+    it('When a base file is deleted and no shield file exists, Then no file carries and the D line is kept out of the dropped ones', () => {
+      // Act
+      const result = specOf({ to: sideOf([]), lines: [`D\t${IN_A}`] })
+
+      // Assert
+      expect(result.carrierPaths).toEqual([])
+      expect(result.droppedDeletions).toEqual([`D\t${IN_A}`])
+    })
+
+    it('When no D line names a deletion base file, Then no file carries', () => {
+      // Act
+      const result = specOf({
+        to: sideOf([IN_B]),
+        ignore: { keep: line => line !== `D\t${IN_A}` },
+        lines: [],
+      })
+
+      // Assert
+      expect(result.carrierPaths).toEqual([])
     })
 
     it('When a labels-named file is unknown to the metadata, Then it is no candidate', () => {

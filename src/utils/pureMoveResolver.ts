@@ -308,8 +308,10 @@ export default class PureMoveResolver {
     context: DiffContext
   ): Promise<UnionResult> {
     const spec = this.specOf(target, context)
-    // No member carries an outcome, so no deletion may be dropped either.
-    if (spec.memberPaths.length === 0) return NO_RESULT
+    // Nothing carries an outcome, so no deletion may be dropped either.
+    if (spec.memberPaths.length === 0 && spec.carrierPaths.length === 0) {
+      return NO_RESULT
+    }
     try {
       const outcomes = await this.unionDiff.runUnion(spec)
       // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted

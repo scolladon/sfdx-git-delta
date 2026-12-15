@@ -50,6 +50,7 @@ const A2: LabelEntry = ['A2', 'a2']
 const C1: LabelEntry = ['C1', 'c1']
 const D1: LabelEntry = ['D1', 'd1']
 const O1: LabelEntry = ['O1', 'o1']
+const O2: LabelEntry = ['O2', 'o2']
 
 const labelsCases: readonly Case[] = [
   {
@@ -436,6 +437,58 @@ const labelsCases: readonly Case[] = [
     base: [PROJECT, labels('a', [L1]), labels('b', [L2])],
     change: [remove(labelsPath('a')), labelsAdd('b', [L1, L2])],
     expected: {},
+  },
+  {
+    title:
+      'a labels file deleted alone whose label another unchanged labels file holds',
+    base: [PROJECT, labels('a', [L1]), labels('b', [L1, L2], OTHER)],
+    change: [remove(labelsPath('b', OTHER))],
+    expected: {
+      changes: ['delete:CustomLabel:L2'],
+      destructive: labelMembers(['L2']),
+    },
+  },
+  {
+    title:
+      'a labels file deleted next to an unrelated labels edit whose label another unchanged labels file holds',
+    base: [
+      PROJECT,
+      labels('a', [L1]),
+      labels('b', [L1, L2], OTHER),
+      labels('o', [O1], OTHER),
+    ],
+    change: [remove(labelsPath('b', OTHER)), labelsAdd('o', [O1, O2], OTHER)],
+    expected: {
+      changes: ['add:CustomLabel:O2', 'delete:CustomLabel:L2'],
+      pkg: labelMembers(['O2']),
+      destructive: labelMembers(['L2']),
+      copied: [labelsPath('o', OTHER)],
+      elements: { [labelsPath('o', OTHER)]: asPairs([O2]) },
+    },
+  },
+  {
+    title:
+      'a labels file deleted alone under the destructive ignore file next to an unchanged labels file',
+    base: [PROJECT, labels('a', [L1]), labels('b', [L2], OTHER)],
+    change: [remove(labelsPath('b', OTHER))],
+    ignoreDestructive: ['force-app/b/'],
+    expected: {},
+  },
+  {
+    title:
+      'two labels files deleted alone, one under the destructive ignore file',
+    base: [
+      PROJECT,
+      labels('a', [A1]),
+      labels('b', [B1], OTHER),
+      labels('c', [C1]),
+    ],
+    change: [remove(labelsPath('b', OTHER)), remove(labelsPath('c'))],
+    ignoreDestructive: ['force-app/b/'],
+    expected: {
+      changes: ['delete:CustomLabel:C1'],
+      destructive: labelMembers(['C1']),
+    },
   },
 ]
 
