@@ -19,6 +19,7 @@ import type { RunContext } from '../types/runContext.js'
 import { pushAll } from '../utils/arrayUtils.js'
 import { wrapError } from '../utils/errorUtils.js'
 import { lineOf } from '../utils/gitLine.js'
+import type { IgnoreHelper } from '../utils/ignoreHelper.js'
 import { Logger, lazy } from '../utils/LoggingService.js'
 import { MessageService } from '../utils/MessageService.js'
 import MetadataDiff, { type DiffOutcome } from '../utils/metadataDiff/index.js'
@@ -29,9 +30,11 @@ const getRootType = (line: string) => basename(line).split(DOT)[0]
 
 export default class InFileHandler extends StandardHandler {
   protected readonly metadataDiff: MetadataDiff
+  private readonly ignoreHelper: IgnoreHelper
 
   constructor(changeType: string, element: MetadataElement, ctx: RunContext) {
     super(changeType, element, ctx)
+    this.ignoreHelper = ctx.patterns.ignore
     const inFileMetadata = element.getInFileAttributes()
     this.metadataDiff = new MetadataDiff(this.config, inFileMetadata)
   }
@@ -157,9 +160,7 @@ export default class InFileHandler extends StandardHandler {
     // A union has already left out what the destructive ignore covers, and
     // this file may carry the deletions of others.
     if (this.ctx.unions.has(this.element.basePath)) return true
-    return this.ctx.patterns.ignore.keep(
-      lineOf(DELETION, this.element.basePath)
-    )
+    return this.ignoreHelper.keep(lineOf(DELETION, this.element.basePath))
   }
 
   protected _getQualifiedName() {

@@ -36,12 +36,14 @@ const fileNamers = (includeText: string): readonly Ignore[] =>
 // Only an include pattern that names a file by its file name overrides the
 // ignore file: a directory or wildcard pattern also covers files the ignore
 // file hides one by one.
-export const buildCopyFilter = (patterns: RunPatterns): CopyFilter => {
-  const namers = fileNamers(patterns.includeText)
+export const buildCopyFilter = ({
+  ignore: ignored,
+  include: included,
+  includeText,
+}: RunPatterns): CopyFilter => {
+  const namers = fileNamers(includeText)
   const isNamed = (path: string): boolean =>
-    patterns.include.globalIgnore.ignores(path) &&
+    included.covers(path) &&
     namers.some(namer => matchesFileItself(namer, path))
-  return {
-    hides: path => patterns.ignore.globalIgnore.ignores(path) && !isNamed(path),
-  }
+  return { hides: path => ignored.covers(path) && !isNamed(path) }
 }

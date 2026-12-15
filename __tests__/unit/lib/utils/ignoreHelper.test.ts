@@ -77,6 +77,26 @@ describe('Given an ignore helper', () => {
     )
   })
 
+  describe('Given a path each side covers', () => {
+    it.each([
+      { path: 'classes/Global.cls', covered: true },
+      { path: 'classes/Destructive.cls', covered: false },
+      { path: 'classes/Other.cls', covered: false },
+    ])(
+      'When asked whether it covers $path, Then only the global patterns answer: $covered',
+      ({ path, covered }) => {
+        // Arrange
+        const sut = IgnoreHelper.of('*Global*', '*Destructive*')
+
+        // Act
+        const result = sut.covers(path)
+
+        // Assert
+        expect(result).toBe(covered)
+      }
+    )
+  })
+
   describe('Given several patterns, a comment and a blank line', () => {
     it.each([
       { name: 'One', kept: false },

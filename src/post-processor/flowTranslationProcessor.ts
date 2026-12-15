@@ -21,11 +21,13 @@ import {
   emptyResult,
   ManifestTarget,
 } from '../types/handlerResult.js'
+import type { RunContext } from '../types/runContext.js'
 import type ChangeSet from '../utils/changeSet.js'
 import { eachLimit } from '../utils/concurrency/index.js'
 import { getConcurrencyThreshold } from '../utils/concurrencyUtils.js'
 import { grepContentMatching, readPathFromGit } from '../utils/fsHelper.js'
 import { isSamePath, isSubDir, pathExists, readFile } from '../utils/fsUtils.js'
+import type { IgnoreHelper } from '../utils/ignoreHelper.js'
 import { log } from '../utils/LoggingDecorator.js'
 import {
   parseFromSideSwallowing,
@@ -85,6 +87,12 @@ const emptyTranslationMerge = (): TranslationMerge => ({
 export default class FlowTranslationProcessor extends BaseProcessor {
   protected readonly translations: Map<string, FlowDefinition[]> = new Map()
   protected packagedFlows: ReadonlySet<string | undefined> = new Set()
+  private readonly ignoreHelper: IgnoreHelper
+
+  constructor(ctx: RunContext) {
+    super(ctx)
+    this.ignoreHelper = ctx.patterns.ignore
+  }
 
   override get isCollector(): boolean {
     return true
@@ -143,7 +151,7 @@ export default class FlowTranslationProcessor extends BaseProcessor {
 
   protected _canParse(translationPath: string): boolean {
     return (
-      !this.ctx.patterns.ignore.globalIgnore.ignores(translationPath) &&
+      !this.ignoreHelper.covers(translationPath) &&
       (this.isOutputEqualsToRepo ||
         !isSubDir(this.config.output, translationPath))
     )

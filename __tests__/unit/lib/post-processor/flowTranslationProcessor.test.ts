@@ -104,7 +104,7 @@ const mockIgnores = vi.fn()
 const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
   getContext({
     patterns: getPatterns({
-      ignore: stubHelper({ globalIgnore: { ignores: mockIgnores } }),
+      ignore: stubHelper({ covers: mockIgnores }),
     }),
     ...overrides,
   })

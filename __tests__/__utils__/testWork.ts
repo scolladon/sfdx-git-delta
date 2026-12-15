@@ -1,5 +1,4 @@
 'use strict'
-import ignore, { type Ignore } from 'ignore'
 
 import { EMPTY_TREE_READER } from '../../src/adapter/treeReader'
 import type { Config } from '../../src/types/config'
@@ -43,11 +42,11 @@ export const getWork = (): Work => ({
 export const stubHelper = (
   stub: Readonly<{
     keep?: (line: string) => boolean
-    globalIgnore?: Pick<Ignore, 'ignores'>
+    covers?: (path: string) => boolean
   }> = {}
 ): IgnoreHelper =>
   ({
-    globalIgnore: ignore(),
+    covers: () => false,
     keep: () => true,
     ...stub,
   }) as unknown as IgnoreHelper

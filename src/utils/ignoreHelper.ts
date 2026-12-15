@@ -6,8 +6,8 @@ import { log } from './LoggingDecorator.js'
 
 export class IgnoreHelper {
   constructor(
-    public readonly globalIgnore: Ignore,
-    protected readonly destructiveIgnore: Ignore
+    private readonly globalIgnore: Ignore,
+    private readonly destructiveIgnore: Ignore
   ) {}
 
   static of(globalPatterns: string, destructivePatterns: string): IgnoreHelper {
@@ -15,6 +15,11 @@ export class IgnoreHelper {
       ignore().add(globalPatterns),
       ignore().add(destructivePatterns)
     )
+  }
+
+  // Whatever the change type: asks the global patterns only.
+  public covers(path: string): boolean {
+    return this.globalIgnore.ignores(path)
   }
 
   @log
