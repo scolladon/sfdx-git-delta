@@ -4,6 +4,36 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [7.9.0](https://github.com/scolladon/sfdx-git-delta/compare/v7.8.0...v7.9.0) (2026-12-15)
+
+
+### Features
+
+* recognise moves across package directories ([96052b8](https://github.com/scolladon/sfdx-git-delta/commit/96052b87e7f29ccae6ff6c35eadcce1b77de9d41))
+* suppress a component moved unchanged out of a directory only the destructive ignore covers ([96052b8](https://github.com/scolladon/sfdx-git-delta/commit/96052b87e7f29ccae6ff6c35eadcce1b77de9d41))
+
+
+### Bug Fixes
+
+* apply each call's own ignore, include and registry files when sgd() runs twice in one process ([72c2eed](https://github.com/scolladon/sfdx-git-delta/commit/72c2eed0d14a0fc069eff012bf415825a29ffd9e))
+* compare all the labels files as one union when a labels file is added or deleted ([96052b8](https://github.com/scolladon/sfdx-git-delta/commit/96052b87e7f29ccae6ff6c35eadcce1b77de9d41))
+* compare custom labels files in metadata API and source format together ([72c2eed](https://github.com/scolladon/sfdx-git-delta/commit/72c2eed0d14a0fc069eff012bf415825a29ffd9e))
+* copy a file the include file names by its file name even when the ignore file covers it ([96052b8](https://github.com/scolladon/sfdx-git-delta/commit/96052b87e7f29ccae6ff6c35eadcce1b77de9d41))
+* decide the change kind of the changes manifest per component ([#1593](https://github.com/scolladon/sfdx-git-delta/issues/1593)) ([a6266c0](https://github.com/scolladon/sfdx-git-delta/commit/a6266c0f20c5732ad759b34abffd4bc1f97a9b25))
+* keep label deletions next to an edited labels file the destructive ignore file covers ([72c2eed](https://github.com/scolladon/sfdx-git-delta/commit/72c2eed0d14a0fc069eff012bf415825a29ffd9e))
+* let every manifest write settle and report each one that fails ([9c8566b](https://github.com/scolladon/sfdx-git-delta/commit/9c8566bf3ec51e1b263c07d79888d5fe71f83228))
+* let the diff's kind win over an include-destructive instruction ([96052b8](https://github.com/scolladon/sfdx-git-delta/commit/96052b87e7f29ccae6ff6c35eadcce1b77de9d41))
+* report a component moved with an edit out of an ignored directory as modified ([96052b8](https://github.com/scolladon/sfdx-git-delta/commit/96052b87e7f29ccae6ff6c35eadcce1b77de9d41))
+* report a failure when the delta command rejects with a non-error ([9c8566b](https://github.com/scolladon/sfdx-git-delta/commit/9c8566bf3ec51e1b263c07d79888d5fe71f83228))
+* retire the labels of a deleted labels file even when an ignored labels file is added ([96052b8](https://github.com/scolladon/sfdx-git-delta/commit/96052b87e7f29ccae6ff6c35eadcce1b77de9d41))
+* warn when a malformed labels file under the ignore file stops the labels comparison ([72c2eed](https://github.com/scolladon/sfdx-git-delta/commit/72c2eed0d14a0fc069eff012bf415825a29ffd9e))
+
+
+### Performance Improvements
+
+* answer the decomposed permission set holder check without listing it ([9c8566b](https://github.com/scolladon/sfdx-git-delta/commit/9c8566bf3ec51e1b263c07d79888d5fe71f83228))
+* load only the metadata registry of the Salesforce library at start-up ([72c2eed](https://github.com/scolladon/sfdx-git-delta/commit/72c2eed0d14a0fc069eff012bf415825a29ffd9e))
+
 ## [7.8.0](https://github.com/scolladon/sfdx-git-delta/compare/v7.7.2...v7.8.0) (2026-11-27)
 
 
