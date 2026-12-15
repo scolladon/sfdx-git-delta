@@ -7,6 +7,8 @@ import {
   classFiles,
   DEFAULT_ROOT,
   file,
+  LWC_JS,
+  lwcFiles,
   PROJECT_FILE,
   projectJson,
   type ScenarioRefs,
@@ -107,5 +109,37 @@ describe.each(includeCases)('Given $title', ({ patterns, expected, then }) => {
 
     // Assert
     expectOutcome(result, expected)
+  })
+})
+
+const BUNDLE = lwcFiles(DEFAULT_ROOT, 'cmp')
+const SECRET_PATH = `${DEFAULT_ROOT}/lwc/cmp/.env`
+const BUNDLE_ADDED = [...BUNDLE, file(SECRET_PATH, LWC_JS)].map(
+  ({ path, content }) => add(path, content)
+)
+const BUNDLE_COPIED = BUNDLE.map(({ path }) => path).sort()
+
+describe('Given a bundle under a directory the include file names that holds a file the ignore file names', () => {
+  let refs: ScenarioRefs
+  beforeAll(() => {
+    refs = build('include-names-directory', [PROJECT], BUNDLE_ADDED)
+  }, FIXTURE_HOOK_BUDGET_MS)
+
+  it('When sgd runs, Then the bundle is listed and copied without that file', async () => {
+    // Act
+    const result = await outcomeOf({
+      refs,
+      overrides: await patternOverrides({
+        ignore: ['**/.env'],
+        include: [`${DEFAULT_ROOT}/lwc/`],
+      }),
+    })
+
+    // Assert
+    expectOutcome(result, {
+      pkg: ['LightningComponentBundle:cmp'],
+      copied: BUNDLE_COPIED,
+      changes: ['add:LightningComponentBundle:cmp'],
+    })
   })
 })
