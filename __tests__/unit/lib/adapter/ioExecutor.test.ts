@@ -1047,7 +1047,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given a GitDirCopy per-file copy that marks each child path as processed (kills L147 CallExpression)', () => {
+  describe('Given a GitDirCopy per-file copy that marks each child path as processed', () => {
     it('When a later operation targets the same child path, Then it is skipped as already processed', async () => {
       // Arrange
       const work = getWork()
@@ -1489,7 +1489,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given exactly GIT_ARCHIVE_DIR_THRESHOLD files in a dir (EqualityOperator kill, L134)', () => {
+  describe('Given exactly GIT_ARCHIVE_DIR_THRESHOLD files in a dir', () => {
     it('When filePaths.length equals threshold (25), Then uses per-file copy, not streamArchive', async () => {
       // Arrange — 25 paths == threshold; ">" means 25 does NOT trigger archive, ">=" would
       const work = getWork()
@@ -1561,7 +1561,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given a GitDirCopy with per-file copy (kills L142:59 ObjectLiteral {})', () => {
+  describe('Given a GitDirCopy copied file by file', () => {
     it('When copying files, Then getBufferContent is called with correct path and oid', async () => {
       // Arrange
       const work = getWork()
@@ -1852,7 +1852,7 @@ describe('IOExecutor', () => {
       )
     })
 
-    it('When archive entry is valid, Then _writeAtomicallyViaTmp is called and rename occurs (L196 kills BlockStatement {})', async () => {
+    it('When archive entry is valid, Then _writeAtomicallyViaTmp is called and rename occurs', async () => {
       // Arrange
       const knownPaths = makeFilePaths(26)
       const { sut } = makeArchiveSut(knownPaths, [{ path: knownPaths[0]! }])
@@ -1873,7 +1873,7 @@ describe('IOExecutor', () => {
       )
     })
 
-    it('When output already ends with slash, Then outputPrefix keeps it unchanged (kills L170 MethodExpression/StringLiteral)', async () => {
+    it('When output already ends with slash, Then outputPrefix keeps it unchanged', async () => {
       // Arrange — output with trailing slash
       const knownPaths = makeFilePaths(26)
       const { sut, work } = makeArchiveSut(knownPaths, [
@@ -1895,7 +1895,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given L107 EscalateToStreamingSignal instanceof check', () => {
+  describe('Given a copy that rejects with an error other than the streaming escalation signal', () => {
     it('When getBufferContentOrEscalate rejects with plain Error, Then tmp file is NOT created (no unlink)', async () => {
       // L107 mutant: `if (true)` instead of `if (error instanceof EscalateToStreamingSignal)`
       // With mutant: plain Error also triggers _streamCopyWithAtomicRename → tmp created → unlink

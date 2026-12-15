@@ -139,7 +139,7 @@ describe('xmlHelper', () => {
   })
 
   describe('Given txmlAdapter branch coverage (addChild / addComment / parseXml)', () => {
-    it('When parsing three siblings of the same name nested two deep, Then the inner array.push branch fires (txmlAdapter L78-80)', () => {
+    it('When parsing three siblings of the same name nested two deep, Then the inner array.push branch fires', () => {
       // Arrange — three sibling <a> tags inside a wrapper. tNodeToXmlContent
       // walks them, sees the wrapper, then recurses; the third <a> inside
       // hits `Array.isArray(existing)` → existing.push(child) branch.
@@ -155,7 +155,7 @@ describe('xmlHelper', () => {
       expect(wrap['a']).toEqual(['1', '2', '3'])
     })
 
-    it('When parsing two siblings of the same name, Then the scalar→array upgrade branch fires (txmlAdapter L82)', () => {
+    it('When parsing two siblings of the same name, Then the scalar→array upgrade branch fires', () => {
       // Arrange — exactly two <a> children: existing is scalar, second
       // call upgrades to [first, second].
       const xml = '<root><a>x</a><a>y</a></root>'
@@ -169,7 +169,7 @@ describe('xmlHelper', () => {
       ).toEqual(['x', 'y'])
     })
 
-    it('When parsing three sibling comments nested in a wrapper, Then addComment array.push fires (txmlAdapter L91-93)', () => {
+    it('When parsing three sibling comments nested in a wrapper, Then addComment array.push fires', () => {
       // Arrange
       const xml = '<root><wrap><!-- a --><!-- b --><!-- c --></wrap></root>'
 
@@ -183,7 +183,7 @@ describe('xmlHelper', () => {
       expect(wrap['#comment']).toEqual([' a ', ' b ', ' c '])
     })
 
-    it('When parsing two top-level comments, Then top-level scalar→array upgrade fires (txmlAdapter L95)', () => {
+    it('When parsing two top-level comments, Then top-level scalar→array upgrade fires', () => {
       // Arrange
       const xml = '<!-- one --><!-- two --><Root/>'
 
@@ -194,7 +194,7 @@ describe('xmlHelper', () => {
       expect(sut['#comment']).toEqual([' one ', ' two '])
     })
 
-    it('When parsing three top-level comments, Then top-level array.push fires (txmlAdapter L91-93 at top level)', () => {
+    it('When parsing three top-level comments, Then top-level array.push fires', () => {
       // Arrange
       const xml = '<!-- a --><!-- b --><!-- c --><Root/>'
 
@@ -205,7 +205,7 @@ describe('xmlHelper', () => {
       expect(sut['#comment']).toEqual([' a ', ' b ', ' c '])
     })
 
-    it('When parsing an inner element with attributes but no children, Then attributes-only object is returned (txmlAdapter L108 sub 0)', () => {
+    it('When parsing an inner element with attributes but no children, Then attributes-only object is returned', () => {
       // Arrange — inner `<inner attr="x"/>` triggers tNodeToXmlContent's
       // attributes-only arm: `node.children.length === 0 && hasAttributes`
       const xml = '<root><inner attr="x"/></root>'
@@ -220,7 +220,7 @@ describe('xmlHelper', () => {
       expect(inner).toEqual({ '@_attr': 'x' })
     })
 
-    it('When parsing a document with an XML declaration, Then the ?xml branch is taken (txmlAdapter L158-159)', () => {
+    it('When parsing a document with an XML declaration, Then the ?xml branch is taken', () => {
       // Arrange — declaration plus a root. Hits the `if (child.tagName ===
       // XML_HEADER_ATTRIBUTE_KEY)` branch that copies the declaration's
       // attributes onto out['?xml'].
@@ -237,7 +237,7 @@ describe('xmlHelper', () => {
       expect(sut['Root']).toBe('x')
     })
 
-    it('When parsing three top-level <Root/> siblings, Then top-level addChild array.push fires (txmlAdapter L153-154 at top level)', () => {
+    it('When parsing three top-level <Root/> siblings, Then top-level addChild array.push fires', () => {
       // Arrange — three top-level elements with the same tag name.
       // Top-level addChild collapses them to an array.
       const xml = '<A>1</A><A>2</A><A>3</A>'
@@ -249,7 +249,7 @@ describe('xmlHelper', () => {
       expect(sut['A']).toEqual(['1', '2', '3'])
     })
 
-    it('When the source has top-level whitespace between elements, Then the top-level whitespace branch is taken (txmlAdapter L158-159)', () => {
+    it('When the source has top-level whitespace between elements, Then the top-level whitespace branch is taken', () => {
       // Arrange — leading whitespace before the root element. txml emits
       // the whitespace as a top-level string child; parseXml's
       // `typeof child === 'string'` branch skips it.

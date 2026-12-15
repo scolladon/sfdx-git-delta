@@ -210,7 +210,7 @@ describe('InNestedFolderHandler', () => {
       expect(elementsOf(result)).toEqual([])
     })
 
-    it('should throw when getElementDescriptor is called directly (kills L42 NoCoverage defensive guard)', async () => {
+    it('should throw when getElementDescriptor is called directly', async () => {
       // Arrange — TypeHandlerFactory only ever routes to ReportingFolderHandler
       // via a resolvable extension, so getElementDescriptor's guard is
       // unreachable through the normal call chain; still a genuine safety

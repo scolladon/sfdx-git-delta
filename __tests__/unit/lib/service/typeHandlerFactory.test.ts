@@ -273,7 +273,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('buildInFileParentIndex logic (L94-L96)', () => {
+  describe('buildInFileParentIndex logic', () => {
     it('Given type with xmlTag AND key AND parentXmlName where parent has no adapter, When resolving, Then parent is in InFile set', async () => {
       // WorkflowAlert has xmlTag + key + parentXmlName=Workflow; Workflow has no adapter
       // Mutant "m.xmlTag || m.key" would admit types with only xmlTag (no key)
@@ -317,7 +317,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('resolveHandler child type branching (L118-L123)', () => {
+  describe('resolveHandler child type branching', () => {
     it('Given child type with xmlTag AND key AND parent without adapter, When resolving, Then returns Decomposed', async () => {
       // Mutant "type.xmlTag && type.key || !parent?.adapter" → incorrect condition
       // WorkflowAlert has xmlTag+key, parent=Workflow has no adapter
@@ -356,7 +356,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('resolveHandler with unknown parent (L120 OptionalChaining, L123 OptionalChaining)', () => {
+  describe('resolveHandler with unknown parent', () => {
     it('Given type with parentXmlName that resolves to undefined parent, When resolving handler, Then returns Standard without crashing', async () => {
       // Mutant parent.adapter (non-optional): would throw TypeError when parent is undefined
       // We create a stub metadata repo that has the type but returns undefined for the parent
@@ -422,7 +422,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('Given a metadata repository that cannot resolve a path (L99 defensive guard)', () => {
+  describe('Given a metadata repository that cannot resolve a path', () => {
     it('When getTypeHandler is called, Then it throws with the unresolved path', async () => {
       // RepoGitDiff pre-filters diff lines via metadata.has() in production,
       // so this guard is unreachable through the normal call chain — but it

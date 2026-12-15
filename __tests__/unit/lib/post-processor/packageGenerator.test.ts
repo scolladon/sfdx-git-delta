@@ -107,7 +107,7 @@ describe('PackageGenerator', () => {
       )
     })
 
-    it('When process runs, Then mkdir is called with recursive: true for each write (kills L54 ObjectLiteral {} and BooleanLiteral false)', async () => {
+    it('When process runs, Then mkdir is called with recursive: true for each write', async () => {
       // Arrange
       const sut = new PackageGenerator(getContext({ config, metadata }))
 
@@ -121,7 +121,7 @@ describe('PackageGenerator', () => {
       }
     })
 
-    it('When process runs, Then buildPackageStream is called three times with distinct manifests (kills L54:42 ObjectLiteral {} for empty Map)', async () => {
+    it('When process runs, Then buildPackageStream is called three times with distinct manifests', async () => {
       // Arrange
       changes = addChange(changes, ChangeKind.Add, 'ApexClass', 'Foo')
       changes = addChange(changes, ChangeKind.Delete, 'ApexClass', 'Bar')

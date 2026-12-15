@@ -392,7 +392,7 @@ describe('ContainedDecomposedHandler', () => {
       expect(result.warnings).toHaveLength(0)
     })
 
-    it('Given decomposed addition, When collect, Then the element own copy from the parent call survives alongside the holder folder GitDirCopy (containedDecomposedHandler L28)', async () => {
+    it('Given decomposed addition, When collect, Then the element own copy from the parent call survives alongside the holder folder GitDirCopy', async () => {
       // Arrange
       const decomposedLine =
         'A       force-app/main/default/permissionsets/Admin/objectSettings/Account.objectSettings-meta.xml'

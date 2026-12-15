@@ -127,7 +127,7 @@ describe('SharedFolderHandler', () => {
     expect(result.copies).toHaveLength(0)
   })
 
-  it('Given unknown extension without resolved type, When getElementDescriptor is called directly, Then it throws (kills L23 NoCoverage defensive guard)', async () => {
+  it('Given unknown extension without resolved type, When getElementDescriptor is called directly, Then it throws', async () => {
     // Arrange — TypeHandlerFactory only ever routes to SharedFolderHandler
     // via a resolvable extension, so getElementDescriptor's guard is
     // unreachable through the normal call chain; still a genuine safety

@@ -80,7 +80,7 @@ describe('postProcessorManager', () => {
       await expect(sut.collectAll(new ChangeSet())).resolves.toBeDefined()
     })
 
-    it('Given registered processors, When getPostProcessors, Then collectors are wired (kills L20 ArrayDeclaration [])', async () => {
+    it('Given registered processors, When getPostProcessors, Then collectors are wired', async () => {
       // Arrange — FlowTranslationProcessor and IncludeProcessor are registered collectors.
       // With registeredProcessors=[] mutant, no collectors exist and executeRemaining/collectAll
       // would be no-ops. We verify that executeRemaining() is a no-op for non-Include
@@ -107,7 +107,7 @@ describe('postProcessorManager', () => {
       )
     })
 
-    it('Given registeredProcessors non-empty, When executeRemaining is called, Then non-IncludeProcessor processors execute (kills L20 [])', async () => {
+    it('Given registeredProcessors non-empty, When executeRemaining is called, Then non-IncludeProcessor processors execute', async () => {
       // Mutant registeredProcessors=[]: manager gets no processors from getPostProcessors.
       // We add a TestProcessor via use() after getPostProcessors and verify executeRemaining
       // runs it — this confirms use() works AND that getPostProcessors returns a live manager.
@@ -146,7 +146,7 @@ describe('postProcessorManager', () => {
       })
     })
 
-    it('Given getPostProcessors, When use is called on returned manager, Then processor is executed (kills L90 BlockStatement {})', async () => {
+    it('Given getPostProcessors, When use is called on returned manager, Then processor is executed', async () => {
       // Arrange
       const sut = getPostProcessors(getContext({ config, metadata }))
       sut.use(
@@ -319,7 +319,7 @@ describe('postProcessorManager', () => {
       expect(result.warnings).toEqual([])
     })
 
-    it('Given no collectors at all, When collectAll, Then returns emptyResult (kills L73 EqualityOperator >= 0 and ConditionalExpression true)', async () => {
+    it('Given no collectors at all, When collectAll, Then returns emptyResult', async () => {
       // Arrange — manager with only a non-collector processor
       const localConfig = getConfig()
       const sut = new PostProcessorManager()
@@ -339,7 +339,7 @@ describe('postProcessorManager', () => {
       expect(result.warnings).toHaveLength(0)
     })
 
-    it('Given one collector with data and no collectors at all variant, When collectAll, Then mergeResults is called with the one result (kills L73 ConditionalExpression true boundary)', async () => {
+    it('Given one collector with data and no collectors at all variant, When collectAll, Then mergeResults is called with the one result', async () => {
       // Arrange
       const localConfig = getConfig()
       const sut = new PostProcessorManager()

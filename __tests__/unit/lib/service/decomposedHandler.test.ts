@@ -168,7 +168,7 @@ describe('DecomposedHandler', () => {
       expect(result.warnings).toHaveLength(0)
     })
 
-    it('Given addition, When collectAddition, Then the element own copy from the parent call survives alongside the parent meta copy (decomposedHandler L10)', async () => {
+    it('Given addition, When collectAddition, Then the element own copy from the parent call survives alongside the parent meta copy', async () => {
       // Arrange
       config.generateDelta = true
       const { changeType, element } = createElement(
@@ -204,7 +204,7 @@ describe('DecomposedHandler', () => {
       ).toBe(true)
     })
 
-    it('Given a recordType whose parentType has no suffix, When collectAddition runs, Then _collectParentCopies returns early without pushing a parent copy (decomposedHandler L21)', async () => {
+    it('Given a recordType whose parentType has no suffix, When collectAddition runs, Then _collectParentCopies returns early without pushing a parent copy', async () => {
       // Arrange — recordType without parentXmlName means getParentType()
       // resolves to undefined / no-suffix; the early-return arm fires.
       // Without this guard, _collectParentCopies would join a path with

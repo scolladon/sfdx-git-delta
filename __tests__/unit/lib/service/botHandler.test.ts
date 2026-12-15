@@ -88,7 +88,7 @@ describe('BotHandler', () => {
       expect(result.warnings).toHaveLength(0)
     })
 
-    it('Given bot version addition, When collect, Then the element own copy from the parent call survives alongside the Bot file copy (botHandler L21)', async () => {
+    it('Given bot version addition, When collect, Then the element own copy from the parent call survives alongside the Bot file copy', async () => {
       // Arrange
       const { changeType, element } = createElement(
         line,

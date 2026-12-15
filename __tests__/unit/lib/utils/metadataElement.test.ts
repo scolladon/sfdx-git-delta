@@ -565,7 +565,7 @@ describe('MetadataElement', () => {
 
   // --- Mutation-killing tests ---
 
-  describe('fromScan anchorIndex boundary (L74)', () => {
+  describe('fromScan anchorIndex boundary', () => {
     it('Given componentName at index 0, When fromScan, Then anchorIndex is 0 not parts.length-1', () => {
       // exactIndex = 0, which is >= 0 → anchorIndex = 0
       // Mutant "anchorIndex > 0" would make this fall through to parts.length-1
@@ -594,7 +594,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex boundaries (L83, L86, L87, L91)', () => {
+  describe('findComponentIndex boundaries', () => {
     it('Given componentName matches exactly at index 0, When fromScan, Then exact match takes priority', () => {
       // exactIndex = 0 >= 0 → returns immediately
       // Mutant "exactIndex > 0" would skip this and enter loop
@@ -689,7 +689,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('parentName getter boundaries (L104, L108)', () => {
+  describe('parentName getter boundaries', () => {
     it('Given dirIndex = 1, When parentName accessed, Then returns parts[0]', () => {
       // dirIndex >= 1 → return parts[dirIndex - 1] = parts[0]
       // Mutant "dirIndex > 1" would skip this and go to anchorIndex branch
@@ -720,7 +720,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('typeDirectoryPath getter (L123, L125)', () => {
+  describe('typeDirectoryPath getter', () => {
     it('Given dirIndex = 0, When typeDirectoryPath accessed, Then returns single segment', () => {
       // dirIndex = 0 >= 0 → slice(0, 0+1) = ['classes'] → 'classes'
       // Mutant "dirIndex > 0" would skip to fallback
@@ -730,7 +730,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('pathAfterType getter (L132)', () => {
+  describe('pathAfterType getter', () => {
     it('Given dirIndex = 0, When pathAfterType accessed, Then returns parts after index 0', () => {
       // dirIndex = 0 >= 0 → slice(0+1) = parts after 'classes'
       // Mutant "dirIndex > 0" would skip to fallback
@@ -776,7 +776,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex startsWith vs endsWith (L87) — anchor < parts.length-1', () => {
+  describe('findComponentIndex startsWith vs endsWith when the anchor is before the last segment', () => {
     it('Given componentName file at non-last position, When fromScan, Then startsWith match returns correct anchor index', () => {
       // path: 'MyClass.cls/sub' — parts = ['MyClass.cls', 'sub']
       // No exact match for 'MyClass'. Loop i=1: 'sub'.startsWith('MyClass.') = false.
@@ -811,7 +811,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('fromScan fallback anchorIndex arithmetic (L74 parts.length-1 vs +1)', () => {
+  describe('fromScan fallback anchorIndex arithmetic', () => {
     it('Given no componentName match, When fromScan, Then typeDirectoryPath uses parts.length-1 anchor correctly', () => {
       // path: 'a/b/file.txt' → parts = ['a','b','file.txt'], length=3
       // anchorIndex = -1 → fallback = parts.length-1 = 2
@@ -842,7 +842,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex returns -1 (L91 UnaryOperator +1)', () => {
+  describe('findComponentIndex returns -1', () => {
     it('Given no match in path, When fromScan, Then fallback to last segment (not index 1)', () => {
       // findComponentIndex returns -1. Mutant +1 changes return to +1.
       // With -1: anchorIndex = parts.length-1 = 3 → pathAfterType[0] = 'not-a-component.txt'
@@ -860,7 +860,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex exactIndex >= 0 (L83 ConditionalExpression true)', () => {
+  describe('findComponentIndex exactIndex >= 0', () => {
     it('Given exact match returns 0, When anchorIndex=0, Then pathAfterType contains all parts from index 0', () => {
       // exactIndex=0 >= 0 → returns 0 immediately. Mutant `true` always returns exactIndex.
       // But mutant `true` still returns exactIndex=0, so same result.

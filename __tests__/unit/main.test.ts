@@ -631,7 +631,7 @@ describe('external library inclusion', () => {
       expect(interpreterCtx?.trees).toBe(ioExecutorCtx?.trees)
     })
 
-    it('Given the diff stream emits lines, When sgd runs, Then the materialize-once branch buffers them for both the scope read and the handler pass (main L46)', async () => {
+    it('Given the diff stream emits lines, When sgd runs, Then the materialize-once branch buffers them for both the scope read and the handler pass', async () => {
       // Arrange — the materialize branch (`needsScopeFromDiff` true)
       // pushes each yielded line into a string[] so both
       // computeTreeIndexScope and lineProcessor.process can iterate

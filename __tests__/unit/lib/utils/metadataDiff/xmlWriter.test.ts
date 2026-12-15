@@ -422,7 +422,7 @@ describe('writeXmlDocument', () => {
     expect(out).toContain(`        <childB>y</childB>`)
   })
 
-  it('Given a payload whose only push exceeds FLUSH_THRESHOLD, When the writer finalises, Then the trailing flush sees an empty buffer (xmlWriter L195 sub 0)', async () => {
+  it('Given a payload whose only push exceeds FLUSH_THRESHOLD, When the writer finalises, Then the trailing flush sees an empty buffer', async () => {
     // Arrange — a single attribute > 8 KB. The empty-root frame produces
     // one push of `<Root attr="…"></Root>\n` whose length exceeds the
     // threshold, so push() flushes inline. After that the loop exits and
@@ -446,7 +446,7 @@ describe('writeXmlDocument', () => {
     expect(out).toContain('</Root>')
   })
 
-  it('Given an xmlHeader without the `?xml` key, When the writer runs, Then writeXmlDeclaration short-circuits (xmlWriter L209 sub 0)', async () => {
+  it('Given an xmlHeader without the `?xml` key, When the writer runs, Then writeXmlDeclaration short-circuits', async () => {
     // Arrange — an xmlHeader object that is truthy but missing the '?xml'
     // entry exercises the `if (!decl) return` arm. The writer must skip
     // declaration emission and proceed straight to the root.
@@ -467,7 +467,7 @@ describe('writeXmlDocument', () => {
     expect(out).toContain('<Root></Root>')
   })
 
-  it('Given a Writable that signals backpressure, When ChunkBuffer flushes, Then the writer awaits drain (xmlWriter L210)', async () => {
+  it('Given a Writable that signals backpressure, When ChunkBuffer flushes, Then the writer awaits drain', async () => {
     // Arrange — a PassThrough with a tiny highWaterMark plus a paused
     // reader forces `out.write(...)` to return false on the first flush.
     // We resume the reader after a tick so the producer awaits `drain`
