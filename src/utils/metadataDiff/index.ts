@@ -70,6 +70,16 @@ const commonEntries = (
   return first.filter(entry => others.every(keys => keys.has(entryKey(entry))))
 }
 
+// A union deletes what every to-side file lacks, among what the from side
+// may delete.
+const deletedEverywhere = (
+  outcomes: ReadonlyMap<string, DiffOutcome>,
+  deletable: ReadonlySet<string>
+): CompareEntry[] =>
+  commonEntries(
+    [...outcomes.values()].map(outcome => outcome.manifests.deleted)
+  ).filter(entry => deletable.has(entryKey(entry)))
+
 const withDeleted = (
   outcome: DiffOutcome,
   deleted: CompareEntry[]
@@ -177,9 +187,7 @@ export default class MetadataDiff {
       members,
       recorded
     )
-    const deleted = commonEntries(
-      [...outcomes.values()].map(outcome => outcome.manifests.deleted)
-    ).filter(entry => deletable.has(entryKey(entry)))
+    const deleted = deletedEverywhere(outcomes, deletable)
     const memberOutcomes = [...outcomes]
       .filter(([path]) => members.has(path))
       .map(([path, outcome]): [string, DiffOutcome] => [
