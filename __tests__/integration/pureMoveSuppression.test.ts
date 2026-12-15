@@ -513,14 +513,12 @@ describe('Given an unusable sfdx-project.json at the target revision', () => {
     )
   }, FIXTURE_HOOK_BUDGET_MS)
 
-  it('When a class moves inside one package directory, Then it is deployed and the skipped check is warned about', async () => {
+  it('When a class moves inside one package directory, Then it is neither deployed nor copied and nothing is warned about', async () => {
     // Act
     const result = await outcomeOf({ refs })
 
     // Assert
-    expectOutcome(result, { ...FOO_DEPLOYED, warnings: result.warnings })
-    expect(result.warnings).toEqual([
-      expect.stringContaining('Could not read the package directories'),
-    ])
+    expectOutcome(result, {})
+    expect(result.warnings).toEqual([])
   })
 })

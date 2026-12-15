@@ -20,6 +20,7 @@ import {
   LWC_JS_CHANGED,
   LWC_META,
   labels,
+  labelsXml,
   MOVED_ROOT,
   PROJECT_FILE,
   projectJson,
@@ -55,6 +56,7 @@ type Kit = Readonly<{
   name: string
   states: readonly State[]
   options?: PatternOptions
+  project?: FixtureFile
 }>
 
 const state = (name: string, ...files: FixtureFile[]): State => ({
@@ -69,6 +71,8 @@ const classAt = (root: string, body: string): FixtureFile[] => [
 ]
 
 const L1_CHANGED: LabelEntry = ['L1', 'uno']
+const BILLING_LABELS = 'billing/labels/CustomLabels.labels-meta.xml'
+const BILLING_WORKFLOW = 'billing/workflows/Account.workflow-meta.xml'
 
 const OBJECT = at(
   'objects/Account/Account.object-meta.xml',
@@ -297,6 +301,24 @@ const KITS: readonly Kit[] = [
       // No state holds one label in two files.
       state('a-l1+b-l2', labels('a', [L1]), labels('b', [L2])),
       state('a-l1-changed+b-l2', labels('a', [L1_CHANGED]), labels('b', [L2])),
+    ],
+  },
+  {
+    name: 'two-entries',
+    project: file(PROJECT_FILE, projectJson(['force-app', 'billing'])),
+    states: [
+      ABSENT,
+      state('a', labels('a', [L1, L2]), workflow(['R1', 'R2'])),
+      state(
+        'b',
+        file(BILLING_LABELS, labelsXml([L1, L2])),
+        file(BILLING_WORKFLOW, workflowXml(['R1', 'R2']))
+      ),
+      state(
+        'b-changed',
+        file(BILLING_LABELS, labelsXml([L1_CHANGED])),
+        file(BILLING_WORKFLOW, workflowXml(['R1'], ' changed'))
+      ),
     ],
   },
   {
@@ -563,13 +585,13 @@ const BY_DESIGN: readonly DesignRule[] = [
   {
     rule: 'an in-file container is packaged with an added or changed element and never retired on its own',
     law: 'reversal-kinds',
-    kits: IN_FILE_KITS,
+    kits: [...IN_FILE_KITS, 'two-entries'],
     matches: CONTAINER,
   },
   {
     rule: 'an in-file container is packaged with an added or changed element and never retired on its own',
     law: 'inventory',
-    kits: IN_FILE_KITS,
+    kits: [...IN_FILE_KITS, 'two-entries'],
     matches: CONTAINER,
   },
   {
@@ -751,7 +773,7 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
   beforeAll(async () => {
     const commits = new Map<string, string>()
     for (const { name, files } of kit.states) {
-      const tree = [PROJECT, ...BYSTANDER, ...files]
+      const tree = [kit.project ?? PROJECT, ...BYSTANDER, ...files]
       filesOf.set(
         name,
         tree.map(({ path }) => path)

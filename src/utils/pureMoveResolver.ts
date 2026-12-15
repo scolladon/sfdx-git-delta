@@ -33,7 +33,7 @@ import { Logger, lazy } from './LoggingService.js'
 import MetadataDiff, { type DiffOutcome } from './metadataDiff/index.js'
 import type { DeferredDeletion } from './repoGitDiff.js'
 import { type RevisionSide, type RevisionView } from './revisionSide.js'
-import { loadSfdxProject } from './sfdxProject.js'
+import { SfdxProject } from './sfdxProject.js'
 import {
   hasLabelsFileChange,
   loneLabelsTriggers,
@@ -49,7 +49,7 @@ export type MoveResolution = Readonly<{
   skipCause: string | undefined
 }>
 
-export type MovePorts = Pick<GitAdapter, 'getBlobIds' | 'getRootFileContent'>
+export type MovePorts = Pick<GitAdapter, 'getBlobIds'>
 
 export type UnionDiffPort = Pick<MetadataDiff, 'runUnion'>
 
@@ -182,12 +182,13 @@ export default class PureMoveResolver {
     return { from, to }
   }
 
+  // Every path of a side is one entry: a move is recognised whatever the
+  // package directories.
   private async loadSide(revision: string): Promise<RevisionSide> {
-    const [project, blobIds] = await Promise.all([
-      loadSfdxProject(this.git, revision),
-      this.git.getBlobIds(revision),
-    ])
-    return { project, blobIds }
+    return {
+      project: SfdxProject.ABSENT,
+      blobIds: await this.git.getBlobIds(revision),
+    }
   }
 
   private async probeAll(

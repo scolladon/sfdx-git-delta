@@ -19,6 +19,7 @@ import {
   labels,
   labelsAdd,
   labelsPath,
+  labelsXml,
   move,
   moveLabels,
   OTHER,
@@ -36,6 +37,11 @@ import {
 } from '../__utils__/pureMoveHarness'
 
 const PROJECT = file(PROJECT_FILE, projectJson(['force-app']))
+const TWO_ENTRIES = file(PROJECT_FILE, projectJson(['force-app', 'billing']))
+const BILLING_LABELS = 'billing/labels/CustomLabels.labels-meta.xml'
+const BILLING_OTHER_LABELS = 'billing/labels/Other.labels-meta.xml'
+const WORKFLOW_A = 'force-app/a/workflows/Account.workflow-meta.xml'
+const BILLING_WORKFLOW = 'billing/workflows/Account.workflow-meta.xml'
 const { build, outcomeOf, patternOverrides } =
   usePureMoveHarness('labels-union')
 
@@ -74,20 +80,79 @@ const labelsCases: readonly Case[] = [
   },
   {
     title: 'a labels file moved into another package directory',
-    base: [
-      file(PROJECT_FILE, projectJson(['force-app', 'billing'])),
-      labels('a', [L1, L2]),
-    ],
+    base: [TWO_ENTRIES, labels('a', [L1, L2])],
+    change: [move(labelsPath('a'), BILLING_LABELS)],
+    expected: {},
+  },
+  {
+    title:
+      'a labels file moved into another package directory with one label changed and one removed',
+    base: [TWO_ENTRIES, labels('a', [L1, L2])],
     change: [
-      move(labelsPath('a'), 'billing/labels/CustomLabels.labels-meta.xml'),
+      remove(labelsPath('a')),
+      add(BILLING_LABELS, labelsXml([L1_CHANGED])),
     ],
     expected: {
-      changes: ['add:CustomLabel:L1', 'add:CustomLabel:L2'],
-      pkg: labelMembers(['L1', 'L2']),
-      copied: ['billing/labels/CustomLabels.labels-meta.xml'],
-      elements: {
-        'billing/labels/CustomLabels.labels-meta.xml': asPairs([L1, L2]),
-      },
+      changes: ['delete:CustomLabel:L2', 'modify:CustomLabel:L1'],
+      pkg: labelMembers(['L1']),
+      destructive: labelMembers(['L2']),
+      copied: [BILLING_LABELS],
+      elements: { [BILLING_LABELS]: asPairs([L1_CHANGED]) },
+    },
+  },
+  {
+    title:
+      'a labels file moved into a package directory declared only at the destination revision',
+    base: [PROJECT, labels('a', [L1, L2])],
+    change: [
+      move(labelsPath('a'), BILLING_LABELS),
+      add(PROJECT_FILE, projectJson(['force-app', 'billing'])),
+    ],
+    expected: {},
+  },
+  {
+    title:
+      'a labels file moved into a package directory already holding an unrelated labels file',
+    base: [
+      TWO_ENTRIES,
+      labels('a', [L1, L2]),
+      file(BILLING_OTHER_LABELS, labelsXml([B1])),
+    ],
+    change: [move(labelsPath('a'), BILLING_LABELS)],
+    expected: {},
+  },
+  {
+    title:
+      'a labels file moved into another package directory out of a directory only the destructive ignore file covers',
+    base: [TWO_ENTRIES, labels('a', [L1, L2])],
+    change: [move(labelsPath('a'), BILLING_LABELS)],
+    ignoreDestructive: ['force-app/'],
+    expected: {},
+  },
+  {
+    title: 'a workflow moved into another package directory',
+    base: [TWO_ENTRIES, file(WORKFLOW_A, workflowXml(['R1', 'R2']))],
+    change: [move(WORKFLOW_A, BILLING_WORKFLOW)],
+    expected: {},
+  },
+  {
+    title:
+      'a workflow moved into another package directory with one element removed and another changed',
+    base: [TWO_ENTRIES, file(WORKFLOW_A, workflowXml(['R1', 'R2']))],
+    change: [
+      remove(WORKFLOW_A),
+      add(BILLING_WORKFLOW, workflowXml(['R1'], ' changed')),
+    ],
+    expected: {
+      changes: [
+        'delete:WorkflowAlert:Account.R2',
+        'modify:Workflow:Account',
+        'modify:WorkflowAlert:Account.R1',
+      ],
+      pkg: ['Workflow:Account', 'WorkflowAlert:Account.R1'],
+      destructive: ['WorkflowAlert:Account.R2'],
+      copied: [BILLING_WORKFLOW],
+      elements: { [BILLING_WORKFLOW]: ['R1=R1 changed'] },
     },
   },
   {

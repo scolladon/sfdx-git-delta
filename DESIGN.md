@@ -146,14 +146,13 @@ A group (cancelled deletions plus additions sharing a key) is a pure move when a
 - every file resolves to the same type and member (one handler probe per group);
 - the deleted and added files map one to one by path relative to each side's common directory, with identical blob ids (`GitAdapter.getBlobIds` at each revision);
 - the component is complete: the files moved are exactly the files of the component listed at `from` and at `to` (component indexes built once per revision);
-- the component is in one `sfdx-project.json` package directory, each side resolved against its own revision's project (`loadSfdxProject`; no project at both revisions means one entry);
 - the source is visible to the global ignore (`--ignore-file`): a source under it is not a move; a source only `--ignore-destructive-file` covers is (`isKept` in `src/utils/componentMove.ts`). A destination under the destructive-only ignore is still suppressed; a destination under the global ignore was already held in Stage 3 and emits nothing.
 
-An unusable `sfdx-project.json` or file list throws inside the resolver; `resolve` catches it, logs it at debug level and returns the lines unchanged with `skipCause` set to the error message, which `main.ts` turns into `warning.PureMoveCheckSkipped`, naming that cause. Suppression is then off for the whole run.
+An unusable file list throws inside the resolver; `resolve` catches it, logs it at debug level and returns the lines unchanged with `skipCause` set to the error message, which `main.ts` turns into `warning.PureMoveCheckSkipped`, naming that cause. Suppression is then off for the whole run.
 
 ### Union entries
 
-In-file containers cannot be judged by blobs: a labels file can change while its labels only moved. The resolver collects a *union* per package directory for those groups:
+In-file containers cannot be judged by blobs: a labels file can change while its labels only moved. The resolver collects a *union* per component for those groups:
 
 | Symbol | Meaning |
 | ------ | ------- |
@@ -161,7 +160,7 @@ In-file containers cannot be judged by blobs: a labels file can change while its
 | `F_del` | from-side files whose elements may be deleted: kept by both ignore files |
 | `S` | to-side files of the union in the entry, whatever the ignore files (a file under the global ignore shields its elements from deletion but emits nothing) |
 
-SDR exposes one `CustomLabels` component per package directory, whatever the file names, so for non-decomposed `CustomLabel` the union spans all the labels files of the entry; a union opens on a moved labels file, and on a labels file added or deleted alone (`loneLabelsTriggers`, `src/utils/unionTriggers.ts`), which makes `PureMoveResolver.resolve` run even with no cancelled deletion; for other in-file types it is the file itself. `MetadataDiff.runUnion` diffs the elements of the to-side files against the union of the from-side files: only changed or added elements reach `package.xml`, elements gone from every to-side file reach `destructiveChanges.xml`, and an element merely moved between files of the entry is neither. Moves across entries are not unions: every element deploys. The `--ignore-file` and `--ignore-destructive-file` patterns split the union bases (a file under the global ignore is out of the comparison; the destructive-only ignore filters deletions only), and a labels file whose package directory differs between the revisions is left out. The outcomes are keyed by file path and placed in `RunContext.unions`.
+SDR exposes one `CustomLabels` component, whatever the file names or package directories, so for non-decomposed `CustomLabel` the union spans all the labels files of the repository; a union opens on a moved labels file, and on a labels file added or deleted alone (`loneLabelsTriggers`, `src/utils/unionTriggers.ts`), which makes `PureMoveResolver.resolve` run even with no cancelled deletion; for other in-file types it is the file itself. `MetadataDiff.runUnion` diffs the elements of the to-side files against the union of the from-side files: only changed or added elements reach `package.xml`, elements gone from every to-side file reach `destructiveChanges.xml`, and an element merely moved between files of the entry is neither. The `--ignore-file` and `--ignore-destructive-file` patterns split the union bases (a file under the global ignore is out of the comparison; the destructive-only ignore filters deletions only). The outcomes are keyed by file path and placed in `RunContext.unions`.
 
 ---
 
@@ -288,7 +287,7 @@ Handles `CustomLabel` which can exist in two formats:
 - **Monolithic**: single `CustomLabels.labels-meta.xml` — uses InFile XML diff behavior
 - **Decomposed**: individual `.label-meta.xml` files — uses StandardHandler behavior directly
 
-Detects the format by file extension and routes accordingly. In the monolithic format a labels file covered by a union reads the precomputed outcome of the whole package directory instead of diffing alone, so labels moved between files are not redeployed.
+Detects the format by file extension and routes accordingly. In the monolithic format a labels file covered by a union reads the precomputed outcome of the whole union instead of diffing alone, so labels moved between files are not redeployed.
 
 #### InFolderHandler
 
@@ -503,9 +502,8 @@ Rename detection uses tsgit's `detectRenames` diff option, **gated on `config.ch
 
 Package.xml remains byte-identical to the pre-feature output because `InFileHandler` still routes both `added` and `modified` sub-elements to `ManifestTarget.Package`; the ChangeSet merely tags them differently.
 
-Three cases keep the answer of the diff line, because no presence fact of the other revision is available to the handler:
+Two cases keep the answer of the diff line, because no presence fact of the other revision is available to the handler:
 
-- the elements of an in-file file (labels, workflow…) moved to another package directory are reported `add`: such a move is not a union, and the new file is compared with nothing;
 - members named by `--include-file` are reported `add`; a member named by `--include-destructive-file` is reported `delete` unless the diff adds or changes it, which keeps the diff's kind (`ChangeSet.kindOf`): the include passes compare against the empty tree and run with `relocated` reset;
 
 ---

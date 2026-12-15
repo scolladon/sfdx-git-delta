@@ -40,9 +40,6 @@ const OLD_META = `${OLD_DIR}/Foo.cls-meta.xml`
 const NEW_CLS = `${NEW_DIR}/Foo.cls`
 const NEW_META = `${NEW_DIR}/Foo.cls-meta.xml`
 const UNRELATED = 'A\tforce-app/main/default/classes/Other.cls'
-const PROJECT = JSON.stringify({
-  packageDirectories: [{ path: 'force-app' }],
-})
 
 const blobs = (entries: Record<string, string>): Map<string, ObjectId> =>
   new Map(
@@ -111,7 +108,6 @@ describe('PureMoveResolver', () => {
   let metadata: MetadataRepository
   let ports: MovePorts
   let getBlobIds: Mock<MovePorts['getBlobIds']>
-  let getRootFileContent: Mock<MovePorts['getRootFileContent']>
   let runUnion: Mock<(spec: UnionDiffInput) => Promise<UnionOutcomes>>
 
   const deletion = (path: string): DeferredDeletion => {
@@ -119,11 +115,10 @@ describe('PureMoveResolver', () => {
     return { line, name: comparisonName(metadata, line) }
   }
 
-  const arrange = (layout: Layout = sameBlobs, rootFile = PROJECT) => {
+  const arrange = (layout: Layout = sameBlobs) => {
     getBlobIds.mockImplementation(async (rev: string) =>
       rev === FROM ? blobs(layout.from) : blobs(layout.to)
     )
-    getRootFileContent.mockResolvedValue(rootFile)
     mockGetTypeHandler.mockImplementation(async () => handlerAnswering('Foo'))
   }
 
@@ -148,8 +143,7 @@ describe('PureMoveResolver', () => {
   beforeEach(async () => {
     metadata = await getDefinition({})
     getBlobIds = vi.fn<MovePorts['getBlobIds']>()
-    getRootFileContent = vi.fn<MovePorts['getRootFileContent']>()
-    ports = { getBlobIds, getRootFileContent }
+    ports = { getBlobIds }
     runUnion = vi.fn().mockResolvedValue(new Map())
     mockGetTypeHandler.mockReset()
     mockKeep.mockReset().mockReturnValue(true)
@@ -171,7 +165,6 @@ describe('PureMoveResolver', () => {
         skipCause: undefined,
       })
       expect(getBlobIds).not.toHaveBeenCalled()
-      expect(getRootFileContent).not.toHaveBeenCalled()
     })
   })
 
@@ -290,17 +283,10 @@ describe('PureMoveResolver', () => {
     })
   })
 
-  describe('Given a move across two package directories', () => {
-    const crossEntryProject = JSON.stringify({
-      packageDirectories: [
-        { path: 'force-app/main' },
-        { path: 'force-app/other' },
-      ],
-    })
-
+  describe('Given a move whose handler compares elements', () => {
     it('When the handler compares elements, Then every line of the group is probed', async () => {
       // Arrange
-      arrange(sameBlobs, crossEntryProject)
+      arrange(sameBlobs)
       mockGetTypeHandler.mockImplementation(async () =>
         handlerAnswering('Foo', true)
       )
@@ -316,54 +302,21 @@ describe('PureMoveResolver', () => {
   })
 
   describe('Given the revision view cannot load', () => {
-    const parseCause = (() => {
-      try {
-        JSON.parse('{nope')
-      } catch (error) {
-        return (error as Error).message
-      }
-      return ''
-    })()
+    it('When getBlobIds rejects, Then lines are unchanged and skipCause names the cause', async () => {
+      // Arrange
+      getBlobIds.mockRejectedValue(new Error('git exploded'))
+      const sut = newSut()
 
-    it.each<[string, () => void, string]>([
-      [
-        'getBlobIds rejects',
-        () => getBlobIds.mockRejectedValue(new Error('git exploded')),
-        'git exploded',
-      ],
-      [
-        'sfdx-project.json is not JSON',
-        () => getRootFileContent.mockResolvedValue('{nope'),
-        `Invalid sfdx-project.json: ${parseCause}`,
-      ],
-      [
-        'sfdx-project.json cannot be read',
-        () =>
-          getRootFileContent.mockRejectedValue(
-            new Error(
-              'git operation failed: DELTA_CHAIN_TOO_DEEP: delta chain too deep: 51'
-            )
-          ),
-        'Cannot read sfdx-project.json: git operation failed: DELTA_CHAIN_TOO_DEEP: delta chain too deep: 51',
-      ],
-    ])(
-      'When %s, Then lines are unchanged and skipCause names the cause',
-      async (_title, setup, cause) => {
-        // Arrange
-        setup()
-        const sut = newSut()
+      // Act
+      const result = await sut.resolve(lines, cancelled())
 
-        // Act
-        const result = await sut.resolve(lines, cancelled())
-
-        // Assert
-        expect(result).toEqual({
-          lines,
-          unions: NO_UNIONS,
-          skipCause: cause,
-        })
-      }
-    )
+      // Assert
+      expect(result).toEqual({
+        lines,
+        unions: NO_UNIONS,
+        skipCause: 'git exploded',
+      })
+    })
   })
 
   describe('Given the handler lookup rejects for one group', () => {
@@ -729,8 +682,8 @@ describe('PureMoveResolver', () => {
       hasPackageContent: false,
     } satisfies DiffOutcome
 
-    const arrangeLabels = (layout: Layout, rootFile = PROJECT) => {
-      arrange(layout, rootFile)
+    const arrangeLabels = (layout: Layout) => {
+      arrange(layout)
       mockGetTypeHandler.mockImplementation(async (line: string) =>
         line.includes('/classes/')
           ? handlerAnswering('Bar')
@@ -810,22 +763,14 @@ describe('PureMoveResolver', () => {
       expect(runUnion).not.toHaveBeenCalled()
     })
 
-    it('When the deletion and the addition sit in different entries, Then no spec is built and the other pure group is still dropped', async () => {
+    it('When the deletion and the addition sit in different package directories, Then one spec covers both and the other pure group is still dropped', async () => {
       // Arrange
       const barOld = 'force-app/a/main/classes/Bar.cls'
       const barNew = 'force-app/a/second/classes/Bar.cls'
-      arrangeLabels(
-        {
-          from: { ...labelsMove.from, [barOld]: 'c2' },
-          to: { ...labelsMove.to, [barNew]: 'c2' },
-        },
-        JSON.stringify({
-          packageDirectories: [
-            { path: 'force-app/a' },
-            { path: 'force-app/x' },
-          ],
-        })
-      )
+      arrangeLabels({
+        from: { ...labelsMove.from, [barOld]: 'c2' },
+        to: { ...labelsMove.to, [barNew]: 'c2' },
+      })
       const sut = newSut()
 
       // Act
@@ -835,12 +780,12 @@ describe('PureMoveResolver', () => {
       )
 
       // Assert
-      expect(runUnion).not.toHaveBeenCalled()
+      expect(runUnion).toHaveBeenCalledTimes(1)
       expect(result.lines).toEqual([`A\t${LABELS_NEW}`])
       expect(result.skipCause).toBeUndefined()
     })
 
-    it('When one move is inside an entry and another outside every entry, Then two distinct specs are built', async () => {
+    it('When one move is inside a package directory and another outside every one, Then one spec is built', async () => {
       // Arrange
       arrangeLabels({
         from: { ...labelsMove.from, [OUTSIDE_OLD]: 'b1' },
@@ -855,13 +800,11 @@ describe('PureMoveResolver', () => {
       )
 
       // Assert
-      expect(runUnion).toHaveBeenCalledTimes(2)
-      const specs = runUnion.mock.calls.map(([spec]) => spec)
-      expect(specs).toContainEqual(
-        expect.objectContaining({ shieldPaths: [LABELS_NEW] })
-      )
-      expect(specs).toContainEqual(
-        expect.objectContaining({ shieldPaths: [OUTSIDE_NEW] })
+      expect(runUnion).toHaveBeenCalledTimes(1)
+      expect(runUnion.mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({
+          shieldPaths: expect.arrayContaining([LABELS_NEW, OUTSIDE_NEW]),
+        })
       )
     })
 
