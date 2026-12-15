@@ -7,6 +7,7 @@ import {
   createParentDiffMemo,
   type ParentDiffs,
 } from '../utils/metadataDiff/parentDiffMemo.js'
+import type { RunPatterns } from '../utils/runPatterns.js'
 import type { Config } from './config.js'
 
 export type UnionOutcomes = ReadonlyMap<string, DiffOutcome>
@@ -21,6 +22,7 @@ export type RunContext = Readonly<{
   config: Config
   metadata: MetadataRepository
   trees: TreeReader
+  patterns: RunPatterns
   unions: UnionOutcomes
   // Comparison names of the deletions cancelled against an addition: the
   // components that moved.

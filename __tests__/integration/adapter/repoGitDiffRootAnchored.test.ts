@@ -8,6 +8,7 @@ import { MetadataRepository } from '../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../src/metadata/metadataManager'
 import type { Config } from '../../../src/types/config'
 import RepoGitDiff from '../../../src/utils/repoGitDiff'
+import { loadRunPatterns } from '../../../src/utils/runPatterns'
 import {
   buildRootAnchoredFixtureRepo,
   FIXTURE_HOOK_BUDGET_MS,
@@ -40,6 +41,13 @@ const makeConfig = (to: string, from: string): Config => ({
   generateDelta: false,
 })
 
+const diffOf = async (config: Config): Promise<RepoGitDiff> =>
+  new RepoGitDiff(
+    config,
+    globalMetadata,
+    (await loadRunPatterns(config)).ignore
+  )
+
 const collect = async (
   lines: AsyncIterable<string>
 ): Promise<readonly string[]> => {
@@ -66,7 +74,7 @@ describe('Given a fixture repo whose package directory is the repository root', 
   it('When every component is deleted, Then the bundle files are reported alongside the class', async () => {
     // Arrange
     const config = makeConfig(refs.deleted, refs.root)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -86,7 +94,7 @@ describe('Given a fixture repo whose package directory is the repository root', 
   it('When a plain type moves out of the repository root, Then its deletion cancels against the move', async () => {
     // Arrange
     const config = makeConfig(refs.moved, refs.root)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())

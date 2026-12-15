@@ -19,6 +19,7 @@ import { parseSourceDirs } from './utils/pathspec.js'
 import PureMoveResolver from './utils/pureMoveResolver.js'
 import RenameResolver from './utils/renameResolver.js'
 import RepoGitDiff from './utils/repoGitDiff.js'
+import { loadRunPatterns } from './utils/runPatterns.js'
 import { computeTreeIndexScope } from './utils/treeIndexScope.js'
 import { buildRunTreeReader } from './utils/treeReaderBuilder.js'
 
@@ -73,7 +74,8 @@ export default async (configInput: ConfigInput): Promise<Work> => {
     ).validateConfig()
 
     const metadata: MetadataRepository = await getDefinition(config)
-    const repoGitDiffHelper = new RepoGitDiff(config, metadata)
+    const patterns = await loadRunPatterns(config)
+    const repoGitDiffHelper = new RepoGitDiff(config, metadata, patterns.ignore)
 
     // The stream is always materialised: the tree-index scope and the move
     // pairing both need every line, and the cancelled deletions the pairing
@@ -104,6 +106,7 @@ export default async (configInput: ConfigInput): Promise<Work> => {
       config,
       metadata,
       trees,
+      patterns,
       unions: NO_UNIONS,
       relocated: repoGitDiffHelper.getRelocatedNames(),
       parentDiffs: createParentDiffMemo(),

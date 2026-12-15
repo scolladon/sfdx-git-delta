@@ -9,8 +9,9 @@ import {
 import type { MetadataRepository } from '../../lib/metadata/MetadataRepository.js'
 import { getDefinition } from '../../lib/metadata/metadataManager.js'
 import type { Config } from '../../lib/types/config.js'
-import { IgnoreHelper } from '../../lib/utils/ignoreHelper.js'
+import type { IgnoreHelper } from '../../lib/utils/ignoreHelper.js'
 import RepoGitDiff from '../../lib/utils/repoGitDiff.js'
+import { loadRunPatterns } from '../../lib/utils/runPatterns.js'
 import { ROUND_COUNTER_PAD } from './fixtures/generateFixtures.ts'
 import { buildPath, SHAPES } from './fixtures/registryShapes.ts'
 import { perfBench } from './harness/perfBench.ts'
@@ -37,9 +38,10 @@ class StreamedDiffProbe extends RepoGitDiff {
   constructor(
     config: Config,
     metadata: MetadataRepository,
+    ignoreHelper: IgnoreHelper,
     lines: readonly string[]
   ) {
-    super(config, metadata)
+    super(config, metadata, ignoreHelper)
     this.gitAdapter = {
       async *streamDiffLines() {
         yield* lines
@@ -161,13 +163,18 @@ describe('repo-git-diff-get-lines', () => {
         // A brand-new registry and ignore matcher per sample keep their path
         // caches cold, as for a fresh sgd() invocation; a matcher kept across
         // samples memoises every path it has seen and slows each later
-        // sample down. The registry is built here, outside the timed window;
-        // getLines builds the matcher itself.
+        // sample down. Both are built here, outside the timed window, as main
+        // builds them before the diff.
         beforeEach: async () => {
-          IgnoreHelper.resetIgnoreInstance()
           const metadata = await getDefinition({})
+          const { ignore } = await loadRunPatterns({})
           const stream = nextStream()
-          probe = new StreamedDiffProbe(baseConfig, metadata, stream.lines)
+          probe = new StreamedDiffProbe(
+            baseConfig,
+            metadata,
+            ignore,
+            stream.lines
+          )
           expectedYield = stream.expectedYield
         },
         // A stream the registry rejected would drain in no time and report

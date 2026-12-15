@@ -8,6 +8,7 @@ import { MetadataRepository } from '../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../src/metadata/metadataManager'
 import type { Config } from '../../../src/types/config'
 import RepoGitDiff from '../../../src/utils/repoGitDiff'
+import { loadRunPatterns } from '../../../src/utils/runPatterns'
 import {
   buildFixtureRepo,
   FIXTURE_HOOK_BUDGET_MS,
@@ -45,6 +46,13 @@ const makeConfig = (source: Config['source']): Config => ({
   ignoreWhitespace: false,
   generateDelta: false,
 })
+
+const diffOf = async (config: Config): Promise<RepoGitDiff> =>
+  new RepoGitDiff(
+    config,
+    globalMetadata,
+    (await loadRunPatterns(config)).ignore
+  )
 
 const drain = async (sut: RepoGitDiff): Promise<void> => {
   for await (const _line of sut.getLines()) {
@@ -84,7 +92,7 @@ describe('Given a real RepoGitDiff wired to a real GitAdapter against a fixture 
       // Arrange — 'src' matches src/index.txt, src/lib/FixtureClass.cls,
       // src/lib/util.txt and src/lib/added.txt in the diffFrom..diffTo range.
       const config = makeConfig(sourceDirs('src'))
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = await diffOf(config)
 
       // Act
       await drain(sut)
@@ -100,7 +108,7 @@ describe('Given a real RepoGitDiff wired to a real GitAdapter against a fixture 
       // Arrange — the fixture repo has real changes between diffFrom and
       // diffTo, but none of them live under 'does-not-exist'.
       const config = makeConfig(sourceDirs('does-not-exist'))
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = await diffOf(config)
 
       // Act
       await drain(sut)

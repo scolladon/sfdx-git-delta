@@ -82,11 +82,6 @@ const collect = async (source: AsyncIterable<string>): Promise<string[]> => {
 }
 
 const mockKeep = vi.fn()
-vi.mock('../../../../src/utils/ignoreHelper', () => ({
-  buildIgnoreHelper: vi.fn(() => ({
-    keep: mockKeep,
-  })),
-}))
 mockKeep.mockReturnValue(true)
 
 const TAB = '\t'
@@ -102,6 +97,8 @@ const rejectsIgnoredDir = (line: string): boolean =>
 describe('Given a RepoGitDiff', () => {
   let globalMetadata: MetadataRepository
   let config: Config
+  const diffOver = (metadata: MetadataRepository): RepoGitDiff =>
+    new RepoGitDiff(config, metadata, { keep: mockKeep })
   beforeAll(async () => {
     globalMetadata = await getDefinition({})
   })
@@ -127,7 +124,7 @@ describe('Given a RepoGitDiff', () => {
     // Arrange
     mockGetDiffLines.mockReturnValue([])
     config.ignoreWhitespace = true
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -144,7 +141,7 @@ describe('Given a RepoGitDiff', () => {
   it('Given empty diff without ignoreWhitespace, When getLines, Then returns empty', async () => {
     // Arrange
     mockGetDiffLines.mockReturnValue([])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -158,7 +155,7 @@ describe('Given a RepoGitDiff', () => {
     const filePath =
       'force-app/main/default/objects/Account/fields/awesome.field-meta.xml'
     mockGetDiffLines.mockReturnValue([`${DELETION}${TAB}${filePath}`])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -172,7 +169,7 @@ describe('Given a RepoGitDiff', () => {
     const filePath =
       'force-app/main/default/objects/Account/fields/awesome.field-meta.xml'
     mockGetDiffLines.mockReturnValue([`${ADDITION}${TAB}${filePath}`])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -186,7 +183,7 @@ describe('Given a RepoGitDiff', () => {
     const filePath =
       'force-app/main/default/objects/Account/fields/awesome.field-meta.xml'
     mockGetDiffLines.mockReturnValue([`M${TAB}${filePath}`])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -202,7 +199,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/account/domain/classes/Account.cls`,
     ]
     mockGetDiffLines.mockReturnValue(lines)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -218,7 +215,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/main/default/objects/Account/fields/Test__c.field-meta.xml`,
     ]
     mockGetDiffLines.mockReturnValue(lines)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -234,7 +231,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/main/default/classes/RenamedAccount.cls`,
     ]
     mockGetDiffLines.mockReturnValue(lines)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -253,7 +250,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/main/default/objects/Opportunity/fields/CustomField__c.field-meta.xml`,
     ]
     mockGetDiffLines.mockReturnValue(lines)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -274,7 +271,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/main/default/reports/Archive/Quarterly.report-meta.xml`,
     ]
     mockGetDiffLines.mockReturnValue(lines)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -293,7 +290,7 @@ describe('Given a RepoGitDiff', () => {
       `${DELETION}${TAB}force-app/main/default/lwc/foo/helper.js`,
       additionLine,
     ])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -309,7 +306,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/main/default/classes/Contact.cls`,
     ]
     mockGetDiffLines.mockReturnValue(lines)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -328,7 +325,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}${addPath}`,
       `${DELETION}${TAB}${delPath}`,
     ])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     const result = await collect(sut.getLines())
 
@@ -345,7 +342,7 @@ describe('Given a RepoGitDiff', () => {
     mockGetDiffLines.mockImplementation(() => {
       throw new Error('test')
     })
-    const sut = new RepoGitDiff(config, null as unknown as MetadataRepository)
+    const sut = diffOver(null as unknown as MetadataRepository)
 
     // Act & Assert
     await expect(collect(sut.getLines())).rejects.toThrow()
@@ -358,7 +355,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/main/default/classes/Account.cls`,
       '',
     ])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const work = await collect(sut.getLines())
@@ -374,7 +371,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}README.md`,
       metadataLine,
     ])
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const result = await collect(sut.getLines())
@@ -391,7 +388,7 @@ describe('Given a RepoGitDiff', () => {
       `${ADDITION}${TAB}force-app/account/domain/classes/Account.cls`,
     ]
     mockGetDiffLines.mockReturnValue(output)
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = diffOver(globalMetadata)
 
     // Act
     const work = await collect(sut.getLines())
@@ -406,7 +403,7 @@ describe('Given a RepoGitDiff', () => {
   describe('_extractComparisonName', () => {
     let sut: RepoGitDiff
     beforeEach(() => {
-      sut = new RepoGitDiff(config, globalMetadata)
+      sut = diffOver(globalMetadata)
     })
     describe('when called with normal type', () => {
       it('returns the file name with its type directory', () => {
@@ -455,7 +452,7 @@ describe('Given a RepoGitDiff', () => {
   describe('rename detection (git -M)', () => {
     it('Given a freshly constructed RepoGitDiff, When getRenamePairs is read before getLines is called, Then it returns an empty array (field initialiser)', () => {
       // Arrange
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act & Assert
       expect(sut.getRenamePairs()).toEqual([])
@@ -463,7 +460,7 @@ describe('Given a RepoGitDiff', () => {
 
     it('Given a freshly constructed RepoGitDiff, When getCancelledDeletions is read before getLines is called, Then it returns an empty array', () => {
       // Arrange
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act & Assert
       expect(sut.getCancelledDeletions()).toEqual([])
@@ -471,7 +468,7 @@ describe('Given a RepoGitDiff', () => {
 
     it('Given a freshly constructed RepoGitDiff, When getRelocatedNames is read before getLines is called, Then it is empty', () => {
       // Arrange
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act & Assert
       expect(sut.getRelocatedNames().size).toBe(0)
@@ -482,7 +479,7 @@ describe('Given a RepoGitDiff', () => {
       mockGetDiffLines.mockReturnValue([
         `R095${TAB}force-app/main/default/classes/OldName.cls${TAB}force-app/main/default/classes/NewName.cls`,
       ])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const lines = await collect(sut.getLines())
@@ -507,7 +504,7 @@ describe('Given a RepoGitDiff', () => {
       mockGetDiffLines.mockReturnValue([
         `${ADDITION}${TAB}force-app/main/default/classes/New.cls`,
       ])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -519,7 +516,7 @@ describe('Given a RepoGitDiff', () => {
     it('Given a malformed R-line with fewer than 3 tab-separated parts, When getLines, Then the line is passed through unchanged and no rename pair is recorded', async () => {
       // Arrange
       mockGetDiffLines.mockReturnValue([`R095${TAB}only-one-path.cls`])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -532,7 +529,7 @@ describe('Given a RepoGitDiff', () => {
       // Arrange
       const line = `${ADDITION}${TAB}force-app/main/default/classes/A.cls${TAB}force-app/main/default/classes/B.cls`
       mockGetDiffLines.mockReturnValue([line])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -547,7 +544,7 @@ describe('Given a RepoGitDiff', () => {
       // The `this.renamePairs = []` assignment in _resetRunState must reset
       // the field; if mutated to a non-reset the pairs from the
       // first call would leak into the second.
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
       mockGetDiffLines.mockReturnValueOnce([
         `R095${TAB}force-app/main/default/classes/OldName.cls${TAB}force-app/main/default/classes/NewName.cls`,
       ])
@@ -570,7 +567,7 @@ describe('Given a RepoGitDiff', () => {
       // Arrange
       config.source = sourceDirs('force-app')
       mockGetUnmatchedSourceScopes.mockReturnValue(['force-app'])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = sut.getUnmatchedSourceScopes()
@@ -588,7 +585,7 @@ describe('Given a RepoGitDiff', () => {
 
     it('Given no diff was read yet, When getUnmatchedSourceScopes is called, Then GitAdapter receives a zeroed verdict', () => {
       // Arrange
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       sut.getUnmatchedSourceScopes()
@@ -609,7 +606,7 @@ describe('Given a RepoGitDiff', () => {
       config.changesManifest = 'm.json'
       config.ignoreWhitespace = true
       mockGetDiffLines.mockReturnValue([])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -632,7 +629,7 @@ describe('Given a RepoGitDiff', () => {
       config.source = sourceDirs('force-app')
       config.changesManifest = ''
       mockGetDiffLines.mockReturnValue([])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -651,7 +648,7 @@ describe('Given a RepoGitDiff', () => {
       // un-reset, so a second, empty drain would silently inherit the
       // first drain's non-zero linesYielded and getUnmatchedSourceScopes
       // would misreport it as matched.
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
       mockGetDiffLines.mockReturnValueOnce([
         `${ADDITION}${TAB}force-app/main/default/classes/Account.cls`,
       ])
@@ -692,7 +689,7 @@ describe('Given a RepoGitDiff', () => {
     it('When a deletion shares its key with a kept addition, Then getCancelledDeletions returns it with its line and key, and it is not yielded', async () => {
       // Arrange
       mockGetDiffLines.mockReturnValue([DELETED_CLASS, ADDED_CLASS])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -718,7 +715,7 @@ describe('Given a RepoGitDiff', () => {
         `${ADDITION}${TAB}${IGNORED_DIR}/${CLASS}`,
       ])
       mockBuildTreeIndex.mockResolvedValue(indexOf(`${IGNORED_DIR}/${CLASS}`))
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -731,7 +728,7 @@ describe('Given a RepoGitDiff', () => {
     it('When a deletion has no same-key addition, Then it is yielded and not captured', async () => {
       // Arrange
       mockGetDiffLines.mockReturnValue([DELETED_CLASS])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -743,7 +740,7 @@ describe('Given a RepoGitDiff', () => {
 
     it('When getLines runs twice, Then the second run starts from an empty list', async () => {
       // Arrange
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
       mockGetDiffLines.mockReturnValueOnce([DELETED_CLASS, ADDED_CLASS])
       await collect(sut.getLines())
       mockGetDiffLines.mockReturnValueOnce([ADDED_CLASS])
@@ -775,7 +772,7 @@ describe('Given a RepoGitDiff', () => {
         (line: string) => !(line.startsWith(DELETION) && underSourceDir(line))
       )
       mockGetDiffLines.mockReturnValue([DELETED_CLASS, ADDED_CLASS])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -794,7 +791,7 @@ describe('Given a RepoGitDiff', () => {
       // Arrange
       mockKeep.mockImplementation((line: string) => !underSourceDir(line))
       mockGetDiffLines.mockReturnValue([DELETED_CLASS, ADDED_CLASS])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -811,7 +808,7 @@ describe('Given a RepoGitDiff', () => {
       // Arrange
       mockKeep.mockImplementation((line: string) => !underSourceDir(line))
       mockGetDiffLines.mockReturnValue([DELETED_CLASS])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -826,7 +823,7 @@ describe('Given a RepoGitDiff', () => {
       // Arrange
       mockKeep.mockImplementation((line: string) => !underSourceDir(line))
       mockGetDiffLines.mockReturnValue([MODIFIED_CLASS, ADDED_CLASS])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -838,7 +835,7 @@ describe('Given a RepoGitDiff', () => {
     it('When getLines runs twice and the second diff relocates nothing, Then no name stays relocated', async () => {
       // Arrange
       mockKeep.mockImplementation((line: string) => !underSourceDir(line))
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
       mockGetDiffLines.mockReturnValueOnce([DELETED_CLASS, ADDED_CLASS])
       await collect(sut.getLines())
       mockGetDiffLines.mockReturnValueOnce([ADDED_CLASS])
@@ -876,7 +873,7 @@ describe('Given a RepoGitDiff', () => {
           'README.md'
         )
       )
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -902,7 +899,7 @@ describe('Given a RepoGitDiff', () => {
           `${SOURCE_DIR}/classes/Other.cls`
         )
       )
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -929,7 +926,7 @@ describe('Given a RepoGitDiff', () => {
         mockBuildTreeIndex.mockResolvedValue(
           indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
         )
-        const sut = new RepoGitDiff(config, globalMetadata)
+        const sut = diffOver(globalMetadata)
 
         // Act
         const result = await collect(sut.getLines())
@@ -953,7 +950,7 @@ describe('Given a RepoGitDiff', () => {
           mockBuildTreeIndex.mockResolvedValue(
             indexOf(`${IGNORED_DIR}/${added}`)
           )
-          const sut = new RepoGitDiff(config, globalMetadata)
+          const sut = diffOver(globalMetadata)
 
           // Act
           const result = await collect(sut.getLines())
@@ -973,7 +970,7 @@ describe('Given a RepoGitDiff', () => {
         mockBuildTreeIndex.mockResolvedValue(
           indexOf(`${IGNORED_DIR}/${SOURCE_FORMAT}`)
         )
-        const sut = new RepoGitDiff(config, globalMetadata)
+        const sut = diffOver(globalMetadata)
 
         // Act
         const result = await collect(sut.getLines())
@@ -988,7 +985,7 @@ describe('Given a RepoGitDiff', () => {
       mockGetDiffLines.mockReturnValue([
         `${ADDITION}${TAB}${IGNORED_DIR}/${CLASS}`,
       ])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1005,7 +1002,7 @@ describe('Given a RepoGitDiff', () => {
         `${ADDITION}${TAB}${IGNORED_DIR}/classes/X.cls`,
         deletionLine,
       ])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1027,7 +1024,7 @@ describe('Given a RepoGitDiff', () => {
       mockBuildTreeIndex.mockResolvedValue(
         indexOf(`${IGNORED_DIR}/${CLASS}`, `${IGNORED_DIR}/${otherClass}`)
       )
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1045,7 +1042,7 @@ describe('Given a RepoGitDiff', () => {
         `${ADDITION}${TAB}force-app/other/${CLASS}`,
         `${ADDITION}${TAB}${IGNORED_DIR}/${CLASS}`,
       ])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1074,7 +1071,7 @@ describe('Given a RepoGitDiff', () => {
       mockBuildTreeIndex.mockResolvedValue(
         indexOf(`${SOURCE_DIR}/${bundle}/__tests__/foo.test.js`)
       )
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1095,7 +1092,7 @@ describe('Given a RepoGitDiff', () => {
         `${ADDITION}${TAB}${IGNORED_DIR}/${CLASS_META}`,
       ])
       mockBuildTreeIndex.mockResolvedValueOnce(undefined)
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1114,7 +1111,7 @@ describe('Given a RepoGitDiff', () => {
         `${ADDITION}${TAB}${IGNORED_DIR}/${CLASS_META}`,
       ])
       mockBuildTreeIndex.mockResolvedValueOnce(undefined)
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -1133,7 +1130,7 @@ describe('Given a RepoGitDiff', () => {
       mockBuildTreeIndex
         .mockResolvedValueOnce(undefined)
         .mockResolvedValueOnce(indexOf(`${IGNORED_DIR}/${CLASS}`))
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -1151,7 +1148,7 @@ describe('Given a RepoGitDiff', () => {
         `${ADDITION}${TAB}${IGNORED_DIR}/${CLASS}`,
       ])
       mockBuildTreeIndex.mockResolvedValue(indexOf(`${IGNORED_DIR}/${CLASS}`))
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       await collect(sut.getLines())
@@ -1171,7 +1168,7 @@ describe('Given a RepoGitDiff', () => {
       mockBuildTreeIndex.mockResolvedValue(
         indexOf(`other/classes/AccountService.cls`, `${IGNORED_DIR}/${CLASS}`)
       )
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1189,7 +1186,7 @@ describe('Given a RepoGitDiff', () => {
       mockBuildTreeIndex.mockResolvedValue(
         indexOf(`${IGNORED_DIR}/${CLASS}`, `${IGNORED_DIR}/${CLASS_META}`)
       )
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
       mockGetDiffLines.mockReturnValueOnce([
         `${DELETION}${TAB}${SOURCE_DIR}/${CLASS}`,
         `${DELETION}${TAB}${SOURCE_DIR}/${CLASS_META}`,
@@ -1215,7 +1212,7 @@ describe('Given a RepoGitDiff', () => {
         `R095${TAB}${SOURCE_DIR}/${CLASS}${TAB}${IGNORED_DIR}/${CLASS}`,
       ])
       mockBuildTreeIndex.mockResolvedValue(indexOf(`${IGNORED_DIR}/${CLASS}`))
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1250,7 +1247,7 @@ describe('Given a RepoGitDiff', () => {
         `${ADDITION}${TAB}${IGNORED_DIR}/${CLASS}`,
       ])
       mockBuildTreeIndex.mockResolvedValue(indexOf(junkPath))
-      const sut = new RepoGitDiff(config, stubMetadata)
+      const sut = diffOver(stubMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1269,7 +1266,7 @@ describe('Given a RepoGitDiff', () => {
       mockGetDiffLines.mockReturnValue([
         `${DELETION}${TAB}${SOURCE_DIR}/${CLASS}`,
       ])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1282,7 +1279,7 @@ describe('Given a RepoGitDiff', () => {
       // Arrange
       mockKeep.mockReturnValueOnce(false)
       mockGetDiffLines.mockReturnValue([`M${TAB}${SOURCE_DIR}/${CLASS}`])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1298,7 +1295,7 @@ describe('Given a RepoGitDiff', () => {
       const modificationLine = `M${TAB}${SOURCE_DIR}/classes/Other.cls`
       const additionLine = `${ADDITION}${TAB}${SOURCE_DIR}/classes/New.cls`
       mockGetDiffLines.mockReturnValue([modificationLine, additionLine])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())
@@ -1314,7 +1311,7 @@ describe('Given a RepoGitDiff', () => {
         modificationLine,
         `${ADDITION}${TAB}force-app/other/${CLASS}`,
       ])
-      const sut = new RepoGitDiff(config, globalMetadata)
+      const sut = diffOver(globalMetadata)
 
       // Act
       const result = await collect(sut.getLines())

@@ -26,6 +26,7 @@ import { getConcurrencyThreshold } from '../../src/utils/concurrencyUtils'
 import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import { MessageService } from '../../src/utils/MessageService'
 import RepoGitDiff from '../../src/utils/repoGitDiff'
+import { loadRunPatterns } from '../../src/utils/runPatterns'
 import { computeTreeIndexScope } from '../../src/utils/treeIndexScope'
 import { buildRunTreeReader } from '../../src/utils/treeReaderBuilder'
 import { readManifestXml } from '../__utils__/changesManifestHelpers'
@@ -137,7 +138,9 @@ const makeConfig = (overrides: Partial<Config> = {}): Config => ({
 
 const materialize = async (config: Config): Promise<string[]> => {
   const lines: string[] = []
-  for await (const line of new RepoGitDiff(config, metadata).getLines()) {
+  const { ignore } = await loadRunPatterns(config)
+  const diff = new RepoGitDiff(config, metadata, ignore)
+  for await (const line of diff.getLines()) {
     lines.push(line)
   }
   return lines

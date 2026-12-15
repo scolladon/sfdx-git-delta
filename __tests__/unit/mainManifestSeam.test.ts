@@ -12,7 +12,6 @@ import type {
 import { ChangeKind, ManifestTarget } from '../../src/types/handlerResult'
 import { NO_RELOCATIONS, NO_UNIONS } from '../../src/types/runContext'
 import type { Manifest } from '../../src/types/work'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import PackageBuilder from '../../src/utils/packageHelper'
 import { sinkStream } from '../__utils__/outputStreams'
 
@@ -177,7 +176,6 @@ const pathByStream = new Map<Writable, string>()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  IgnoreHelper.resetIgnoreInstance()
   mockValidateConfig.mockResolvedValue([])
   mockGetLines.mockReturnValue(asAsyncIterable([]) as never)
   mockGetRenamePairs.mockReturnValue([])

@@ -1,4 +1,4 @@
-import ignore, { Ignore } from 'ignore'
+import ignore, { type Ignore } from 'ignore'
 
 import { ADDITION, DELETION, MODIFICATION } from '../constant/gitConstants.js'
 import { readFile } from './fsUtils.js'
@@ -13,6 +13,13 @@ export class IgnoreHelper {
     public readonly globalIgnore: Ignore,
     protected readonly destructiveIgnore: Ignore
   ) {}
+
+  static of(globalPatterns: string, destructivePatterns: string): IgnoreHelper {
+    return new IgnoreHelper(
+      ignore().add(globalPatterns),
+      ignore().add(destructivePatterns)
+    )
+  }
 
   @log
   public keep(line: string): boolean {

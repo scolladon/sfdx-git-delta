@@ -10,6 +10,7 @@ import { getDefinition } from '../../../src/metadata/metadataManager'
 import type { Config } from '../../../src/types/config'
 import { IgnoreHelper } from '../../../src/utils/ignoreHelper'
 import RepoGitDiff from '../../../src/utils/repoGitDiff'
+import { loadRunPatterns } from '../../../src/utils/runPatterns'
 import {
   buildIgnoreFixtureRepo,
   FIXTURE_HOOK_BUDGET_MS,
@@ -77,6 +78,13 @@ const makeConfig = (overrides: Partial<Config> = {}): Config => ({
   ...overrides,
 })
 
+const diffOf = async (config: Config): Promise<RepoGitDiff> =>
+  new RepoGitDiff(
+    config,
+    globalMetadata,
+    (await loadRunPatterns(config)).ignore
+  )
+
 const collect = async (
   lines: AsyncIterable<string>
 ): Promise<readonly string[]> => {
@@ -116,7 +124,7 @@ describe('Given a class moved wholesale into a directory an ignore pattern cover
   it('When --ignore-file covers the move destination, Then the source deletion is cancelled and nothing is yielded', async () => {
     // Arrange
     const config = makeConfig({ ignore: ignorePatternPath })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -128,7 +136,7 @@ describe('Given a class moved wholesale into a directory an ignore pattern cover
   it('When no ignore file is configured, Then the deletion cancels against the addition', async () => {
     // Arrange
     const config = makeConfig()
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -140,7 +148,7 @@ describe('Given a class moved wholesale into a directory an ignore pattern cover
   it('When no ignore file is configured, Then the cancelled deletions are exposed', async () => {
     // Arrange
     const config = makeConfig()
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     await collect(sut.getLines())
@@ -156,7 +164,7 @@ describe('Given a class moved wholesale into a directory an ignore pattern cover
   it('When --ignore-file covers the move destination, Then no deletion is exposed as cancelled', async () => {
     // Arrange
     const config = makeConfig({ ignore: ignorePatternPath })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     await collect(sut.getLines())
@@ -176,7 +184,7 @@ describe('Given a class moved wholesale into a directory an ignore pattern cover
       ignore: ignorePatternPath,
       ignoreDestructive: unrelatedDestructivePatternPath,
     })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -190,7 +198,7 @@ describe('Given a class moved wholesale into a directory an ignore pattern cover
     // lines through the destructive one, so a destructive-only pattern can
     // never suppress an addition.
     const config = makeConfig({ ignoreDestructive: ignorePatternPath })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -202,7 +210,7 @@ describe('Given a class moved wholesale into a directory an ignore pattern cover
   it('When --source-dir excludes the move destination, Then the source deletion survives instead of being cancelled', async () => {
     // Arrange — a pathspec applied inside GitAdapter, upstream of every gate.
     const config = makeConfig({ source: sourceDirs('force-app/main') })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -217,7 +225,7 @@ describe('Given one bundle file moved into an ignored directory while the bundle
     // Arrange — the bundle's script and meta file are still at `to`, so the
     // recycle-bin copy is stale and cannot stand in for the component.
     const config = makeConfig({ to: refs.staleCopy, ignore: ignorePatternPath })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -230,7 +238,7 @@ describe('Given one bundle file moved into an ignored directory while the bundle
     // Arrange — pins that the survival above comes from the ignore verdict,
     // not from the diff shape.
     const config = makeConfig({ to: refs.staleCopy })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -248,7 +256,7 @@ describe('Given a class deleted outright', () => {
       to: refs.deleted,
       ignoreDestructive: sourceClassesPatternPath,
     })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
@@ -268,7 +276,7 @@ describe('Given a class deleted outright', () => {
       ignore: sourceClassesPatternPath,
       ignoreDestructive: unrelatedDestructivePatternPath,
     })
-    const sut = new RepoGitDiff(config, globalMetadata)
+    const sut = await diffOf(config)
 
     // Act
     const result = await collect(sut.getLines())
