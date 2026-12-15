@@ -869,6 +869,7 @@ describe('PureMoveResolver', () => {
 
       // Assert
       expect(result.lines).toEqual([`A\t${LABELS_NEW}`])
+      expect(result.unreadableShields).toEqual([])
     })
 
     it('When runUnion rejects, Then the entry has no outcome and its lines are kept', async () => {
