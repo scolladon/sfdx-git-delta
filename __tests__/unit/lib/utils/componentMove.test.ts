@@ -19,7 +19,6 @@ import {
   probesOf,
 } from '../../../../src/utils/componentMove'
 import type { RevisionView } from '../../../../src/utils/revisionSide'
-import { SfdxProject } from '../../../../src/utils/sfdxProject'
 
 const OLD_DIR = 'force-app/main/default/classes'
 const NEW_DIR = 'force-app/other/classes'
@@ -28,14 +27,10 @@ const OLD_META = `${OLD_DIR}/Foo.cls-meta.xml`
 const NEW_CLS = `${NEW_DIR}/Foo.cls`
 const NEW_META = `${NEW_DIR}/Foo.cls-meta.xml`
 const SOURCE = ['force-app']
-const PROJECT = SfdxProject.parse(
-  JSON.stringify({ packageDirectories: [{ path: 'force-app' }] })
-)
 
 const idOf = (hex: string): ObjectId => ObjectId.from(hex.padEnd(40, '0'))
 
-const sideOf = (files: Record<string, string>, project = PROJECT) => ({
-  project,
+const sideOf = (files: Record<string, string>) => ({
   blobIds: new Map(
     Object.entries(files).map(([path, hex]) => [path, idOf(hex)])
   ),
@@ -472,22 +467,19 @@ describe('Given the pure component move checks', () => {
 
     it('When the moved files share no common directory, Then relative paths are the paths themselves', () => {
       // Arrange
-      const rootProject = SfdxProject.parse(
-        JSON.stringify({ packageDirectories: [{ path: '.' }] })
-      )
       const scattered = groupOf(
         ['a/classes/Foo.cls', 'b/classes/Foo.cls-meta.xml'],
         ['c/classes/Foo.cls', 'd/classes/Foo.cls-meta.xml']
       )
       const view: RevisionView = {
-        from: sideOf(
-          { 'a/classes/Foo.cls': 'a1', 'b/classes/Foo.cls-meta.xml': 'b1' },
-          rootProject
-        ),
-        to: sideOf(
-          { 'c/classes/Foo.cls': 'a1', 'd/classes/Foo.cls-meta.xml': 'b1' },
-          rootProject
-        ),
+        from: sideOf({
+          'a/classes/Foo.cls': 'a1',
+          'b/classes/Foo.cls-meta.xml': 'b1',
+        }),
+        to: sideOf({
+          'c/classes/Foo.cls': 'a1',
+          'd/classes/Foo.cls-meta.xml': 'b1',
+        }),
       }
       const rootEnv = { ...env, source: ['.'] }
       const candidate = candidateOf(

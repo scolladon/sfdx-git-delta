@@ -92,14 +92,10 @@ const createScenario = (movedCount: number, editedCount: number) => {
   }
 }
 
-const portsOf = (
-  scenario: Scenario,
-  rootFile: string | undefined = undefined
-): MovePorts =>
+const portsOf = (scenario: Scenario): MovePorts =>
   ({
     getBlobIds: async (revision: string) =>
       revision === baseConfig.from ? scenario.from : scenario.to,
-    getRootFileContent: async () => rootFile,
   }) as unknown as MovePorts
 
 // Seeded from the first ubuntu-latest CI run of these rows (perf-memory.json
@@ -189,9 +185,6 @@ const CONTAINER_TREE_SIZE = 20_000
 const MOVED_WORKFLOWS = 200
 const SHARED_ROOT = 'force-app/main/default'
 const WORKFLOW_NEW_ROOT = 'force-app/sales'
-const SFDX_PROJECT = JSON.stringify({
-  packageDirectories: [{ path: 'force-app' }],
-})
 
 const unrelatedTree = (size: number, round: number): Map<string, string> => {
   const tree = new Map<string, string>()
@@ -284,7 +277,7 @@ describe('pure-move-resolver-container-moves', () => {
         scenario = nextRound()
         sut = new PureMoveResolver(
           contextOf(baseConfig),
-          portsOf(scenario, SFDX_PROJECT),
+          portsOf(scenario),
           unionDiff
         )
       },
