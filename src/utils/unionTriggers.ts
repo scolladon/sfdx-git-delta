@@ -59,8 +59,8 @@ const pathsOfType = (lines: readonly string[], type: string) =>
   lines.filter(line => line.charAt(0) === type).map(pathOfLine)
 
 // A labels file added or deleted with no counterpart is no move, yet its
-// labels may have moved to or from another labels file of its entry, so the
-// entry is compared as one union.
+// labels may have moved to or from another labels file, so all the labels
+// files are compared as one union.
 export const loneLabelsTriggers = (
   lines: readonly string[],
   grouped: ReadonlySet<string>,
