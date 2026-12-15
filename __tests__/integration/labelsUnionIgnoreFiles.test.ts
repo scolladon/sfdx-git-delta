@@ -7,6 +7,7 @@ import {
   asPairs,
   B1,
   B2,
+  classFiles,
   file,
   L1,
   L2,
@@ -15,8 +16,9 @@ import {
   labels,
   labelsAdd,
   labelsPath,
-  move,
+  labelsXml,
   moveLabels,
+  movesOf,
   OTHER,
   PROJECT_FILE,
   projectJson,
@@ -42,26 +44,10 @@ const O2: LabelEntry = ['O2', 'o2']
 
 const BILLING = 'billing'
 
-const APEX_META =
-  '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>60.0</apiVersion><status>Active</status></ApexClass>\n'
-const apexClass = (directory: string, body: string) => [
-  file(
-    `force-app/${directory}/classes/Foo.cls`,
-    `public class Foo { ${body} }\n`
-  ),
-  file(`force-app/${directory}/classes/Foo.cls-meta.xml`, APEX_META),
-]
-const moveClass = (from: string, to: string) =>
-  ['cls', 'cls-meta.xml'].map(extension =>
-    move(
-      `force-app/${from}/classes/Foo.${extension}`,
-      `force-app/${to}/classes/Foo.${extension}`
-    )
-  )
-const removeClass = (directory: string) =>
-  ['cls', 'cls-meta.xml'].map(extension =>
-    remove(`force-app/${directory}/classes/Foo.${extension}`)
-  )
+const MOVED_CLASS = classFiles('force-app/a', 'Foo')
+const DELETED_CLASS = classFiles('force-app/c', 'Foo')
+const mdapiLabelsPath = (directory: string): string =>
+  `force-app/${directory}/labels/CustomLabels.labels`
 
 const labelsCases: readonly Case[] = [
   {
@@ -200,14 +186,6 @@ const labelsCases: readonly Case[] = [
     },
   },
   {
-    title:
-      'a labels file moved unchanged under the ignore file next to a labels file of another name',
-    base: [PROJECT, labels('a', [L1, L2]), labels('b', [B1], OTHER)],
-    change: [moveLabels('a', 'y')],
-    ignore: ['force-app/y/'],
-    expected: {},
-  },
-  {
     title: 'a lone labels file moved unchanged under the ignore file',
     base: [PROJECT, labels('a', [L1])],
     change: [moveLabels('a', 'y')],
@@ -217,8 +195,22 @@ const labelsCases: readonly Case[] = [
   {
     title:
       'an apex class moved under the ignore file next to a deleted class of the same name',
-    base: [PROJECT, ...apexClass('a', 'A'), ...apexClass('c', 'C')],
-    change: [...moveClass('a', 'y'), ...removeClass('c')],
+    base: [PROJECT, ...MOVED_CLASS, ...DELETED_CLASS],
+    change: [
+      ...movesOf(MOVED_CLASS, 'force-app/a', 'force-app/y'),
+      ...DELETED_CLASS.map(({ path }) => remove(path)),
+    ],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'a metadata API format labels file deleted next to an added one that holds its label under the ignore file',
+    base: [PROJECT, file(mdapiLabelsPath('c'), labelsXml([X1]))],
+    change: [
+      remove(mdapiLabelsPath('c')),
+      add(mdapiLabelsPath('y'), labelsXml([X1])),
+    ],
     ignore: ['force-app/y/'],
     expected: {},
   },

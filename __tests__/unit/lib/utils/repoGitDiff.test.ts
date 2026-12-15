@@ -912,7 +912,7 @@ describe('Given a RepoGitDiff', () => {
       expect(mockBuildTreeIndex).toHaveBeenCalledTimes(1)
     })
 
-    it('When the held addition is a labels file, Then it does not vouch and the deletion of another labels file is yielded', async () => {
+    it('When the addition is a source format labels file, Then it does not vouch and the deletion of another labels file is yielded', async () => {
       // Arrange
       const labelsFile = 'labels/CustomLabels.labels-meta.xml'
       const deletionLine = `${DELETION}${TAB}${SOURCE_DIR}/${labelsFile}`
@@ -930,6 +930,25 @@ describe('Given a RepoGitDiff', () => {
 
       // Assert
       expect(result).toStrictEqual([deletionLine])
+    })
+
+    it('When the addition is a metadata API format labels file, Then it vouches and the deletion is cancelled', async () => {
+      // Arrange
+      const labelsFile = 'labels/CustomLabels.labels'
+      mockGetDiffLines.mockReturnValue([
+        `${DELETION}${TAB}${SOURCE_DIR}/${labelsFile}`,
+        `${ADDITION}${TAB}${IGNORED_DIR}/${labelsFile}`,
+      ])
+      mockBuildTreeIndex.mockResolvedValue(
+        indexOf(`${IGNORED_DIR}/${labelsFile}`)
+      )
+      const sut = new RepoGitDiff(config, globalMetadata)
+
+      // Act
+      const result = await collect(sut.getLines())
+
+      // Assert
+      expect(result).toStrictEqual([])
     })
 
     it('When no deletion shares its key, Then no tree is read and nothing is yielded', async () => {

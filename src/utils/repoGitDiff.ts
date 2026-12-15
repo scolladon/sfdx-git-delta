@@ -11,7 +11,7 @@ import { NO_RELOCATIONS, type RelocatedNames } from '../types/runContext.js'
 
 import { comparisonName } from './comparisonName.js'
 import { isKept } from './componentMove.js'
-import { isLabelsContainer } from './containerUnion.js'
+import { isUnionLabelsFile } from './containerUnion.js'
 import { additionLineOf, lineOf, pathOfLine } from './gitLine.js'
 import { buildIgnoreHelper, type IgnoreHelper } from './ignoreHelper.js'
 import { Logger, lazy } from './LoggingService.js'
@@ -63,8 +63,8 @@ export default class RepoGitDiff {
    * Streams the filtered, rename-expanded diff lines. Yields A/M lines as
    * they arrive from git so handlers can start working immediately; D
    * lines are buffered until upstream EOF because the deleted-renamed
-   * cancellation rule needs the full A-name set — including ignored
-   * additions, which are held and resolved against the `to` tree at EOF —
+   * cancellation rule needs the full A-name set — including the ignored
+   * additions it holds and resolves against the `to` tree at EOF —
    * before any D line can be classified.
    *
    * Rename pairs are captured along the way and exposed via
@@ -175,34 +175,28 @@ export default class RepoGitDiff {
     )
   }
 
-  // An ignored addition is held rather than dropped: it may be the
-  // destination of a move into the ignore set, which can only be
+  // An ignored addition that can vouch is held rather than dropped: it may
+  // be the destination of a move into the ignore set, which can only be
   // told from a stale copy once the whole diff has been seen.
   private _routeAddition(
     addition: string,
     ignoreHelper: IgnoreHelper,
     pending: PendingCancellation
   ): string | undefined {
-    const kept = ignoreHelper.keep(addition)
     const name = this._extractComparisonName(addition)
-    if (!kept) {
-      this._hold(addition, name, pending)
-      return undefined
+    if (ignoreHelper.keep(addition)) {
+      pending.additionNames.add(name)
+      return addition
     }
-    pending.additionNames.add(name)
-    return addition
+    if (this._canVouch(addition)) pending.heldAdditionNames.add(name)
+    return undefined
   }
 
-  // A labels file name does not identify the labels it holds, so it cannot
-  // vouch for the deletion of another labels file: the labels union decides
+  // The name of a labels file the union compares does not identify the labels
+  // it holds, so it cannot vouch for another labels file: the union decides
   // per label.
-  private _hold(
-    addition: string,
-    name: string,
-    pending: PendingCancellation
-  ): void {
-    if (isLabelsContainer(pathOfLine(addition), this.metadata)) return
-    pending.heldAdditionNames.add(name)
+  private _canVouch(addition: string): boolean {
+    return !isUnionLabelsFile(pathOfLine(addition))
   }
 
   public getRenamePairs(): readonly RenamePathPair[] {

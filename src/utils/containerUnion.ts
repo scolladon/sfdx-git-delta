@@ -70,7 +70,7 @@ export type UnionListing = Readonly<{
   deletions: ReadonlyMap<string, readonly DeletionLine[]>
 }>
 
-const isLabelsFile = (path: string): boolean =>
+export const isUnionLabelsFile = (path: string): boolean =>
   path.endsWith(LABELS_FILE_SUFFIX)
 
 const listSide = (
@@ -84,7 +84,7 @@ const listSide = (
   )
   const isListed = (path: string): boolean =>
     inSource(path) &&
-    (isLabelsFile(path) || inAnyRoots(path)) &&
+    (isUnionLabelsFile(path) || inAnyRoots(path)) &&
     input.metadata.has(path)
   return groupBy([...side.blobIds.keys()].filter(isListed), path =>
     unionScopeOf(path, input.metadata)
@@ -116,7 +116,7 @@ export const listUnionCandidates = (
 })
 
 const inScopeOf = (input: UnionSpecInput): ((path: string) => boolean) => {
-  if (input.scope === LABELS_UNION_SCOPE) return isLabelsFile
+  if (input.scope === LABELS_UNION_SCOPE) return isUnionLabelsFile
   return buildScopeMatcher(input.listingRoots)
 }
 
