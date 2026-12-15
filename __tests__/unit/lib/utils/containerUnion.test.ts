@@ -336,6 +336,24 @@ describe('Given containerUnion path rules', () => {
       expect([...listing.to.keys()]).toEqual([LABELS_UNION_SCOPE])
     })
 
+    it('When the listing roots cover the whole source but hold no file of the scope, Then the spec is empty', () => {
+      // Arrange
+      const scope = unionScopeOf(WORKFLOW, metadata)
+
+      // Act
+      const result = specOf({
+        scope,
+        listingRoots: ['.'],
+        from: sideOf([IN_A, CLASS]),
+        to: sideOf([IN_A, CLASS]),
+      })
+
+      // Assert
+      expect(result.additionBasePaths).toEqual([])
+      expect(result.deletionBasePaths).toEqual([])
+      expect(result.shieldPaths).toEqual([])
+    })
+
     it('When the scope is a workflow, Then candidates come from the listing roots of the spec under that cancellation key', () => {
       // Arrange
       const mine = 'force-app/a/workflows/Account.workflow-meta.xml'
