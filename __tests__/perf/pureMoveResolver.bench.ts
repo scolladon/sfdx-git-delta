@@ -54,6 +54,7 @@ const classPaths = (root: string, index: number): string[] => [
 
 const OLD_ROOT = 'force-app/old/main/default'
 const NEW_ROOT = 'force-app/new/main/default'
+const OTHER_ENTRY_ROOT = 'billing/main/default'
 
 type Scenario = Readonly<{
   lines: string[]
@@ -64,7 +65,11 @@ type Scenario = Readonly<{
 
 // Fresh strings and maps per call: the blob-id maps are the cold state a
 // real run pays for, and reused instances would memoise lookups.
-const createScenario = (movedCount: number, editedCount: number) => {
+const createScenario = (
+  movedCount: number,
+  editedCount: number,
+  newRoot: string = NEW_ROOT
+) => {
   let round = 0
   return (): Scenario => {
     round += 1
@@ -76,7 +81,7 @@ const createScenario = (movedCount: number, editedCount: number) => {
       const edited = index >= movedCount
       const id = `${OBJECT_ID}-${round}-${index}`
       for (const path of classPaths(OLD_ROOT, index)) {
-        const target = path.replace(OLD_ROOT, NEW_ROOT)
+        const target = path.replace(OLD_ROOT, newRoot)
         from.set(path, id)
         to.set(target, edited ? `${id}-edited` : id)
         const deletion = `${DELETION}${TAB}${path}`
@@ -157,6 +162,24 @@ const runScenario = (
       }
     )
   })
+
+describe('pure-move-2k-components-across-entries', () => {
+  const nextRound = createScenario(COMPONENT_COUNT, 0, OTHER_ENTRY_ROOT)
+  let scenario: Scenario
+  let sut: PureMoveResolver
+  perfBench(
+    'pure-move-2k-components-across-entries',
+    async () => {
+      await sut.resolve(scenario.lines, scenario.cancelled)
+    },
+    {
+      beforeEach: () => {
+        scenario = nextRound()
+        sut = new PureMoveResolver(contextOf(baseConfig), portsOf(scenario))
+      },
+    }
+  )
+})
 
 describe('pure-move-resolver-no-candidate', () => {
   const lines = Array.from(
@@ -405,6 +428,50 @@ describe('pure-move-resolver-labels-union-lone-addition', () => {
     'labels-union-lone-addition',
     async () => {
       await sut.resolve([addition], [])
+    },
+    {
+      beforeEach: async () => {
+        await GitAdapter.closeAll()
+        sut = new PureMoveResolver(
+          contextOf(config),
+          GitAdapter.getInstance(config)
+        )
+      },
+    }
+  )
+})
+
+const SPLIT_ENTRIES = ['force-app', 'billing'] as const
+const SPLIT_REPO_ROOT = await createTempDir('sgd-bench-labels-union-split-')
+const splitRefs = buildLabelsUnionRepo(
+  SPLIT_REPO_ROOT,
+  LABELS_FILES,
+  LABELS_PER_FILE,
+  { split: { entries: SPLIT_ENTRIES } }
+)
+
+afterAll(async () => {
+  await rm(SPLIT_REPO_ROOT, { recursive: true, force: true })
+})
+
+describe('pure-move-resolver-labels-union-two-entries', () => {
+  const config: Config = {
+    ...baseConfig,
+    from: splitRefs.from,
+    to: splitRefs.to,
+    repo: SPLIT_REPO_ROOT,
+  }
+  const addition = `${ADDITION}${TAB}${splitRefs.movedTo}`
+  const deletion = `${DELETION}${TAB}${splitRefs.movedFrom}`
+  const cancelled: DeferredDeletion[] = [
+    { line: deletion, name: comparisonName(metadata, deletion) },
+  ]
+  let sut: PureMoveResolver
+
+  perfBench(
+    'labels-union-two-entries',
+    async () => {
+      await sut.resolve([addition], cancelled)
     },
     {
       beforeEach: async () => {
