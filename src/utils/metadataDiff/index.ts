@@ -7,6 +7,7 @@ import type { InFileAttributes } from '../../types/metadata.js'
 import type { UnionOutcomes } from '../../types/runContext.js'
 import { eachLimit } from '../concurrency/index.js'
 import { getConcurrencyThreshold } from '../concurrencyUtils.js'
+import { ShieldReadError } from '../errorUtils.js'
 import { readPathFromGit } from '../fsHelper.js'
 import { log } from '../LoggingDecorator.js'
 import type { XmlContent } from '../xmlHelper.js'
@@ -210,7 +211,11 @@ export default class MetadataDiff {
       const engine = members.has(path)
         ? this._memberEngine()
         : this._shieldOnlyEngine()
-      outcomes.set(path, await this._diffShieldFile(path, recorded, engine))
+      try {
+        outcomes.set(path, await this._diffShieldFile(path, recorded, engine))
+      } catch (error) {
+        throw new ShieldReadError(path, error)
+      }
     })
     return outcomes
   }

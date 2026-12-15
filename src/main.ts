@@ -204,11 +204,10 @@ export default async (configInput: ConfigInput): Promise<Work> => {
       () => [sanitizeForMessage(requestedTo)]
     )
 
-    // The resolver reads sfdx-project.json and the file lists at both
-    // revisions; when it cannot, moved components are deployed as if changed.
-    // The warning carries the cause because only the cause tells a git read
-    // failure from an invalid file.
-    const { skipCause } = moves
+    // The resolver reads the file lists at both revisions; when it cannot,
+    // moved components are deployed as if changed. The warning carries the
+    // cause of the failed read.
+    const { skipCause, unreadableShields } = moves
     const moveCheckWarnings =
       skipCause === undefined
         ? []
@@ -222,6 +221,17 @@ export default async (configInput: ConfigInput): Promise<Work> => {
             ),
           ]
 
+    const unreadableShieldWarnings = unreadableShields.map(
+      path =>
+        new Error(
+          messages.getMessage('warning.MalformedXML', [
+            sanitizeForMessage(path),
+            sanitizeForMessage(requestedFrom),
+            sanitizeForMessage(requestedTo),
+          ])
+        )
+    )
+
     const work: Work = {
       config,
       changes,
@@ -233,6 +243,7 @@ export default async (configInput: ConfigInput): Promise<Work> => {
         ...sourceScopeWarnings,
         ...ignoredMoveWarnings,
         ...moveCheckWarnings,
+        ...unreadableShieldWarnings,
         ...treeIndexWarnings,
         ...undeletableWarnings(changes, messages),
       ],

@@ -12,6 +12,7 @@ import {
   type UnionOutcomes,
 } from '../../../../src/types/runContext'
 import { comparisonName } from '../../../../src/utils/comparisonName'
+import { ShieldReadError } from '../../../../src/utils/errorUtils'
 import type {
   DiffOutcome,
   UnionDiffInput,
@@ -174,6 +175,7 @@ describe('PureMoveResolver', () => {
         lines,
         unions: NO_UNIONS,
         skipCause: undefined,
+        unreadableShields: [],
       })
       expect(getBlobIds).not.toHaveBeenCalled()
     })
@@ -326,6 +328,7 @@ describe('PureMoveResolver', () => {
         lines,
         unions: NO_UNIONS,
         skipCause: 'git exploded',
+        unreadableShields: [],
       })
     })
   })
@@ -882,7 +885,40 @@ describe('PureMoveResolver', () => {
       expect(result.unions.size).toBe(0)
       expect(result.lines).toEqual(labelLines)
       expect(result.skipCause).toBeUndefined()
+      expect(result.unreadableShields).toEqual([])
     })
+
+    it.each([
+      {
+        title: 'a file the diff does not add or modify',
+        path: 'ignored/CustomLabels.labels',
+        reported: ['ignored/CustomLabels.labels'],
+      },
+      {
+        title: 'an added file, which its handler reports',
+        path: LABELS_NEW,
+        reported: [],
+      },
+    ])(
+      'When runUnion cannot read $title, Then the files to report are $reported',
+      async ({ path, reported }) => {
+        // Arrange
+        arrangeLabels(labelsMove)
+        runUnion.mockRejectedValue(
+          new ShieldReadError(path, new Error('malformed'))
+        )
+        const sut = newSut()
+
+        // Act
+        const result = await sut.resolve(
+          [`A\t${LABELS_NEW}`],
+          [deletion(LABELS_OLD)]
+        )
+
+        // Assert
+        expect(result.unreadableShields).toEqual(reported)
+      }
+    )
 
     describe('Given a labels file added with no cancelled deletion', () => {
       it('When resolve runs, Then the view loads and runUnion receives one labels spec', async () => {

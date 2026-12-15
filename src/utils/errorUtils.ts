@@ -54,6 +54,16 @@ export class OutputWriteError extends SgdError {
   }
 }
 
+export class ShieldReadError extends SgdError {
+  constructor(
+    readonly path: string,
+    cause: unknown
+  ) {
+    super(`${path}: ${getErrorMessage(cause)}`, { cause })
+    this.name = 'ShieldReadError'
+  }
+}
+
 export const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
     return error.message

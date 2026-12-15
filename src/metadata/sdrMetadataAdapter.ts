@@ -1,7 +1,7 @@
 'use strict'
 
-// Deep import: the package entry loads the deploy and retrieve stack, which no
-// run needs.
+// Deep import: the package entry loads the deploy and retrieve stack, which
+// only the API version lookup needs.
 import { registry as sdrRegistry } from '@salesforce/source-deploy-retrieve/lib/src/registry/registry.js'
 
 import type { Metadata, SharedFolderMetadata } from '../types/metadata.js'

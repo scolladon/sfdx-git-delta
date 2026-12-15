@@ -21,7 +21,7 @@ import { wrapError } from '../utils/errorUtils.js'
 import { lineOf } from '../utils/gitLine.js'
 import { Logger, lazy } from '../utils/LoggingService.js'
 import { MessageService } from '../utils/MessageService.js'
-import MetadataDiff from '../utils/metadataDiff/index.js'
+import MetadataDiff, { type DiffOutcome } from '../utils/metadataDiff/index.js'
 import type { MetadataElement } from '../utils/metadataElement.js'
 import StandardHandler from './standardHandler.js'
 
@@ -63,19 +63,7 @@ export default class InFileHandler extends StandardHandler {
         this.ctx.unions.get(this.element.basePath) ??
         (await this.metadataDiff.run(this.element.basePath))
 
-      // RATIONALE: members deleted inside a modified file arrive on an `M`
-      // line, which the upstream line filter checks against the global
-      // ignore only. The destructive ignore must still apply to them.
-      // Deletion lines are left alone: the main diff already filtered them,
-      // and the include pass's ones must win over the ignore.
-      if (this._keepsDestructiveChanges()) {
-        this._collectManifestFromComparison(
-          elements,
-          ManifestTarget.DestructiveChanges,
-          ChangeKind.Delete,
-          outcome.manifests.deleted
-        )
-      }
+      this._collectDeletedMembers(elements, outcome)
       this._collectManifestFromComparison(
         elements,
         ManifestTarget.Package,
@@ -128,6 +116,24 @@ export default class InFileHandler extends StandardHandler {
     }
   }
 
+  // RATIONALE: members deleted inside a modified file arrive on an `M`
+  // line, which the upstream line filter checks against the global
+  // ignore only. The destructive ignore must still apply to them.
+  // Deletion lines are left alone: the main diff already filtered them,
+  // and the include pass's ones must win over the ignore.
+  private _collectDeletedMembers(
+    elements: ManifestElement[],
+    outcome: DiffOutcome
+  ): void {
+    if (!this._keepsDestructiveChanges()) return
+    this._collectManifestFromComparison(
+      elements,
+      ManifestTarget.DestructiveChanges,
+      ChangeKind.Delete,
+      outcome.manifests.deleted
+    )
+  }
+
   protected _collectManifestFromComparison(
     elements: ManifestElement[],
     target: ManifestTarget,
@@ -148,6 +154,9 @@ export default class InFileHandler extends StandardHandler {
 
   protected _keepsDestructiveChanges(): boolean {
     if (this.changeType !== MODIFICATION) return true
+    // A union has already left out what the destructive ignore covers, and
+    // this file may carry the deletions of others.
+    if (this.ctx.unions.has(this.element.basePath)) return true
     return this.ctx.patterns.ignore.keep(
       lineOf(DELETION, this.element.basePath)
     )

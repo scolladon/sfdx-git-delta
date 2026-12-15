@@ -112,6 +112,7 @@ vi.mock('../../src/utils/pureMoveResolver', () => ({
         lines,
         unions: NO_UNIONS,
         skipCause: undefined,
+        unreadableShields: [],
       }),
     }
   }),

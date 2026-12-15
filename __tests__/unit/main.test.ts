@@ -210,6 +210,7 @@ beforeEach(() => {
     lines,
     unions: NO_UNIONS,
     skipCause: undefined,
+    unreadableShields: [],
   }))
   mockComputeTreeIndexScope.mockReturnValue(new Set())
 })
@@ -969,6 +970,7 @@ describe('external library inclusion', () => {
         lines: ['A\tx'],
         unions: NO_UNIONS,
         skipCause: undefined,
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -990,6 +992,7 @@ describe('external library inclusion', () => {
         lines: [],
         unions,
         skipCause: undefined,
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -1052,6 +1055,7 @@ describe('external library inclusion', () => {
         lines: [],
         unions: NO_UNIONS,
         skipCause: 'boom',
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -1070,6 +1074,7 @@ describe('external library inclusion', () => {
         lines: [],
         unions: NO_UNIONS,
         skipCause: 'bo\nom',
+        unreadableShields: [],
       })
       const sut = MOVE_CONFIG
 
@@ -1079,6 +1084,25 @@ describe('external library inclusion', () => {
       // Assert
       expect(result.warnings.map(w => w.message)).toEqual([
         'warning.PureMoveCheckSkipped:HEAD~1,HEAD,bo\\u{a}om',
+      ])
+    })
+
+    it('Given the resolver could not read a file no handler reads, When sgd runs, Then a warning naming it and both revisions is pushed', async () => {
+      // Arrange
+      mockResolve.mockResolvedValueOnce({
+        lines: [],
+        unions: NO_UNIONS,
+        skipCause: undefined,
+        unreadableShields: ['ignored/CustomLabels.labels'],
+      })
+      const sut = MOVE_CONFIG
+
+      // Act
+      const result = await sgd(sut)
+
+      // Assert
+      expect(result.warnings.map(w => w.message)).toEqual([
+        'warning.MalformedXML:ignored/CustomLabels.labels,HEAD~1,HEAD',
       ])
     })
 

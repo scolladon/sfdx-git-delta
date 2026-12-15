@@ -1,6 +1,7 @@
 'use strict'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MODIFICATION } from '../../../../src/constant/gitConstants'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import InFileHandler from '../../../../src/service/inFileHandler'
@@ -121,6 +122,44 @@ describe('inFileHandler union outcomes', () => {
     )
     return new InFileHandler(changeType, element, contextOf({ config, unions }))
   }
+
+  describe('Given a union outcome for a modified file the destructive ignore covers', () => {
+    it('When collect runs, Then the deletions of the union are still reported', async () => {
+      // Arrange
+      mockKeep.mockReturnValue(false)
+      const { element } = createElement(path, workflowType, globalMetadata)
+      const unions: UnionOutcomes = new Map([
+        [
+          path,
+          {
+            manifests: {
+              added: [],
+              modified: [],
+              deleted: [{ type: 'WorkflowTask', member: 'goneInUnion' }],
+            },
+            hasPackageContent: false,
+          },
+        ],
+      ])
+      const sut = new InFileHandler(
+        MODIFICATION,
+        element,
+        contextOf({ config, unions })
+      )
+
+      // Act
+      const result = await sut.collectModification()
+
+      // Assert
+      expect(elementsOf(result)).toEqual([
+        expect.objectContaining({
+          target: ManifestTarget.DestructiveChanges,
+          type: 'WorkflowTask',
+          member: 'Account.goneInUnion',
+        }),
+      ])
+    })
+  })
 
   describe('Given a union outcome for the element path', () => {
     it('When collect runs, Then elements and copies come from that outcome and run() is not called', async () => {
