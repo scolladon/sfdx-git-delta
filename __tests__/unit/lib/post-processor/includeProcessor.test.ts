@@ -17,13 +17,15 @@ import {
   type HandlerResult,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
+import type { RunContext } from '../../../../src/types/runContext'
 import ChangeSet from '../../../../src/utils/changeSet'
-import {
-  buildIncludeHelper,
-  IgnoreHelper,
-} from '../../../../src/utils/ignoreHelper'
 import { elementsOf } from '../../../__utils__/handlerResultView'
-import { getConfig, getContext } from '../../../__utils__/testWork'
+import {
+  getConfig,
+  getContext,
+  getPatterns,
+  stubHelper,
+} from '../../../__utils__/testWork'
 
 const { mockProcess, mockFilesUnder } = vi.hoisted(() => ({
   // Matches DiffLineInterpreter.process's real signature — the mock must
@@ -49,13 +51,13 @@ vi.mock('../../../../src/service/diffLineInterpreter', () => {
   }
 })
 
-vi.mock('../../../../src/utils/ignoreHelper')
-const mockedBuildIncludeHelper = vi.mocked(buildIncludeHelper)
-
 const mockKeep = vi.fn()
-mockedBuildIncludeHelper.mockResolvedValue({
-  keep: mockKeep,
-} as unknown as IgnoreHelper)
+
+const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
+  getContext({
+    patterns: getPatterns({ include: stubHelper({ keep: mockKeep }) }),
+    ...overrides,
+  })
 
 // filesUnder moved off GitAdapter onto the run-owned TreeReader —
 // IncludeProcessor reads it straight off `this.ctx.trees`.
@@ -99,7 +101,7 @@ describe('IncludeProcessor', () => {
     it('Given IncludeProcessor, When process is called, Then it is a no-op', async () => {
       // Arrange
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        contextOf({ config, metadata, trees: treeReader })
       )
 
       // Act & Assert
@@ -113,7 +115,7 @@ describe('IncludeProcessor', () => {
     it('does not process include', async () => {
       // Arrange
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        contextOf({ config, metadata, trees: treeReader })
       )
 
       // Act
@@ -121,7 +123,7 @@ describe('IncludeProcessor', () => {
 
       // Assert
       expect(elementsOf(result)).toEqual([])
-      expect(mockedBuildIncludeHelper).not.toHaveBeenCalled()
+      expect(mockFilesUnder).not.toHaveBeenCalled()
     })
   })
 
@@ -131,7 +133,7 @@ describe('IncludeProcessor', () => {
       config.include = '.sgdinclude'
       const unbuiltTreeReader = createTreeReader(new Map())
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: unbuiltTreeReader })
+        contextOf({ config, metadata, trees: unbuiltTreeReader })
       )
 
       // Act
@@ -156,7 +158,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -170,7 +172,7 @@ describe('IncludeProcessor', () => {
         // Arrange — keep returns true for all lines, so includeLines map is empty
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -192,7 +194,7 @@ describe('IncludeProcessor', () => {
         config.from = 'from-sha'
         config.to = 'to-sha'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -215,11 +217,11 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
         const baseline = elementsOf(
           await new IncludeProcessor(
-            getContext({ config: getConfig(), metadata, trees: treeReader })
+            contextOf({ config: getConfig(), metadata, trees: treeReader })
           ).transformAndCollect(new ChangeSet())
         ).length
 
@@ -243,7 +245,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -257,7 +259,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -279,7 +281,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -293,7 +295,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -314,7 +316,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -341,7 +343,7 @@ describe('IncludeProcessor', () => {
         // Real: array initialized once, both lines pushed → 2 lines.
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         await sut.transformAndCollect(new ChangeSet())
@@ -359,7 +361,7 @@ describe('IncludeProcessor', () => {
         mockFilesUnder.mockImplementation(() => ['only.cls'])
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         await sut.transformAndCollect(new ChangeSet())
@@ -381,7 +383,7 @@ describe('IncludeProcessor', () => {
         config.include = '.sgdinclude'
         mockFilesUnder.mockReturnValue(['test.cls'])
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         const result = await sut.transformAndCollect(new ChangeSet())
@@ -401,7 +403,7 @@ describe('IncludeProcessor', () => {
         mockKeep.mockReturnValue(false)
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         const result = await sut.transformAndCollect(new ChangeSet())
@@ -426,7 +428,7 @@ describe('IncludeProcessor', () => {
         mockKeep.mockImplementation(((line: string) =>
           line.startsWith('D')) as typeof mockKeep)
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -446,7 +448,7 @@ describe('IncludeProcessor', () => {
         mockKeep.mockImplementation(((line: string) =>
           line.startsWith('A')) as typeof mockKeep)
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -473,7 +475,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.includeDestructive = '.sgdincludedestructive'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -492,7 +494,7 @@ describe('IncludeProcessor', () => {
         // Arrange
         config.includeDestructive = '.sgdincludedestructive'
         const sut = new IncludeProcessor(
-          getContext({ config, metadata, trees: treeReader })
+          contextOf({ config, metadata, trees: treeReader })
         )
 
         // Act
@@ -525,7 +527,7 @@ describe('IncludeProcessor', () => {
     it('When the include passes run, Then the instructed element keeps the add kind of the diff', async () => {
       // Arrange
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        contextOf({ config, metadata, trees: treeReader })
       )
 
       // Act
@@ -542,7 +544,7 @@ describe('IncludeProcessor', () => {
     it('When the diff did not touch the member, Then the instructed element stays delete', async () => {
       // Arrange
       const sut = new IncludeProcessor(
-        getContext({ config, metadata, trees: treeReader })
+        contextOf({ config, metadata, trees: treeReader })
       )
 
       // Act

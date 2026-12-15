@@ -60,6 +60,20 @@ const ROWS: readonly Row[] = [
     pkg: ['Aaa', 'Bbb'],
     destructive: ['Eee'],
   },
+  {
+    option: 'include',
+    first: 'Ccc',
+    second: 'Ddd',
+    pkg: ['Aaa', 'Bbb', 'Ddd'],
+    destructive: ['Eee', 'Fff'],
+  },
+  {
+    option: 'includeDestructive',
+    first: 'Ccc',
+    second: 'Ddd',
+    pkg: ['Aaa', 'Bbb'],
+    destructive: ['Ddd', 'Eee', 'Fff'],
+  },
 ]
 
 describe('Given two calls in one process', () => {

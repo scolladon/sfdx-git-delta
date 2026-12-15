@@ -37,6 +37,7 @@ import {
   CopyOperationKind,
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
+import type { RunContext } from '../../../../src/types/runContext'
 import ChangeSet from '../../../../src/utils/changeSet'
 import {
   grepContentMatching,
@@ -52,7 +53,12 @@ import {
 import type { RootCapture } from '../../../../src/utils/metadataDiff/xmlEventReader'
 import { addChange, elementsOf } from '../../../__utils__/handlerResultView'
 import { sourceDirs } from '../../../__utils__/sourceDirs'
-import { getConfig, getContext } from '../../../__utils__/testWork'
+import {
+  getConfig,
+  getContext,
+  getPatterns,
+  stubHelper,
+} from '../../../__utils__/testWork'
 
 vi.mock('../../../../src/utils/fsHelper')
 vi.mock('../../../../src/utils/fsUtils', async orig => {
@@ -95,13 +101,13 @@ const translationXml = (flowDefinitions: Array<{ fullName: string }>) => {
 const emptyTranslationXml = `<?xml version="1.0" encoding="UTF-8"?>\n<Translations xmlns="http://soap.sforce.com/2006/04/metadata">\n</Translations>`
 
 const mockIgnores = vi.fn()
-vi.mock('../../../../src/utils/ignoreHelper', () => ({
-  buildIgnoreHelper: vi.fn(() => ({
-    globalIgnore: {
-      ignores: mockIgnores,
-    },
-  })),
-}))
+const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
+  getContext({
+    patterns: getPatterns({
+      ignore: stubHelper({ globalIgnore: { ignores: mockIgnores } }),
+    }),
+    ...overrides,
+  })
 
 const FR = 'fr'
 const flowFullName = 'test-flow'
@@ -130,7 +136,7 @@ describe('FlowTranslationProcessor', () => {
     it('Given flowTranslationProcessor, When process, Then completes without error', async () => {
       // Arrange
       const config = getConfig()
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
 
       // Act & Assert
       await expect(sut.process(new ChangeSet())).resolves.toEqual({
@@ -164,7 +170,7 @@ describe('FlowTranslationProcessor', () => {
 
     it('When writer emits XML, Then root element is <Translations> with xmlns namespace', async () => {
       // Act
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -179,7 +185,7 @@ describe('FlowTranslationProcessor', () => {
 
     it('When writer emits XML, Then XML declaration header is present', async () => {
       // Act
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -195,7 +201,7 @@ describe('FlowTranslationProcessor', () => {
 
     it('When writer emits XML, Then flowDefinitions element contains the flow fullName', async () => {
       // Act
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -209,7 +215,7 @@ describe('FlowTranslationProcessor', () => {
     })
 
     it('When the pruned in-file writer has already written, Then the Flow writer preserves its XML and adds packaged-flow translations', async () => {
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -227,7 +233,7 @@ describe('FlowTranslationProcessor', () => {
 
     it('When _collectFlowTranslations succeeds, Then result carries no warnings', async () => {
       // Act
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
 
       // Assert
@@ -261,7 +267,7 @@ describe('FlowTranslationProcessor', () => {
     })
 
     const drainedFlowWriter = async () => {
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -312,25 +318,6 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('Given an ignore helper that is already initialised', () => {
-    it('Given _initIgnoreHelper is called twice, Then buildIgnoreHelper is invoked only once', async () => {
-      // Arrange
-      const { buildIgnoreHelper } = await import(
-        '../../../../src/utils/ignoreHelper'
-      )
-      const mockedBuildIgnoreHelper = vi.mocked(buildIgnoreHelper)
-      config = getConfig()
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
-
-      // Act — call twice
-      await sut['_initIgnoreHelper']()
-      await sut['_initIgnoreHelper']()
-
-      // Assert
-      expect(mockedBuildIgnoreHelper).toHaveBeenCalledTimes(1)
-    })
-  })
-
   describe('Given an output translation with no flowDefinitions element', () => {
     beforeEach(() => {
       config = getConfig()
@@ -356,7 +343,7 @@ describe('FlowTranslationProcessor', () => {
 
     it('Then new flow is appended and sibling is preserved', async () => {
       // Act
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -374,7 +361,7 @@ describe('FlowTranslationProcessor', () => {
     it('Given two flows for the same translation, When _addFlowPerTranslation is called, Then both are stored', () => {
       // Arrange
       config = getConfig()
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const path = `${FR}.translation${METAFILE_SUFFIX}`
 
       // Act
@@ -396,7 +383,7 @@ describe('FlowTranslationProcessor', () => {
     it('Given a flow already in seenFullNames, When _mergeActualFlows is called, Then it is not duplicated', () => {
       // Arrange
       config = getConfig()
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const seenFullNames = new Set<string | undefined>(['existing'])
       const bucket: Array<{ fullName?: string }> = [{ fullName: 'existing' }]
       const rootCapture: RootCapture = {
@@ -428,7 +415,7 @@ describe('FlowTranslationProcessor', () => {
     it('Given two flows with the same full name, When _mergeActualFlows is called, Then only the first is kept', () => {
       // Arrange
       config = getConfig()
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const seenFullNames = new Set<string | undefined>()
       const bucket: Array<{ fullName?: string }> = []
       const rootCapture: RootCapture = {
@@ -481,7 +468,7 @@ describe('FlowTranslationProcessor', () => {
 
     it('When output XML is unparseable, Then falls back to empty merge and still produces copy', async () => {
       // Act
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
 
       // Assert — kills ConditionalExpression false that skips emptyTranslationMerge() fallback
@@ -520,7 +507,7 @@ describe('FlowTranslationProcessor', () => {
       // Any ArrayDeclaration mutation that inserts "Stryker was here" into
       // orderedChildren or the translations list would cause the XML serializer
       // to emit that string in the output. This strict negative assertion kills them.
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -537,7 +524,7 @@ describe('FlowTranslationProcessor', () => {
       // Then list.push(flowDef) makes it 2 elements. After calling twice: 3 elements.
       // Real: list=[], push → 1 element; second push → 2 elements.
       config = getConfig()
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const path = `${FR}.translation${METAFILE_SUFFIX}`
 
       // First call creates the list
@@ -561,7 +548,7 @@ describe('FlowTranslationProcessor', () => {
       config.repo = './'
       // Output XML has no flowDefinitions
       writtenOutput = `<?xml version="1.0" encoding="UTF-8"?><Translations xmlns="http://soap.sforce.com/2006/04/metadata"></Translations>`
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const merge = await sut['_mergeTranslationWithOutput'](
         `${FR}.translation${METAFILE_SUFFIX}`,
         writtenOutput
@@ -578,9 +565,7 @@ describe('FlowTranslationProcessor', () => {
       config = getConfig()
       config.output = 'output'
       mockedPathExists.mockResolvedValue(false as never)
-      const sut2 = new FlowTranslationProcessor(
-        getContext({ config, metadata })
-      )
+      const sut2 = new FlowTranslationProcessor(contextOf({ config, metadata }))
       return sut2['_mergeTranslationWithOutput'](
         `${FR}.translation${METAFILE_SUFFIX}`,
         writtenOutput
@@ -600,7 +585,7 @@ describe('FlowTranslationProcessor', () => {
       config.output = 'output'
       config.repo = './'
       writtenOutput = `<?xml version="1.0" encoding="UTF-8"?><Translations xmlns="http://soap.sforce.com/2006/04/metadata"><flowDefinitions><fullName>A</fullName></flowDefinitions><flowDefinitions><fullName>B</fullName></flowDefinitions></Translations>`
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const merge = await sut['_mergeTranslationWithOutput'](
         `${FR}.translation${METAFILE_SUFFIX}`,
         writtenOutput
@@ -628,7 +613,7 @@ describe('FlowTranslationProcessor', () => {
       config.output = 'output'
       config.repo = './'
       writtenOutput = `<?xml version="1.0" encoding="UTF-8"?><Translations xmlns="http://soap.sforce.com/2006/04/metadata"><customFieldTranslations><fullName>SomeField</fullName></customFieldTranslations><flowDefinitions><fullName>MyFlow</fullName></flowDefinitions></Translations>`
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const merge = await sut['_mergeTranslationWithOutput'](
         `${FR}.translation${METAFILE_SUFFIX}`,
         writtenOutput
@@ -650,7 +635,7 @@ describe('FlowTranslationProcessor', () => {
       config.output = 'output'
       config.repo = './'
       writtenOutput = `<?xml version="1.0" encoding="UTF-8"?><Translations xmlns="http://soap.sforce.com/2006/04/metadata"><flowDefinitions><fullName>Existing</fullName></flowDefinitions></Translations>`
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const merge = await sut['_mergeTranslationWithOutput'](
         `${FR}.translation${METAFILE_SUFFIX}`,
         writtenOutput
@@ -681,7 +666,7 @@ describe('FlowTranslationProcessor', () => {
       mockedGrepContent.mockResolvedValue([
         `${FR}.translation${METAFILE_SUFFIX}`,
       ])
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
 
       const firstChanges = addChange(
         new ChangeSet(),
@@ -726,7 +711,7 @@ describe('FlowTranslationProcessor', () => {
       `<?xml version="1.0" encoding="UTF-8"?>\n<Translations xmlns="http://soap.sforce.com/2006/04/metadata">\n${children}\n</Translations>`
 
     const collectedOutput = async () => {
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
       const copy = result.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -761,7 +746,7 @@ describe('FlowTranslationProcessor', () => {
       mockedReadPathFromGit.mockResolvedValue(
         translationXml([{ fullName: packagedFlow }])
       )
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
       const collected = await sut.transformAndCollect(changes)
       const copy = collected.copies[0]
       if (copy.kind !== CopyOperationKind.AugmentedContent) {
@@ -850,7 +835,7 @@ describe('FlowTranslationProcessor', () => {
     it('Given flowTranslationProcessor, When isCollector, Then returns true', () => {
       // Arrange
       const config = getConfig()
-      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
 
       // Act & Assert
       expect(sut.isCollector).toBe(true)
@@ -873,7 +858,7 @@ describe('FlowTranslationProcessor', () => {
         config.repo = './'
         config.output = outputPath
         changes = new ChangeSet()
-        sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+        sut = new FlowTranslationProcessor(contextOf({ config, metadata }))
         mockedGrepContent.mockResolvedValue([translationPath])
       })
 

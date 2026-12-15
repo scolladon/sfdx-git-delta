@@ -19,7 +19,6 @@ import type { RunContext } from '../types/runContext.js'
 import { pushAll } from '../utils/arrayUtils.js'
 import { wrapError } from '../utils/errorUtils.js'
 import { lineOf } from '../utils/gitLine.js'
-import { buildIgnoreHelper } from '../utils/ignoreHelper.js'
 import { Logger, lazy } from '../utils/LoggingService.js'
 import { MessageService } from '../utils/MessageService.js'
 import MetadataDiff from '../utils/metadataDiff/index.js'
@@ -69,7 +68,7 @@ export default class InFileHandler extends StandardHandler {
       // ignore only. The destructive ignore must still apply to them.
       // Deletion lines are left alone: the main diff already filtered them,
       // and the include pass's ones must win over the ignore.
-      if (await this._keepsDestructiveChanges()) {
+      if (this._keepsDestructiveChanges()) {
         this._collectManifestFromComparison(
           elements,
           ManifestTarget.DestructiveChanges,
@@ -148,10 +147,11 @@ export default class InFileHandler extends StandardHandler {
     }
   }
 
-  protected async _keepsDestructiveChanges(): Promise<boolean> {
+  protected _keepsDestructiveChanges(): boolean {
     if (this.changeType !== MODIFICATION) return true
-    const ignoreHelper = await buildIgnoreHelper(this.config)
-    return ignoreHelper.keep(lineOf(DELETION, this.element.basePath))
+    return this.ctx.patterns.ignore.keep(
+      lineOf(DELETION, this.element.basePath)
+    )
   }
 
   protected _getQualifiedName() {

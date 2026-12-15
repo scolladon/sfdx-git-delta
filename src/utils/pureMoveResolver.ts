@@ -27,7 +27,6 @@ import {
   type UnionListing,
 } from './containerUnion.js'
 import { getErrorMessage } from './errorUtils.js'
-import { buildIgnoreHelper } from './ignoreHelper.js'
 import { log } from './LoggingDecorator.js'
 import { Logger, lazy } from './LoggingService.js'
 import MetadataDiff, { type DiffOutcome } from './metadataDiff/index.js'
@@ -125,14 +124,11 @@ export default class PureMoveResolver {
     lines: readonly string[],
     cancelled: readonly DeferredDeletion[]
   ): Promise<MoveResolution> {
-    const [view, ignore] = await Promise.all([
-      this.loadView(),
-      buildIgnoreHelper(this.ctx.config),
-    ])
+    const view = await this.loadView()
     const env: MoveEnv = {
       metadata: this.ctx.metadata,
       source: this.ctx.config.source,
-      ignore,
+      ignore: this.ctx.patterns.ignore,
     }
     const groups = this.groupMoves(lines, cancelled)
     const probes = await this.probeAll(groups)

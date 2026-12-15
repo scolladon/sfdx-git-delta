@@ -2,12 +2,11 @@
 
 import { DELETION } from '../constant/gitConstants.js'
 import TypeHandlerFactory from '../service/typeHandlerFactory.js'
-import type { Config } from '../types/config.js'
 import type { RunContext } from '../types/runContext.js'
 import type { RenameTriple } from './changeSet.js'
 import { getErrorMessage } from './errorUtils.js'
 import { additionLineOf, lineOf } from './gitLine.js'
-import { buildIgnoreHelper, type IgnoreHelper } from './ignoreHelper.js'
+import type { IgnoreHelper } from './ignoreHelper.js'
 import { log } from './LoggingDecorator.js'
 import { Logger, lazy } from './LoggingService.js'
 import type { RenamePathPair } from './repoGitDiff.js'
@@ -25,11 +24,11 @@ import type { RenamePathPair } from './repoGitDiff.js'
  * add/delete or no-ops already covered by the handler pipeline.
  */
 export default class RenameResolver {
-  private readonly config: Config
+  private readonly ignoreHelper: IgnoreHelper
   private readonly factory: TypeHandlerFactory
 
   constructor(ctx: RunContext) {
-    this.config = ctx.config
+    this.ignoreHelper = ctx.patterns.ignore
     this.factory = new TypeHandlerFactory(ctx)
   }
 
@@ -37,23 +36,24 @@ export default class RenameResolver {
   public async resolve(
     pairs: readonly RenamePathPair[]
   ): Promise<readonly RenameTriple[]> {
-    const ignoreHelper = await buildIgnoreHelper(this.config)
     const triples: RenameTriple[] = []
     for (const pair of pairs) {
-      const resolved = await this._resolve(pair, ignoreHelper)
+      const resolved = await this._resolve(pair)
       if (resolved) triples.push(resolved)
     }
     return triples
   }
 
   private async _resolve(
-    pair: RenamePathPair,
-    ignoreHelper: IgnoreHelper
+    pair: RenamePathPair
   ): Promise<{ type: string; from: string; to: string } | null> {
     try {
       const fromLine = lineOf(DELETION, pair.fromPath)
       const toLine = additionLineOf(pair.toPath)
-      if (!ignoreHelper.keep(fromLine) || !ignoreHelper.keep(toLine)) {
+      if (
+        !this.ignoreHelper.keep(fromLine) ||
+        !this.ignoreHelper.keep(toLine)
+      ) {
         return null
       }
       const fromHandler = await this.factory.getTypeHandler(fromLine)

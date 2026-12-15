@@ -5,7 +5,6 @@ import DiffLineInterpreter from '../service/diffLineInterpreter.js'
 import type { HandlerResult, ManifestElement } from '../types/handlerResult.js'
 import { emptyResult, mergeResults } from '../types/handlerResult.js'
 import type ChangeSet from '../utils/changeSet.js'
-import { buildIncludeHelper } from '../utils/ignoreHelper.js'
 import { log } from '../utils/LoggingDecorator.js'
 
 import BaseProcessor, {
@@ -49,12 +48,12 @@ export default class IncludeProcessor extends BaseProcessor {
       return emptyResult()
     }
 
-    const includeLines = await this._gatherIncludeLines()
+    const includeLines = this._gatherIncludeLines()
     return await this._collectIncludes(includeLines, changes)
   }
 
-  protected async _gatherIncludeLines(): Promise<Map<GitChange, string[]>> {
-    const includeHelper = await buildIncludeHelper(this.config)
+  protected _gatherIncludeLines(): Map<GitChange, string[]> {
+    const { include } = this.ctx.patterns
     const includeLines = new Map<GitChange, string[]>()
     const gitChanges: GitChange[] = [ADDITION, DELETION]
     const lines: string[] = this.ctx.trees.filesUnder(
@@ -64,7 +63,7 @@ export default class IncludeProcessor extends BaseProcessor {
     for (const line of lines) {
       gitChanges.forEach((changeType: GitChange) => {
         const changedLine = `${changeType}${TAB}${line}`
-        if (!includeHelper.keep(changedLine)) {
+        if (!include.keep(changedLine)) {
           const changed = includeLines.get(changeType) ?? []
           changed.push(changedLine)
           includeLines.set(changeType, changed)

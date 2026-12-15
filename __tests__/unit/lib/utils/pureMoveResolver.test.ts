@@ -6,7 +6,11 @@ vi.mock('../../../../src/utils/LoggingService')
 import { ObjectId } from '@scolladon/tsgit'
 import type { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
-import { NO_UNIONS, type UnionOutcomes } from '../../../../src/types/runContext'
+import {
+  NO_UNIONS,
+  type RunContext,
+  type UnionOutcomes,
+} from '../../../../src/types/runContext'
 import { comparisonName } from '../../../../src/utils/comparisonName'
 import type {
   DiffOutcome,
@@ -17,7 +21,12 @@ import PureMoveResolver, {
 } from '../../../../src/utils/pureMoveResolver'
 import type { DeferredDeletion } from '../../../../src/utils/repoGitDiff'
 import { sourceDirs } from '../../../__utils__/sourceDirs'
-import { getConfig, getContext } from '../../../__utils__/testWork'
+import {
+  getConfig,
+  getContext,
+  getPatterns,
+  stubHelper,
+} from '../../../__utils__/testWork'
 
 const mockGetTypeHandler = vi.fn()
 vi.mock('../../../../src/service/typeHandlerFactory', () => ({
@@ -27,9 +36,11 @@ vi.mock('../../../../src/service/typeHandlerFactory', () => ({
 }))
 
 const mockKeep = vi.fn<(line: string) => boolean>()
-vi.mock('../../../../src/utils/ignoreHelper', () => ({
-  buildIgnoreHelper: vi.fn(async () => ({ keep: mockKeep })),
-}))
+const contextOf = (overrides: Partial<RunContext> = {}): RunContext =>
+  getContext({
+    patterns: getPatterns({ ignore: stubHelper({ keep: mockKeep }) }),
+    ...overrides,
+  })
 
 const FROM = 'from-sha'
 const TO = 'to-sha'
@@ -124,7 +135,7 @@ describe('PureMoveResolver', () => {
 
   const newSut = () =>
     new PureMoveResolver(
-      getContext({
+      contextOf({
         config: { ...getConfig(), from: FROM, to: TO },
         metadata,
       }),
@@ -506,7 +517,7 @@ describe('PureMoveResolver', () => {
         to: sameBlobs.to,
       })
       const sut = new PureMoveResolver(
-        getContext({
+        contextOf({
           config: {
             ...getConfig(),
             from: FROM,

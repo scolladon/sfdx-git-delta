@@ -26,7 +26,6 @@ import { eachLimit } from '../utils/concurrency/index.js'
 import { getConcurrencyThreshold } from '../utils/concurrencyUtils.js'
 import { grepContentMatching, readPathFromGit } from '../utils/fsHelper.js'
 import { isSamePath, isSubDir, pathExists, readFile } from '../utils/fsUtils.js'
-import { buildIgnoreHelper, IgnoreHelper } from '../utils/ignoreHelper.js'
 import { log } from '../utils/LoggingDecorator.js'
 import {
   parseFromSideSwallowing,
@@ -85,8 +84,6 @@ const emptyTranslationMerge = (): TranslationMerge => ({
 
 export default class FlowTranslationProcessor extends BaseProcessor {
   protected readonly translations: Map<string, FlowDefinition[]> = new Map()
-  protected ignoreHelper: IgnoreHelper | undefined
-  protected isOutputEqualsToRepo: boolean | undefined
   protected packagedFlows: ReadonlySet<string | undefined> = new Set()
 
   override get isCollector(): boolean {
@@ -126,12 +123,6 @@ export default class FlowTranslationProcessor extends BaseProcessor {
       this.config
     )
 
-    // Eager-init ignoreHelper + isOutputEqualsToRepo BEFORE the parallel
-    // loop: under eachLimit multiple workers would otherwise race the
-    // `if (!this.ignoreHelper)` guard, each triggering a redundant
-    // buildIgnoreHelper and then racing to assign the result.
-    await this._initIgnoreHelper()
-
     // Translation files are independent; parse them in parallel under the
     // shared concurrency cap. this.translations.set is keyed by distinct
     // translationPath values so per-file writes do not overlap.
@@ -146,17 +137,13 @@ export default class FlowTranslationProcessor extends BaseProcessor {
     )
   }
 
-  protected async _initIgnoreHelper(): Promise<void> {
-    if (this.ignoreHelper) return
-    this.ignoreHelper = await buildIgnoreHelper(this.config)
-    this.isOutputEqualsToRepo = isSamePath(this.config.output, this.config.repo)
+  protected get isOutputEqualsToRepo(): boolean {
+    return isSamePath(this.config.output, this.config.repo)
   }
 
   protected _canParse(translationPath: string): boolean {
-    // _initIgnoreHelper is awaited by _buildFlowDefinitionsMap before any
-    // worker runs, so the helper is guaranteed initialised here.
     return (
-      !this.ignoreHelper!.globalIgnore.ignores(translationPath) &&
+      !this.ctx.patterns.ignore.globalIgnore.ignores(translationPath) &&
       (this.isOutputEqualsToRepo ||
         !isSubDir(this.config.output, translationPath))
     )

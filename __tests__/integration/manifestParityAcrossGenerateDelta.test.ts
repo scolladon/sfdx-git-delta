@@ -157,7 +157,12 @@ const runBuilderPipeline = async (
     scopePaths
   )
   const result = await new DiffLineInterpreter(
-    getContext({ config, metadata, trees })
+    getContext({
+      config,
+      metadata,
+      trees,
+      patterns: await loadRunPatterns(config),
+    })
   ).process(lines)
   const changes = ChangeSet.from(result.elements)
   return {
