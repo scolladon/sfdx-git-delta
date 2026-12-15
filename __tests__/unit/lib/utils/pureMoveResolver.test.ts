@@ -251,19 +251,6 @@ describe('PureMoveResolver', () => {
             handlerAnswering('Foo', true)
           ),
       ],
-      [
-        'the package directories differ',
-        () =>
-          arrange(
-            sameBlobs,
-            JSON.stringify({
-              packageDirectories: [
-                { path: 'force-app/main' },
-                { path: 'force-app/other' },
-              ],
-            })
-          ),
-      ],
       ['the class blob differs', () => arrange(changedBlob(NEW_CLS))],
       ['the meta blob differs', () => arrange(changedBlob(NEW_META))],
       [
@@ -311,19 +298,6 @@ describe('PureMoveResolver', () => {
       ],
     })
 
-    it('When the handler does not compare elements, Then only one line of the group is probed and the additions are kept', async () => {
-      // Arrange
-      arrange(sameBlobs, crossEntryProject)
-      const sut = newSut()
-
-      // Act
-      const result = await sut.resolve(lines, cancelled())
-
-      // Assert
-      expect(result.lines).toEqual(lines)
-      expect(mockGetTypeHandler).toHaveBeenCalledTimes(1)
-    })
-
     it('When the handler compares elements, Then every line of the group is probed', async () => {
       // Arrange
       arrange(sameBlobs, crossEntryProject)
@@ -338,29 +312,6 @@ describe('PureMoveResolver', () => {
       // Assert
       expect(result.lines).toEqual(lines)
       expect(mockGetTypeHandler).toHaveBeenCalledTimes(4)
-    })
-  })
-
-  describe('Given a spanning move whose first line cannot be probed', () => {
-    it('When resolve runs, Then the group is kept without probing its other lines', async () => {
-      // Arrange
-      const crossEntryProject = JSON.stringify({
-        packageDirectories: [
-          { path: 'force-app/main' },
-          { path: 'force-app/other' },
-        ],
-      })
-      arrange(sameBlobs, crossEntryProject)
-      mockGetTypeHandler.mockRejectedValue(new Error('lookup failed'))
-      const sut = newSut()
-
-      // Act
-      const result = await sut.resolve(lines, cancelled())
-
-      // Assert
-      expect(result.lines).toEqual(lines)
-      expect(result.skipCause).toBeUndefined()
-      expect(mockGetTypeHandler).toHaveBeenCalledTimes(1)
     })
   })
 

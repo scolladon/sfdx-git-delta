@@ -513,7 +513,6 @@ A component moved to another directory is not a change: SGD recognizes the move 
 - the deleted and the added files declare the same type and member;
 - every file is identical byte for byte, and the files keep the same layout relative to each other;
 - the component is complete: the move carries every file of the component;
-- the component stays in the same package directory of `sfdx-project.json`, each side being read at its own revision (when neither revision has an `sfdx-project.json`, all paths count as one package directory);
 - the source is visible to `--ignore-file [-i]`: a source under it is deployed as usual. A source only `--ignore-destructive-file [-D]` covers moves like any other. A destination under `--ignore-destructive-file [-D]` alone is still suppressed.
 
 ```sh
@@ -524,7 +523,7 @@ $ git commit -m "move AccountService"
 $ sf sgd source delta --from HEAD~1
 ```
 
-Both manifests are empty. A move that also edits a file, leaves a file behind, or crosses package directories is not a pure move: it is reported as an addition and a deletion, as before. A component moved with an edit out of a directory an ignore file covers is reported as modified.
+Both manifests are empty. A move that also edits a file or leaves a file behind is not a pure move: it is reported as an addition and a deletion, as before. A component moved with an edit out of a directory an ignore file covers is reported as modified.
 
 Labels are different, because a `CustomLabels` file holds many components. When a labels file is moved inside a package directory (deleted at one path, added at another), SGD compares the labels of all the `CustomLabels` files of that package directory before and after the change: labels that only moved are not redeployed, changed or added labels reach `package.xml`, and a label gone from every file reaches `destructiveChanges.xml`.
 

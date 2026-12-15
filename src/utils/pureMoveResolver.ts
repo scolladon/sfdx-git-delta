@@ -18,7 +18,6 @@ import {
   type MoveEnv,
   type MoveGroup,
   type Probe,
-  spansEntries,
 } from './componentMove.js'
 import { eachLimit } from './concurrency/index.js'
 import { getConcurrencyThreshold } from './concurrencyUtils.js'
@@ -137,7 +136,7 @@ export default class PureMoveResolver {
       ignore,
     }
     const groups = this.groupMoves(lines, cancelled)
-    const probes = await this.probeAll(groups, view)
+    const probes = await this.probeAll(groups)
     const judged = this.judge(groups, { lines, probes }, view, env)
     const unions = await this.diffUnions(judged.triggers, { lines, view, env })
     const dropped = new Set([...judged.dropped, ...unions.dropped])
@@ -191,31 +190,11 @@ export default class PureMoveResolver {
     return { project, blobIds }
   }
 
-  // A group spanning package directories is never a pure move; only an
-  // element-comparing handler still needs its lines for union triggers, and a
-  // group's lines share one handler, so one line tells which case it is.
   private async probeAll(
-    groups: readonly MoveGroup[],
-    view: RevisionView
+    groups: readonly MoveGroup[]
   ): Promise<ReadonlyMap<string, Probe>> {
     const probes = new Map<string, Probe>()
-    const spanning = new Set(groups.filter(group => spansEntries(group, view)))
-    const local = groups.filter(group => !spanning.has(group))
-    await this.probeLines(
-      [
-        ...local.flatMap(linesOf),
-        ...[...spanning].flatMap(group => linesOf(group).slice(0, 1)),
-      ],
-      probes
-    )
-    // Only the head line of a spanning group is probed so far.
-    const comparing = [...spanning].filter(group =>
-      linesOf(group).some(line => probes.get(line)?.comparesElements)
-    )
-    await this.probeLines(
-      comparing.flatMap(group => linesOf(group).slice(1)),
-      probes
-    )
+    await this.probeLines(groups.flatMap(linesOf), probes)
     return probes
   }
 
@@ -253,7 +232,7 @@ export default class PureMoveResolver {
     view: RevisionView,
     env: MoveEnv
   ): Judgement {
-    const candidates = this.candidatesOf(groups, probes, view, env)
+    const candidates = this.candidatesOf(groups, probes, env)
     const indexes = indexComponents([...candidates.values()], view, env)
     const pure = [...candidates].filter(([group, candidate]) =>
       isPure(group.name, candidate, view, indexes)
@@ -287,12 +266,11 @@ export default class PureMoveResolver {
   private candidatesOf(
     groups: readonly MoveGroup[],
     probes: ReadonlyMap<string, Probe>,
-    view: RevisionView,
     env: MoveEnv
   ): ReadonlyMap<MoveGroup, Candidate> {
     return new Map(
       groups.flatMap((group): [MoveGroup, Candidate][] => {
-        const candidate = candidateOf(group, probes, view, env)
+        const candidate = candidateOf(group, probes, env)
         return candidate ? [[group, candidate]] : []
       })
     )

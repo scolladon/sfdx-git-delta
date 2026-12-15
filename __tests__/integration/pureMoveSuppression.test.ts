@@ -116,12 +116,9 @@ describe('Given a class moved with a content change', () => {
 })
 
 const BILLING_ROOT = 'billing/main/default'
-const BILLING_FOO_PATHS = FOO.map(({ path }) =>
-  path.replace(DEFAULT_ROOT, BILLING_ROOT)
-)
-const BILLING_FOO_DEPLOYED: Partial<Outcome> = {
+const CROSS_DIRECTORY_FOO_DEPLOYED: Partial<Outcome> = {
   pkg: ['ApexClass:Foo'],
-  copied: BILLING_FOO_PATHS,
+  copied: FOO.map(({ path }) => path.replace(DEFAULT_ROOT, BILLING_ROOT)),
   changes: ['modify:ApexClass:Foo'],
 }
 
@@ -153,6 +150,31 @@ const componentCases: readonly Case[] = [
     expected: {},
   },
   {
+    title:
+      'an identical bundle moved into another package directory is neither deployed nor copied',
+    base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...CMP],
+    change: movesOf(CMP, DEFAULT_ROOT, BILLING_ROOT),
+    expected: {},
+  },
+  {
+    title:
+      'a class moved into another package directory with an edit is deployed',
+    base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...FOO],
+    change: [
+      ...movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
+      add(`${BILLING_ROOT}/classes/Foo.cls`, 'public class Foo { }'),
+    ],
+    expected: CROSS_DIRECTORY_FOO_DEPLOYED,
+  },
+  {
+    title:
+      'a class moved into another package directory out of a directory the ignore file covers is deployed',
+    base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...FOO],
+    change: movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
+    ignore: ['force-app/main/'],
+    expected: CROSS_DIRECTORY_FOO_DEPLOYED,
+  },
+  {
     title: 'a bundle moved with one file changed is deployed whole',
     base: [PROJECT, ...CMP],
     change: [...CMP_MOVE, add(CMP_MOVED_PATHS[0] as string, LWC_JS_CHANGED)],
@@ -177,34 +199,29 @@ const componentCases: readonly Case[] = [
     expected: CMP_DEPLOYED(CMP_MOVED_PATHS.slice(0, 2)),
   },
   {
-    title: 'a class moved into another package directory is deployed',
+    title:
+      'a class moved into another package directory is neither deployed nor copied',
     base: [file(PROJECT_FILE, projectJson(['force-app', 'billing'])), ...FOO],
     change: movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
-    expected: BILLING_FOO_DEPLOYED,
+    expected: {},
   },
   {
-    title: 'a class moved from outside every package directory is deployed',
+    title:
+      'a class moved from outside every package directory is neither deployed nor copied',
     base: [PROJECT, ...classFiles('unpackaged', 'Foo')],
     change: movesOf(
       classFiles('unpackaged', 'Foo'),
       'unpackaged',
       DEFAULT_ROOT
     ),
-    expected: {
-      pkg: ['ApexClass:Foo'],
-      copied: FOO.map(({ path }) => path),
-      changes: ['modify:ApexClass:Foo'],
-    },
+    expected: {},
   },
   {
-    title: 'a class moved to outside every package directory is deployed',
+    title:
+      'a class moved to outside every package directory is neither deployed nor copied',
     base: [PROJECT, ...FOO],
     change: movesOf(FOO, DEFAULT_ROOT, 'unpackaged'),
-    expected: {
-      pkg: ['ApexClass:Foo'],
-      copied: FOO.map(({ path }) => path.replace(DEFAULT_ROOT, 'unpackaged')),
-      changes: ['modify:ApexClass:Foo'],
-    },
+    expected: {},
   },
   {
     title:
@@ -215,13 +232,13 @@ const componentCases: readonly Case[] = [
   },
   {
     title:
-      'a class moved into a directory the project only declares at the target revision is deployed',
+      'a class moved into a directory the project only declares at the target revision is neither deployed nor copied',
     base: [file(PROJECT_FILE, projectJson(['force-app'])), ...FOO],
     change: [
       ...movesOf(FOO, DEFAULT_ROOT, BILLING_ROOT),
       add(PROJECT_FILE, projectJson(['force-app', 'billing'])),
     ],
-    expected: BILLING_FOO_DEPLOYED,
+    expected: {},
   },
   {
     title:
@@ -238,19 +255,14 @@ const componentCases: readonly Case[] = [
     expected: {},
   },
   {
-    title: 'a class moved across nested package directories is deployed',
+    title:
+      'a class moved across nested package directories is neither deployed nor copied',
     base: [
       file(PROJECT_FILE, projectJson(['force-app', 'force-app/billing'])),
       ...FOO,
     ],
     change: movesOf(FOO, DEFAULT_ROOT, 'force-app/billing/main/default'),
-    expected: {
-      pkg: ['ApexClass:Foo'],
-      copied: FOO.map(({ path }) =>
-        path.replace(DEFAULT_ROOT, 'force-app/billing/main/default')
-      ),
-      changes: ['modify:ApexClass:Foo'],
-    },
+    expected: {},
   },
   {
     title:
