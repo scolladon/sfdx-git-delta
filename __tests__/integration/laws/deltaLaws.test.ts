@@ -769,6 +769,10 @@ const BY_DESIGN: readonly DesignRule[] = [
 
 // Which entries absorbed which details, over every kit of the run.
 const claimsOf = new Map<string, DesignRule[]>()
+// The law and kit pairs the run evaluated: a filtered run leaves some out,
+// and an entry is only judged once every pair it covers has run.
+const evaluated = new Set<string>()
+const pairOf = (law: string, kit: string): string => `${law} | ${kit}`
 const designRulesOf = (
   law: string,
   kit: string,
@@ -785,14 +789,23 @@ const designRulesOf = (
 }
 
 afterAll(() => {
+  const kitNames = new Set(KITS.map(kit => kit.name))
   const claimed = new Set([...claimsOf.values()].flat())
-  const absorbsNothing = BY_DESIGN.filter(entry => !claimed.has(entry)).map(
-    ({ law, kits, rule }) => `${law} | ${kits.join(', ')} | ${rule}`
-  )
+  const nameOf = ({ law, kits, rule }: DesignRule): string =>
+    `${law} | ${kits.join(', ')} | ${rule}`
+  const namesUnknownKit = BY_DESIGN.filter(entry =>
+    entry.kits.some(kit => !kitNames.has(kit))
+  ).map(nameOf)
+  const absorbsNothing = BY_DESIGN.filter(
+    entry =>
+      entry.kits.every(kit => evaluated.has(pairOf(entry.law, kit))) &&
+      !claimed.has(entry)
+  ).map(nameOf)
   const absorbedTwice = [...claimsOf]
     .filter(([, entries]) => entries.length > 1)
     .map(([detail]) => detail)
-  expect({ absorbsNothing, absorbedTwice }).toEqual({
+  expect({ namesUnknownKit, absorbsNothing, absorbedTwice }).toEqual({
+    namesUnknownKit: [],
     absorbsNothing: [],
     absorbedTwice: [],
   })
@@ -874,6 +887,7 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
   const distinctPairs = pairs.filter(([from, to]) => from !== to)
 
   const report = (law: string, found: readonly string[]): void => {
+    evaluated.add(pairOf(law, kit.name))
     expect(
       found.filter(detail => !designRulesOf(law, kit.name, detail).length)
     ).toEqual([])
