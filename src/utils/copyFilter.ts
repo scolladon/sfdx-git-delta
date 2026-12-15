@@ -1,19 +1,9 @@
 import ignore, { type Ignore } from 'ignore'
 
-import type { Config } from '../types/config.js'
-import { readFile } from './fsUtils.js'
-import { buildIgnoreHelper, buildIncludeHelper } from './ignoreHelper.js'
+import type { RunPatterns } from './runPatterns.js'
 
 export type CopyFilter = Readonly<{ hides: (path: string) => boolean }>
 
-type CopyFilterConfig = Pick<
-  Config,
-  'ignore' | 'ignoreDestructive' | 'include' | 'includeDestructive'
->
-
-type PathTest = (path: string) => boolean
-
-const NAMES_NOTHING: PathTest = _path => false
 const LINE_SEPARATOR = '\n'
 const PATH_SEPARATOR = '/'
 const NON_LITERAL_NAME = /[*?[\]\\]/
@@ -37,37 +27,21 @@ const matchesFileItself = (matcher: Ignore, path: string): boolean => {
   return directory === undefined || !matcher.ignores(directory)
 }
 
-const fileNamers = async (includePath: string): Promise<Ignore[]> => {
-  const content = await readFile(includePath)
-  return content
-    .toString()
+const fileNamers = (includeText: string): readonly Ignore[] =>
+  includeText
     .split(LINE_SEPARATOR)
     .filter(namesAFile)
     .map(pattern => ignore().add(pattern))
-}
-
-// Built only when an include file is set: the include helper is a per-process
-// singleton, and building it empty would shadow a later run's include file.
-const includedBy = async (config: CopyFilterConfig): Promise<PathTest> => {
-  if (!config.include) return NAMES_NOTHING
-  const [{ globalIgnore }, namers] = await Promise.all([
-    buildIncludeHelper(config),
-    fileNamers(config.include),
-  ])
-  return path =>
-    globalIgnore.ignores(path) &&
-    namers.some(namer => matchesFileItself(namer, path))
-}
 
 // Only an include pattern that names a file by its file name overrides the
 // ignore file: a directory or wildcard pattern also covers files the ignore
 // file hides one by one.
-export const buildCopyFilter = async (
-  config: CopyFilterConfig
-): Promise<CopyFilter> => {
-  const [{ globalIgnore }, named] = await Promise.all([
-    buildIgnoreHelper(config),
-    includedBy(config),
-  ])
-  return { hides: path => globalIgnore.ignores(path) && !named(path) }
+export const buildCopyFilter = (patterns: RunPatterns): CopyFilter => {
+  const namers = fileNamers(patterns.includeText)
+  const isNamed = (path: string): boolean =>
+    patterns.include.globalIgnore.ignores(path) &&
+    namers.some(namer => matchesFileItself(namer, path))
+  return {
+    hides: path => patterns.ignore.globalIgnore.ignores(path) && !isNamed(path),
+  }
 }

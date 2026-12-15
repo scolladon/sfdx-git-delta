@@ -8,7 +8,6 @@ import GitAdapter from '../../src/adapter/GitAdapter'
 import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
 import type { Manifest } from '../../src/types/work'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   buildInFileDestructiveIgnoreFixtureRepo,
   FIXTURE_HOOK_BUDGET_MS,
@@ -40,7 +39,7 @@ const trackedTempDir = async (prefix: string): Promise<string> => {
   return dir
 }
 
-// _buildInclude resolves a relative path against process.cwd(), so the path
+// loadRunPatterns resolves a relative path against process.cwd(), so the path
 // handed to config must be absolute.
 const writePattern = async (path: string): Promise<string> => {
   const file = join(
@@ -88,7 +87,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIncludeInstance()
 })
 
 afterAll(async () => {

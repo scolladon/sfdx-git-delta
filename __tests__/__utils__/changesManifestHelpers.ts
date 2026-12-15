@@ -37,9 +37,7 @@ export const readManifestXml = async (
   return { packageXml, destructiveXml }
 }
 
-// Both halves must share identical overrides: IgnoreHelper caches its
-// singleton on first call regardless of arguments, so the `off` and `on`
-// runs below share one cached helper.
+// Both halves get identical overrides, so only the changes manifest differs.
 export const runBothModes = async (
   runSgd: (overrides: Partial<ConfigInput>) => Promise<RunSgdResult>,
   trackedTempDir: (prefix: string) => Promise<string>,

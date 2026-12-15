@@ -9,7 +9,6 @@ import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
 import { ChangeKind } from '../../src/types/handlerResult'
 import type { Manifest } from '../../src/types/work'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   type ChangesManifestJson,
   readManifestXml,
@@ -87,8 +86,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
 })
 
 afterAll(async () => {
@@ -311,7 +308,7 @@ describe('Given a report whose DeveloperName equals its own folder name', () => 
 
 describe('Given a report moved into a globally ignored path', () => {
   it('When --ignore-file covers the move destination, Then the source deletion survives for every moved report', async () => {
-    // Arrange — _buildIgnore reads this with a plain fs.readFile, which
+    // Arrange — loadRunPatterns reads this with a plain fs.readFile, which
     // resolves a relative path against process.cwd(), so config.ignore must
     // get an absolute path. Kept out of the shared fixture repo so no test
     // mutates it after beforeAll.
@@ -338,7 +335,7 @@ describe('Given a report folder move reported through a changes manifest and a d
   const sourceFolderIgnoreOverrides = async (): Promise<
     Partial<ConfigInput>
   > => {
-    // Arrange — _buildIgnore reads this with a plain fs.readFile, which
+    // Arrange — loadRunPatterns reads this with a plain fs.readFile, which
     // resolves a relative path against process.cwd(), so config.ignoreDestructive
     // must get an absolute path.
     const ignoreDestructive = join(

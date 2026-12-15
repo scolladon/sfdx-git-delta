@@ -23,7 +23,6 @@ import type { Config, ConfigInput } from '../../src/types/config'
 import type { Manifest } from '../../src/types/work'
 import ChangeSet from '../../src/utils/changeSet'
 import { getConcurrencyThreshold } from '../../src/utils/concurrencyUtils'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import { MessageService } from '../../src/utils/MessageService'
 import RepoGitDiff from '../../src/utils/repoGitDiff'
 import { loadRunPatterns } from '../../src/utils/runPatterns'
@@ -184,8 +183,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
   // A failing assertion on a spy set up mid-test would otherwise skip its
   // mockRestore() and leak the prototype spy into later tests.
   vi.restoreAllMocks()

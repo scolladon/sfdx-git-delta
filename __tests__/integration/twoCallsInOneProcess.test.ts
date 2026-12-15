@@ -129,4 +129,20 @@ describe('Given two calls in one process', () => {
     // Assert
     expect(result.pkg).toEqual(classMembers(['Aaa']))
   })
+
+  it('When each call ignores another class, Then the second call copies the files the first one hid', async () => {
+    // Arrange
+    const first = await patternOverrides({ ignore: named('Aaa') })
+    const overrides = await patternOverrides({ ignore: named('Bbb') })
+    await outcomeOf({ refs, overrides: first })
+
+    // Act
+    const result = await outcomeOf({ refs, overrides })
+
+    // Assert
+    expect(result.copied).toEqual([
+      classPath('Aaa'),
+      `${classPath('Aaa')}-meta.xml`,
+    ])
+  })
 })

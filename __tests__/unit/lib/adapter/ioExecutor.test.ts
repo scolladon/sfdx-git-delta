@@ -94,7 +94,7 @@ beforeEach(() => {
     getBufferContentOrEscalate: mockGetBufferContentOrEscalate,
     streamContent: mockStreamContent,
   })
-  mockBuildCopyFilter.mockResolvedValue({ hides: () => false })
+  mockBuildCopyFilter.mockReturnValue({ hides: () => false })
   mockMkdir.mockResolvedValue()
   mockRename.mockResolvedValue()
   mockUnlink.mockResolvedValue()
@@ -135,6 +135,21 @@ const readerOf = (paths: string[], revision = 'abc123'): TreeReader => {
 }
 
 describe('IOExecutor', () => {
+  describe('Given the patterns of a run', () => {
+    it('When two batches are executed, Then the copy filter is built once, from these patterns', async () => {
+      // Arrange
+      const ctx = getContext({ trees: treeReader })
+      const sut = new IOExecutor(ctx)
+
+      // Act
+      await sut.execute([])
+      await sut.execute([])
+
+      // Assert
+      expect(mockBuildCopyFilter).toHaveBeenCalledExactlyOnceWith(ctx.patterns)
+    })
+  })
+
   describe('Given generateDelta is false', () => {
     it('When execute is called with copies, Then still processes them', async () => {
       // Arrange
@@ -380,12 +395,12 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
+      mockBuildCopyFilter.mockReturnValue({
+        hides: (p: string) => p.endsWith('a.js'),
+      })
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
-      mockBuildCopyFilter.mockResolvedValue({
-        hides: (p: string) => p.endsWith('a.js'),
-      })
       mockFilesUnder.mockReturnValue([
         'staticresources/Lib/a.js',
         'staticresources/Lib.resource-meta.xml',
@@ -498,15 +513,15 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
+      mockBuildCopyFilter.mockReturnValue({
+        hides: (p: string) => p.endsWith('.eslintrc.json'),
+      })
       const sut = new IOExecutor(
         getContext({
           config: work.config,
           trees: readerOf(['lwc/.eslintrc.json', 'lwc/jsconfig.json']),
         })
       )
-      mockBuildCopyFilter.mockResolvedValue({
-        hides: (p: string) => p.endsWith('.eslintrc.json'),
-      })
       mockGetBufferContentOrEscalate.mockResolvedValue(Buffer.from('content'))
 
       // Act
@@ -532,12 +547,12 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
+      mockBuildCopyFilter.mockReturnValue({
+        hides: (p: string) => p === 'staticresources/Lib',
+      })
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
-      mockBuildCopyFilter.mockResolvedValue({
-        hides: (p: string) => p === 'staticresources/Lib',
-      })
       mockFilesUnder.mockReturnValue(['staticresources/Lib/a.js'])
       mockGetBufferContentOrEscalate.mockResolvedValue(Buffer.from('content'))
 
@@ -560,10 +575,10 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
+      mockBuildCopyFilter.mockReturnValue({ hides: () => true })
       const executor = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
-      mockBuildCopyFilter.mockResolvedValue({ hides: () => true })
 
       // Act
       await executor.execute([
@@ -948,6 +963,9 @@ describe('IOExecutor', () => {
       const work = getWork()
       work.config.to = 'abc123'
       work.config.output = 'output'
+      mockBuildCopyFilter.mockReturnValue({
+        hides: (path: string) => path.includes('ignored'),
+      })
       const executor = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
@@ -956,9 +974,6 @@ describe('IOExecutor', () => {
         'permissionsets/MyPS/ignored.xml',
       ])
       mockGetBufferContent.mockResolvedValue(Buffer.from('content'))
-      mockBuildCopyFilter.mockResolvedValue({
-        hides: (path: string) => path.includes('ignored'),
-      })
 
       // Act
       await executor.execute([
@@ -1136,7 +1151,7 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
-      mockBuildCopyFilter.mockResolvedValue({ hides: () => true })
+      mockBuildCopyFilter.mockReturnValue({ hides: () => true })
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
@@ -1417,7 +1432,7 @@ describe('IOExecutor', () => {
       // Arrange
       const work = getWork()
       work.config.output = 'output'
-      mockBuildCopyFilter.mockResolvedValue({ hides: () => true })
+      mockBuildCopyFilter.mockReturnValue({ hides: () => true })
       const sut = new IOExecutor(
         getContext({ config: work.config, trees: treeReader })
       )
@@ -1664,7 +1679,7 @@ describe('IOExecutor', () => {
     it('When archive yields ignored entry, Then it is skipped and its stream is destroyed', async () => {
       // Arrange
       const knownPaths = makeFilePaths(26)
-      mockBuildCopyFilter.mockResolvedValue({
+      mockBuildCopyFilter.mockReturnValue({
         hides: (p: string) => p.includes('f0.xml'),
       })
       const { sut, resumeSpies, destroySpies } = makeArchiveSut(knownPaths, [
@@ -2129,7 +2144,7 @@ describe('IOExecutor', () => {
       work.config.output = 'output'
       const filePaths = Array.from({ length: 30 }, (_, i) => `bundle/f${i}.xml`)
       mockFilesUnder.mockReturnValue(filePaths)
-      mockBuildCopyFilter.mockResolvedValue({ hides: () => false })
+      mockBuildCopyFilter.mockReturnValue({ hides: () => false })
       const streamArchiveSpy = vi.fn(async function* () {
         for (const path of filePaths) {
           yield { path, stream: Readable.from([Buffer.from('x')]) }

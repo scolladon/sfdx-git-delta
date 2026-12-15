@@ -8,7 +8,6 @@ import GitAdapter from '../../../src/adapter/GitAdapter'
 import { MetadataRepository } from '../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../src/metadata/metadataManager'
 import type { Config } from '../../../src/types/config'
-import { IgnoreHelper } from '../../../src/utils/ignoreHelper'
 import RepoGitDiff from '../../../src/utils/repoGitDiff'
 import { loadRunPatterns } from '../../../src/utils/runPatterns'
 import {
@@ -35,8 +34,8 @@ import { sourceDirs } from '../../__utils__/sourceDirs'
 // moved, not rediscovered by accident.
 //
 // The real RepoGitDiff drives a real GitAdapter and a real IgnoreHelper
-// reading a real pattern file here — the unit seam mocks both
-// buildIgnoreHelper and the `to`-tree read, so only this file exercises a
+// reading a real pattern file here — the unit seam stubs both the ignore
+// helper and the `to`-tree read, so only this file exercises a
 // real pattern file against a real tree.
 //
 // The second block pins the trap the held-addition rule exists to avoid:
@@ -97,7 +96,7 @@ beforeAll(async () => {
   fixtureDir = await createTempDir('sgd-ignore-cancellation-fixture-')
   refs = buildIgnoreFixtureRepo(fixtureDir)
   globalMetadata = await getDefinition({})
-  // _buildIgnore reads this with a plain fs.readFile, which resolves a
+  // loadRunPatterns reads this with a plain fs.readFile, which resolves a
   // relative path against process.cwd() rather than the fixture directory —
   // the path handed to config.ignore/ignoreDestructive must be absolute.
   ignorePatternPath = join(fixtureDir, '.sgdignore-recycle-bin')
@@ -109,11 +108,9 @@ beforeAll(async () => {
 }, FIXTURE_HOOK_BUDGET_MS)
 
 afterEach(async () => {
-  // Both GitAdapter and IgnoreHelper cache a singleton keyed on the first
-  // call, so a later test in this file would otherwise reuse whichever
-  // instance an earlier one built.
+  // GitAdapter caches a singleton keyed on the first call, so a later test in
+  // this file would otherwise reuse the instance an earlier one built.
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
 })
 
 afterAll(async () => {
@@ -268,7 +265,7 @@ describe('Given a class deleted outright', () => {
   it('When only --ignore-file covers the same path, Then the deletion survives', async () => {
     // Arrange — the global ignore never gates a deletion line, so the same
     // pattern applied there leaves the deletion untouched. An unrelated
-    // destructive pattern is set explicitly: buildIgnore falls back to
+    // destructive pattern is set explicitly: loadRunPatterns falls back to
     // ignorePath for the destructive set when ignoreDestructive is empty,
     // and that fallback would otherwise smuggle the global pattern back in.
     const config = makeConfig({

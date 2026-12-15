@@ -8,7 +8,6 @@ import GitAdapter from '../../src/adapter/GitAdapter'
 import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
 import { ChangeKind } from '../../src/types/handlerResult'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   type ChangesManifestJson,
   readManifestXml,
@@ -177,8 +176,6 @@ export const usePureMoveHarness = (label: string): PureMoveHarness => {
 
   afterEach(async () => {
     await GitAdapter.closeAll()
-    IgnoreHelper.resetIgnoreInstance()
-    IgnoreHelper.resetIncludeInstance()
   })
 
   afterAll(async () => {

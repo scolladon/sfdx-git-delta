@@ -8,7 +8,6 @@ import GitAdapter from '../../src/adapter/GitAdapter'
 import { GIT_ARCHIVE_DIR_THRESHOLD } from '../../src/adapter/gitBlobReader'
 import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   buildLfsDirCopyFixtureRepo,
   FIXTURE_HOOK_BUDGET_MS,
@@ -107,8 +106,6 @@ const expectResolved = (
 describe('Given a decomposed permission set dir copied by sgd', () => {
   afterEach(async () => {
     await GitAdapter.closeAll()
-    IgnoreHelper.resetIgnoreInstance()
-    IgnoreHelper.resetIncludeInstance()
   })
 
   afterAll(async () => {

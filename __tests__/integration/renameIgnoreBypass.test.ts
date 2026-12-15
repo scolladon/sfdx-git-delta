@@ -9,7 +9,6 @@ import sgd from '../../src/main'
 import type { ConfigInput } from '../../src/types/config'
 import { ChangeKind } from '../../src/types/handlerResult'
 import type { Manifest } from '../../src/types/work'
-import { IgnoreHelper } from '../../src/utils/ignoreHelper'
 import {
   readManifestXml,
   runBothModes as runBothModesWithHelpers,
@@ -45,7 +44,7 @@ const writePatterns = async (
   name: string,
   patterns: string
 ): Promise<string> => {
-  // _buildIgnore reads this with a plain fs.readFile, which resolves a
+  // loadRunPatterns reads this with a plain fs.readFile, which resolves a
   // relative path against process.cwd(), so the path handed to config must
   // be absolute.
   const file = join(await trackedTempDir('sgd-rename-ignore-patterns-'), name)
@@ -101,8 +100,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await GitAdapter.closeAll()
-  IgnoreHelper.resetIgnoreInstance()
-  IgnoreHelper.resetIncludeInstance()
 })
 
 afterAll(async () => {

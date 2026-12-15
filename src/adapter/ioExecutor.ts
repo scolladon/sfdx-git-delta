@@ -66,14 +66,16 @@ export default class IOExecutor {
   protected readonly writtenDestinations: Set<string> = new Set()
   private readonly failedDestinations: Set<string> = new Set()
   private readonly outputWarnings: OutputWriteError[] = []
-  protected copyFilter!: CopyFilter
+  protected readonly copyFilter: CopyFilter
 
   constructor(
     protected readonly ctx: RunContext,
     protected readonly blobReader: GitBlobReader = GitAdapter.getInstance(
       ctx.config
     )
-  ) {}
+  ) {
+    this.copyFilter = buildCopyFilter(ctx.patterns)
+  }
 
   protected get config(): Config {
     return this.ctx.config
@@ -84,7 +86,6 @@ export default class IOExecutor {
   }
 
   public async execute(copies: readonly CopyOperation[]): Promise<void> {
-    this.copyFilter = await buildCopyFilter(this.config)
     const { trees } = this.ctx
     const fileCopies = expandComponentCopies(
       expandTypeDirCompanionCopies(copies, trees),
