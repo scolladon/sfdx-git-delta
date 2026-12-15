@@ -11,6 +11,7 @@ import { NO_RELOCATIONS, type RelocatedNames } from '../types/runContext.js'
 
 import { comparisonName } from './comparisonName.js'
 import { isKept } from './componentMove.js'
+import { isLabelsContainer } from './containerUnion.js'
 import { additionLineOf, lineOf, pathOfLine } from './gitLine.js'
 import { buildIgnoreHelper, type IgnoreHelper } from './ignoreHelper.js'
 import { Logger, lazy } from './LoggingService.js'
@@ -185,11 +186,23 @@ export default class RepoGitDiff {
     const kept = ignoreHelper.keep(addition)
     const name = this._extractComparisonName(addition)
     if (!kept) {
-      pending.heldAdditionNames.add(name)
+      this._hold(addition, name, pending)
       return undefined
     }
     pending.additionNames.add(name)
     return addition
+  }
+
+  // A labels file name does not identify the labels it holds, so it cannot
+  // vouch for the deletion of another labels file: the labels union decides
+  // per label.
+  private _hold(
+    addition: string,
+    name: string,
+    pending: PendingCancellation
+  ): void {
+    if (isLabelsContainer(pathOfLine(addition), this.metadata)) return
+    pending.heldAdditionNames.add(name)
   }
 
   public getRenamePairs(): readonly RenamePathPair[] {

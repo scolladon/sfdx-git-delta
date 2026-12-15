@@ -15,6 +15,7 @@ import {
   labels,
   labelsAdd,
   labelsPath,
+  move,
   moveLabels,
   OTHER,
   PROJECT_FILE,
@@ -33,12 +34,34 @@ const { build, outcomeOf, patternOverrides } = usePureMoveHarness(
   'labels-union-ignore'
 )
 
+const C1: LabelEntry = ['C1', 'c1']
 const B3: LabelEntry = ['B3', 'b3']
 const X1: LabelEntry = ['X', 'x']
 const O1: LabelEntry = ['O1', 'o1']
 const O2: LabelEntry = ['O2', 'o2']
 
 const BILLING = 'billing'
+
+const APEX_META =
+  '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>60.0</apiVersion><status>Active</status></ApexClass>\n'
+const apexClass = (directory: string, body: string) => [
+  file(
+    `force-app/${directory}/classes/Foo.cls`,
+    `public class Foo { ${body} }\n`
+  ),
+  file(`force-app/${directory}/classes/Foo.cls-meta.xml`, APEX_META),
+]
+const moveClass = (from: string, to: string) =>
+  ['cls', 'cls-meta.xml'].map(extension =>
+    move(
+      `force-app/${from}/classes/Foo.${extension}`,
+      `force-app/${to}/classes/Foo.${extension}`
+    )
+  )
+const removeClass = (directory: string) =>
+  ['cls', 'cls-meta.xml'].map(extension =>
+    remove(`force-app/${directory}/classes/Foo.${extension}`)
+  )
 
 const labelsCases: readonly Case[] = [
   {
@@ -143,6 +166,61 @@ const labelsCases: readonly Case[] = [
       copied: [labelsPath('o', OTHER)],
       elements: { [labelsPath('o', OTHER)]: asPairs([O2]) },
     },
+  },
+  {
+    title:
+      'a labels file deleted next to an added labels file of the same name under the ignore file',
+    base: [PROJECT, labels('c', [C1])],
+    change: [labelsAdd('y', [L1]), remove(labelsPath('c'))],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:C1'],
+      destructive: labelMembers(['C1']),
+    },
+  },
+  {
+    title:
+      'a labels file moved unchanged under the ignore file next to a deleted labels file',
+    base: [PROJECT, labels('a', [L1]), labels('c', [C1])],
+    change: [moveLabels('a', 'y'), remove(labelsPath('c'))],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:C1'],
+      destructive: labelMembers(['C1']),
+    },
+  },
+  {
+    title: 'a labels file moved under the ignore file with a label removed',
+    base: [PROJECT, labels('a', [L1, L2])],
+    change: [remove(labelsPath('a')), labelsAdd('y', [L1])],
+    ignore: ['force-app/y/'],
+    expected: {
+      changes: ['delete:CustomLabel:L2'],
+      destructive: labelMembers(['L2']),
+    },
+  },
+  {
+    title:
+      'a labels file moved unchanged under the ignore file next to a labels file of another name',
+    base: [PROJECT, labels('a', [L1, L2]), labels('b', [B1], OTHER)],
+    change: [moveLabels('a', 'y')],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title: 'a lone labels file moved unchanged under the ignore file',
+    base: [PROJECT, labels('a', [L1])],
+    change: [moveLabels('a', 'y')],
+    ignore: ['force-app/y/'],
+    expected: {},
+  },
+  {
+    title:
+      'an apex class moved under the ignore file next to a deleted class of the same name',
+    base: [PROJECT, ...apexClass('a', 'A'), ...apexClass('c', 'C')],
+    change: [...moveClass('a', 'y'), ...removeClass('c')],
+    ignore: ['force-app/y/'],
+    expected: {},
   },
 ]
 
