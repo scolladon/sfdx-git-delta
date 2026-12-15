@@ -505,6 +505,7 @@ const DESTRUCTIVE_IGNORED_DELETION =
 const IGNORED_DELETION = 'a deletion the ignore file drops is not retired'
 const INCLUDED_ADDED =
   'an included member the diff does not modify is reported added'
+const INCLUDED_ADDED_IGNORED_DELETION = `${INCLUDED_ADDED}, and the ignore file drops its deletion`
 const MOVE_OUT_OF_IGNORED =
   'a component moved out of a directory the ignore file covers is modified, the tree held it'
 const ABSENT_KEPT_DELETION =
@@ -513,6 +514,13 @@ const ABSENT_KEPT_DELETION =
 // A pair of states that hold the same version of Foo, in either directory.
 const SAME_VERSION = '(?:moved-)?(v[12])>(?:moved-)?\\1'
 const MEMBERS = '\\[[^\\]]*\\]'
+const EMPTY_MEMBERS = '\\[\\]'
+// Pairs whose kept diff modifies Foo: the member is reported modified there.
+const FOO_MODIFIED_BY_KEPT_DIFF =
+  '(?:v[12]>moved-v[12]|moved-(?<kept>v[12])>moved-(?!\\k<kept>)v[12])'
+// Pairs that cross a state holding the old L1 with the one holding the changed L1.
+const L1_CHANGED_BY_KEPT_DIFF =
+  '(?:l1-changed>l1(?:-l2)?|l1(?:-l2)?>l1-changed)'
 const FOO_MEMBER = '\\[ApexClass:Foo\\]'
 const CONTAINER_MEMBER = '\\[(?:Workflow|SharingRules):Account\\]'
 const INCLUDED_LABELS = '\\[CustomLabel:L[12](?:, CustomLabel:L2)?\\]'
@@ -592,7 +600,7 @@ const BY_DESIGN: readonly DesignRule[] = [
     law: 'kind-matches-presence',
     kits: ['class-included-ignored-dir'],
     matches: new RegExp(
-      `^\\S+>\\S+ reports ${FOO_MEMBER} as added, \\S+ already holds it$`
+      `^(?!${FOO_MODIFIED_BY_KEPT_DIFF} )\\S+>\\S+ reports ${FOO_MEMBER} as added, \\S+ already holds it$`
     ),
   },
   {
@@ -600,7 +608,7 @@ const BY_DESIGN: readonly DesignRule[] = [
     law: 'kind-matches-presence',
     kits: ['labels-included'],
     matches: new RegExp(
-      `^\\S+>\\S+ reports ${INCLUDED_LABELS} as added, \\S+ already holds it$`
+      `^(?!${L1_CHANGED_BY_KEPT_DIFF} )\\S+>\\S+ reports ${INCLUDED_LABELS} as added, \\S+ already holds it$`
     ),
   },
   {
@@ -645,7 +653,15 @@ const BY_DESIGN: readonly DesignRule[] = [
     law: 'reversal-kinds',
     kits: [...IN_FILE_KITS, 'two-entries'],
     matches: new RegExp(
-      `^absent>\\S+ brings ${MEMBERS} but \\S+>absent retires ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$|^\\S+>\\S+ modifies ${MEMBERS} but \\S+ modifies ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$`
+      `^absent>\\S+ brings ${MEMBERS} but \\S+>absent retires ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$`
+    ),
+  },
+  {
+    rule: CONTAINER_RULE,
+    law: 'reversal-kinds',
+    kits: IN_FILE_KITS,
+    matches: new RegExp(
+      `^\\S+>\\S+ modifies ${EMPTY_MEMBERS} but \\S+ modifies ${MEMBERS}, unmatched ${CONTAINER_MEMBER}$|^\\S+>\\S+ modifies ${MEMBERS} but \\S+ modifies ${EMPTY_MEMBERS}, unmatched ${CONTAINER_MEMBER}$`
     ),
   },
   {
@@ -718,11 +734,11 @@ const BY_DESIGN: readonly DesignRule[] = [
     ),
   },
   {
-    rule: 'an included member is reported added whatever the diff, and the ignore file drops its deletion',
+    rule: INCLUDED_ADDED_IGNORED_DELETION,
     law: 'reversal-kinds',
     kits: ['class-included-ignored-dir'],
     matches: new RegExp(
-      `^\\S+>\\S+ brings ${FOO_MEMBER} but \\S+ retires \\[\\], unmatched ${FOO_MEMBER}$`
+      `^(?!${FOO_MODIFIED_BY_KEPT_DIFF} )\\S+>\\S+ brings ${FOO_MEMBER} but \\S+ retires \\[\\], unmatched ${FOO_MEMBER}$`
     ),
   },
   {
@@ -730,7 +746,7 @@ const BY_DESIGN: readonly DesignRule[] = [
     law: 'reversal-kinds',
     kits: ['labels-included'],
     matches: new RegExp(
-      `^\\S+>\\S+ brings ${INCLUDED_LABELS} but \\S+ retires (?:\\[\\]|${INCLUDED_LABELS}), unmatched \\[CustomLabel:L[12]\\]$`
+      `^(?!${L1_CHANGED_BY_KEPT_DIFF} )\\S+>\\S+ brings ${INCLUDED_LABELS} but \\S+ retires (?:\\[\\]|${INCLUDED_LABELS}), unmatched \\[CustomLabel:L[12]\\]$`
     ),
   },
   {
@@ -767,10 +783,11 @@ const BY_DESIGN: readonly DesignRule[] = [
   },
 ]
 
-// Which entries absorbed which details, over every kit of the run.
+// Which entries absorbed which details, per law and kit.
 const claimsOf = new Map<string, DesignRule[]>()
+const claimedIn = new Map<string, Set<DesignRule>>()
 // The law and kit pairs the run evaluated: a filtered run leaves some out,
-// and an entry is only judged once every pair it covers has run.
+// and an entry is only judged on the pairs that ran.
 const evaluated = new Set<string>()
 const pairOf = (law: string, kit: string): string => `${law} | ${kit}`
 const designRulesOf = (
@@ -784,23 +801,29 @@ const designRulesOf = (
       entry.kits.includes(kit) &&
       entry.matches.test(detail)
   )
-  if (claimed.length) claimsOf.set(`${law} | ${kit} | ${detail}`, claimed)
+  if (claimed.length) {
+    claimsOf.set(`${pairOf(law, kit)} | ${detail}`, claimed)
+    const pair = pairOf(law, kit)
+    claimedIn.set(pair, new Set([...(claimedIn.get(pair) ?? []), ...claimed]))
+  }
   return claimed
 }
 
 afterAll(() => {
   const kitNames = new Set(KITS.map(kit => kit.name))
-  const claimed = new Set([...claimsOf.values()].flat())
   const nameOf = ({ law, kits, rule }: DesignRule): string =>
     `${law} | ${kits.join(', ')} | ${rule}`
   const namesUnknownKit = BY_DESIGN.filter(entry =>
     entry.kits.some(kit => !kitNames.has(kit))
   ).map(nameOf)
-  const absorbsNothing = BY_DESIGN.filter(
-    entry =>
-      entry.kits.every(kit => evaluated.has(pairOf(entry.law, kit))) &&
-      !claimed.has(entry)
-  ).map(nameOf)
+  const absorbsNothing = BY_DESIGN.flatMap(entry =>
+    entry.kits
+      .filter(kit => {
+        const pair = pairOf(entry.law, kit)
+        return evaluated.has(pair) && !claimedIn.get(pair)?.has(entry)
+      })
+      .map(kit => `${kit} | ${nameOf(entry)}`)
+  )
   const absorbedTwice = [...claimsOf]
     .filter(([, entries]) => entries.length > 1)
     .map(([detail]) => detail)
