@@ -273,7 +273,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('buildInFileParentIndex logic (L94-L96)', () => {
+  describe('buildInFileParentIndex logic', () => {
     it('Given type with xmlTag AND key AND parentXmlName where parent has no adapter, When resolving, Then parent is in InFile set', async () => {
       // WorkflowAlert has xmlTag + key + parentXmlName=Workflow; Workflow has no adapter
       // Mutant "m.xmlTag || m.key" would admit types with only xmlTag (no key)
@@ -317,7 +317,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('resolveHandler child type branching (L118-L123)', () => {
+  describe('resolveHandler child type branching', () => {
     it('Given child type with xmlTag AND key AND parent without adapter, When resolving, Then returns Decomposed', async () => {
       // Mutant "type.xmlTag && type.key || !parent?.adapter" → incorrect condition
       // WorkflowAlert has xmlTag+key, parent=Workflow has no adapter
@@ -356,7 +356,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('resolveHandler with unknown parent (L120 OptionalChaining, L123 OptionalChaining)', () => {
+  describe('resolveHandler with unknown parent', () => {
     it('Given type with parentXmlName that resolves to undefined parent, When resolving handler, Then returns Standard without crashing', async () => {
       // Mutant parent.adapter (non-optional): would throw TypeError when parent is undefined
       // We create a stub metadata repo that has the type but returns undefined for the parent
@@ -422,7 +422,7 @@ describe('the type handler factory', () => {
     })
   })
 
-  describe('Given a metadata repository that cannot resolve a path (L99 defensive guard)', () => {
+  describe('Given a metadata repository that cannot resolve a path', () => {
     it('When getTypeHandler is called, Then it throws with the unresolved path', async () => {
       // RepoGitDiff pre-filters diff lines via metadata.has() in production,
       // so this guard is unreachable through the normal call chain — but it
@@ -447,6 +447,149 @@ describe('the type handler factory', () => {
       ).rejects.toThrow(
         'Unknown metadata type for path: force-app/unknown/path.txt'
       )
+    })
+  })
+
+  describe('Given a stubbed registry describing type relations', () => {
+    type StubType = { xmlName?: string } & Record<string, unknown>
+    const typeNamed = (
+      xmlName: string,
+      relations: StubType = {}
+    ): StubType => ({
+      directoryName: `${xmlName}Dir`,
+      inFolder: false,
+      metaFile: false,
+      suffix: xmlName,
+      xmlName,
+      ...relations,
+    })
+    const buildFactory = (
+      types: StubType[],
+      resolved: StubType,
+      lookedUpNames: string[] = []
+    ) => {
+      const stubMetadata = {
+        has: (_path: string) => true,
+        get: (_path: string) => resolved,
+        getByXmlName: (xmlName: string) => {
+          lookedUpNames.push(xmlName)
+          return types.find(type => type.xmlName === xmlName)
+        },
+        getFullyQualifiedName: (path: string) => path,
+        values: () => types,
+      }
+      const config = getConfig()
+      config.apiVersion = 46
+      const factory = new TypeHandlerFactory(
+        getContext({ config, metadata: stubMetadata as never })
+      )
+      ;(
+        factory as unknown as { resolver: { createElement: unknown } }
+      ).resolver = {
+        createElement: vi.fn().mockResolvedValue({
+          type: resolved,
+          pathAfterType: ['file'],
+          fullPath: 'force-app/stub/file',
+          parts: ['force-app', 'stub', 'file'],
+          basePath: 'force-app/stub/file',
+          isMetaFile: false,
+          extension: 'stub',
+          parentFolder: 'stub',
+          componentName: 'file',
+          parentName: '',
+          typeDirectoryPath: 'force-app/stub',
+          componentPath: 'force-app/stub/file',
+        }),
+      }
+      return factory
+    }
+    const resolveLine = 'Z       force-app/stub/file.stub'
+
+    const parent = typeNamed('Parent')
+    const adapterParent = typeNamed('Parent', { adapter: 'decomposed' })
+    const plainParent = { parentXmlName: 'Parent' }
+    const unrouted = [
+      [
+        'a parent whose only child has an xmlTag but no key',
+        [parent, typeNamed('Child', { ...plainParent, xmlTag: 'tag' })],
+        parent,
+      ],
+      [
+        'a parent whose only child has a key but no xmlTag',
+        [parent, typeNamed('Child', { ...plainParent, key: 'name' })],
+        parent,
+      ],
+      [
+        'a parent carrying an adapter that has no dedicated handler',
+        [
+          adapterParent,
+          typeNamed('Child', { ...plainParent, xmlTag: 'tag', key: 'name' }),
+        ],
+        adapterParent,
+      ],
+      [
+        'a type with xmlTag and key but no parent',
+        [typeNamed('Orphan', { xmlTag: 'tag', key: 'name' })],
+        typeNamed('Orphan', { xmlTag: 'tag', key: 'name' }),
+      ],
+      [
+        'a child with an xmlTag but no key under a plain parent',
+        [parent, typeNamed('Child', { ...plainParent, xmlTag: 'tag' })],
+        typeNamed('Child', { ...plainParent, xmlTag: 'tag' }),
+      ],
+      [
+        'a child with a key but no xmlTag under a plain parent',
+        [parent, typeNamed('Child', { ...plainParent, key: 'name' })],
+        typeNamed('Child', { ...plainParent, key: 'name' }),
+      ],
+      [
+        'a child with an xmlTag but no key under a folderPerType parent',
+        [
+          typeNamed('Parent', { decomposition: 'folderPerType' }),
+          typeNamed('Child', { ...plainParent, xmlTag: 'tag' }),
+        ],
+        typeNamed('Child', { ...plainParent, xmlTag: 'tag' }),
+      ],
+      [
+        'a child without xmlTag whose parent cannot be resolved',
+        [typeNamed('Child', { ...plainParent, key: 'name' })],
+        typeNamed('Child', { ...plainParent, key: 'name' }),
+      ],
+      [
+        'a type related to no other type',
+        [typeNamed('Plain')],
+        typeNamed('Plain'),
+      ],
+    ] as const
+
+    it.each(unrouted)(
+      'Given %s, When the type is resolved, Then it gets the Standard handler',
+      async (_title, types, resolved) => {
+        // Arrange
+        const sut = buildFactory([...types], resolved)
+
+        // Act
+        const result = await sut.getTypeHandler(resolveLine)
+
+        // Assert
+        expect(result.constructor).toBe(Standard)
+      }
+    )
+
+    it('Given a child type resolved twice, When its handler is requested again, Then its parent is looked up once', async () => {
+      // Arrange
+      const parent = typeNamed('Parent')
+      const child = typeNamed('Child', { parentXmlName: 'Parent' })
+      const lookedUpNames: string[] = []
+      const sut = buildFactory([parent, child], child, lookedUpNames)
+      const lookupsWhileBuilding = lookedUpNames.length
+
+      // Act
+      await sut.getTypeHandler(resolveLine)
+      await sut.getTypeHandler(resolveLine)
+
+      // Assert
+      expect(lookedUpNames.slice(lookupsWhileBuilding)).toEqual(['Parent'])
     })
   })
 })

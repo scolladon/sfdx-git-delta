@@ -75,6 +75,35 @@ describe('ignoreHelper', () => {
       expect(secondCall).toBe(firstCall)
     })
 
+    it('When only the ignore file is given, Then it also drives the deletions', async () => {
+      // Arrange
+      mockedReadFile.mockResolvedValue('*ignoreFile*')
+
+      // Act
+      const sut = await buildIgnoreHelper({ ...getConfig(), ignore: 'path' })
+
+      // Assert
+      expect(sut.keep(`${DELETION} path/to/ignoreFile.ext`)).toBe(false)
+    })
+
+    it('When both ignore files are given, Then the destructive one drives the deletions', async () => {
+      // Arrange
+      mockedReadFile
+        .mockResolvedValueOnce('*globalOnly*')
+        .mockResolvedValueOnce('*destructiveOnly*')
+
+      // Act
+      const sut = await buildIgnoreHelper({
+        ...getConfig(),
+        ignore: 'global',
+        ignoreDestructive: 'destructive',
+      })
+
+      // Assert
+      expect(sut.keep(`${DELETION} path/to/destructiveOnly.ext`)).toBe(false)
+      expect(sut.keep(`${DELETION} path/to/globalOnly.ext`)).toBe(true)
+    })
+
     describe('when config does not have ignore neither destructive ignore', () => {
       beforeAll(async () => {
         // Arrange
@@ -248,6 +277,17 @@ describe('ignoreHelper', () => {
         expect(keep).toBe(false)
       })
 
+      it('When the change type is neither an addition, a modification nor a deletion, Then the line is kept even when its path matches the ignore pattern', () => {
+        // Arrange
+        const line = '! path/to/ignoreFile.ext'
+
+        // Act
+        const result = sut.keep(line)
+
+        // Assert
+        expect(result).toBe(true)
+      })
+
       it.each([
         `${DELETION} path/to/objects/Account/recordTypes/IT.recordType-meta.xml`,
       ])(
@@ -381,6 +421,25 @@ describe('ignoreHelper', () => {
 
       // Assert
       expect(result).toBe(sut)
+    })
+
+    it('When the include files are given, Then the built helper applies them to additions and deletions', async () => {
+      // Arrange
+      mockedReadFile
+        .mockResolvedValueOnce('*globalOnly*')
+        .mockResolvedValueOnce('*destructiveOnly*')
+
+      // Act
+      const sut = await buildIncludeHelper({
+        ...getConfig(),
+        include: 'global',
+        includeDestructive: 'destructive',
+      })
+
+      // Assert
+      expect(sut.keep(`${ADDITION} path/to/globalOnly.ext`)).toBe(false)
+      expect(sut.keep(`${DELETION} path/to/destructiveOnly.ext`)).toBe(false)
+      expect(sut.keep(`${ADDITION} path/to/destructiveOnly.ext`)).toBe(true)
     })
 
     describe('when config does not have include neither destructive include', () => {

@@ -39,6 +39,8 @@ const NO_MUTANTS_MESSAGE =
 const NO_TEST_COVERS_MESSAGE = 'No test covers the changed code'
 const VACUOUS_MESSAGE =
   'Mutation run executed no tests against any covered mutant — the test runner did not run, the score above is not a measurement'
+const INVALID_MESSAGE =
+  'Mutation run is invalid: some mutants hit a runtime or compile error, so the score was not measured'
 const ABSENT_MESSAGE =
   'Mutation run produced no evidence: the report file was not written'
 const BREAK_THRESHOLD_MESSAGE =
@@ -186,6 +188,11 @@ if (verdict === 'absent') {
 
 if (verdict === 'vacuous') {
   reportGuardFailure(VACUOUS_MESSAGE)
+  process.exit(1)
+}
+
+if (verdict === 'invalid') {
+  reportGuardFailure(INVALID_MESSAGE)
   process.exit(1)
 }
 

@@ -124,6 +124,74 @@ describe('Given a mutation report', () => {
     })
   })
 
+  describe('When one mutant is RuntimeError among Killed', () => {
+    it('Then the verdict is invalid', () => {
+      // Arrange
+      const sut = classifyRun
+      const report = buildReport([
+        { status: 'Killed', coveredBy: ['test A'], testsCompleted: 1 },
+        { status: 'RuntimeError', coveredBy: ['test B'], testsCompleted: 0 },
+      ])
+
+      // Act
+      const result = sut(report)
+
+      // Assert
+      expect(result).toBe('invalid')
+    })
+  })
+
+  describe('When one mutant is CompileError', () => {
+    it('Then the verdict is invalid', () => {
+      // Arrange
+      const sut = classifyRun
+      const report = buildReport([
+        { status: 'Killed', coveredBy: ['test A'], testsCompleted: 1 },
+        { status: 'CompileError' },
+      ])
+
+      // Act
+      const result = sut(report)
+
+      // Assert
+      expect(result).toBe('invalid')
+    })
+  })
+
+  describe('When the only non-Ignored mutant is RuntimeError', () => {
+    it('Then the verdict is invalid', () => {
+      // Arrange
+      const sut = classifyRun
+      const report = buildReport([
+        { status: 'Ignored', coveredBy: ['test A'], testsCompleted: 1 },
+        { status: 'RuntimeError', coveredBy: ['test B'], testsCompleted: 0 },
+      ])
+
+      // Act
+      const result = sut(report)
+
+      // Assert
+      expect(result).toBe('invalid')
+    })
+  })
+
+  describe('When a RuntimeError sits beside NoCoverage-only mutants', () => {
+    it('Then the verdict is invalid', () => {
+      // Arrange
+      const sut = classifyRun
+      const report = buildReport([
+        { status: 'NoCoverage', coveredBy: [] },
+        { status: 'RuntimeError' },
+      ])
+
+      // Act
+      const result = sut(report)
+
+      // Assert
+      expect(result).toBe('invalid')
+    })
+  })
+
   describe('When at least one mutant timed out', () => {
     it('Then the verdict is measured', () => {
       const sut = classifyRun

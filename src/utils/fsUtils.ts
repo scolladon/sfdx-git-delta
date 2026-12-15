@@ -35,8 +35,9 @@ export const pathExists = async (path: string) => {
   try {
     await fs.access(path)
   } catch (error) {
+    // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
     Logger.debug(
-      // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: log content is observability only; tests assert on the boolean return
+      // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       lazy`pathExists: '${path}' not accessible: ${() => getErrorMessage(error)}`
     )
     pathIsAccessible = false

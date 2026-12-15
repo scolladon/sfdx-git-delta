@@ -2,7 +2,11 @@
 import type { Writable } from 'node:stream'
 
 import type { ManifestElement } from '../../types/handlerResult.js'
-import type { SharedFileMetadata } from '../../types/metadata.js'
+import type {
+  InFileAttribute,
+  InFileAttributes,
+  KeyedInFileAttribute,
+} from '../../types/metadata.js'
 import type { XmlContent } from '../xmlHelper.js'
 import { deepEqualJson } from './deepEqualJson.js'
 import type { RootCapture, SubTypeElementHandler } from './xmlEventReader.js'
@@ -37,8 +41,13 @@ type PassTwoBuckets = {
   toUnknown: Map<string, XmlContent[]>
 }
 
+type KeyedIndex = {
+  readonly attribute: KeyedInFileAttribute
+  readonly elements: Map<string, XmlContent>
+}
+
 type PassOneBuckets = {
-  fromKeyed: Map<string, Map<string, XmlContent>>
+  fromKeyed: Map<string, KeyedIndex>
   fromArrays: Map<string, XmlContent[]>
   fromObjectFingerprints: Map<string, Set<string>>
   fromKeyless: Map<string, XmlContent[]>
@@ -86,7 +95,7 @@ export class StreamingDiff {
   // Tracks first-seen-in-to order across all subTypes (keyed + deferred)
   // so buildWriter emits root children in the same order legacy's
   // JsonTransformer produced (document order from to-side).
-  // Stryker disable next-line ArrayDeclaration -- equivalent: an injected initial element has no prunedBySubType entry, so collectRootChildren skips it via the prunedBySubType.get guard
+  // Stryker disable next-line ArrayDeclaration -- equivalent: an injected initial element has no prunedBySubType entry (a subType name comes from an XML element name, which cannot hold spaces), so collectRootChildren skips it via the prunedBySubType.get guard
   private readonly toSubTypeOrder: string[] = []
   private readonly seenSubTypes = new Set<string>()
   private readonly added: CompareEntry[] = []
@@ -95,21 +104,21 @@ export class StreamingDiff {
   private hasSurvivingChange = false
 
   constructor(
-    private readonly attributes: Map<string, SharedFileMetadata>,
+    private readonly attributes: InFileAttributes,
     private readonly generateDelta: boolean
   ) {}
 
   public onFromElement: SubTypeElementHandler = (subType, element) => {
-    if (!this.attributes.has(subType)) {
+    const attribute = this.attributes.get(subType)
+    if (attribute === undefined) {
       this.appendBounded(this.passOne.fromUnknown, subType, element)
       return
     }
-    // Stryker disable next-line OptionalChaining -- defensive: attributes.has gate above guarantees a hit; optional chain is for future-proofing
-    const keyField = this.attributes.get(subType)?.key
-    if (keyField === undefined) {
+    if (attribute.key === undefined) {
       this.appendBounded(this.passOne.fromKeyless, subType, element)
       return
     }
+    const keyField = attribute.key
     if (keyField === ARRAY_SPECIAL_KEY) {
       this.appendBounded(this.passOne.fromArrays, subType, element)
       return
@@ -124,33 +133,35 @@ export class StreamingDiff {
     }
     const key = element[keyField] as string | undefined
     if (key === undefined) return
-    const map = this.passOne.fromKeyed.get(subType) ?? new Map()
-    map.set(key, element)
-    this.passOne.fromKeyed.set(subType, map)
-    this.guardCardinality(map.size, subType)
+    const index = this.passOne.fromKeyed.get(subType) ?? {
+      attribute,
+      elements: new Map<string, XmlContent>(),
+    }
+    index.elements.set(key, element)
+    this.passOne.fromKeyed.set(subType, index)
+    this.guardCardinality(index.elements.size, subType)
   }
 
   public onToElement: SubTypeElementHandler = (subType, element) => {
     this.trackToOrder(subType)
-    if (!this.attributes.has(subType)) {
+    const attribute = this.attributes.get(subType)
+    if (attribute === undefined) {
       this.appendBounded(this.passTwo.toUnknown, subType, element)
       return
     }
-    // Stryker disable next-line OptionalChaining -- defensive: attributes.has gate above guarantees a hit
-    const keyField = this.attributes.get(subType)?.key
-    if (keyField === undefined) {
+    if (attribute.key === undefined) {
       this.appendBounded(this.passTwo.toKeyless, subType, element)
       return
     }
-    if (keyField === ARRAY_SPECIAL_KEY) {
+    if (attribute.key === ARRAY_SPECIAL_KEY) {
       this.appendBounded(this.passTwo.toArrays, subType, element)
       return
     }
-    if (keyField === OBJECT_SPECIAL_KEY) {
+    if (attribute.key === OBJECT_SPECIAL_KEY) {
       this.appendObjectFingerprint(subType, element)
       return
     }
-    this.classifyKeyedElement(subType, element, keyField)
+    this.classifyKeyedElement(subType, element, attribute)
   }
 
   private trackToOrder(subType: string): void {
@@ -202,50 +213,37 @@ export class StreamingDiff {
   private classifyKeyedElement(
     subType: string,
     element: XmlContent,
-    keyField: string
+    attribute: KeyedInFileAttribute
   ): void {
-    const key = element[keyField] as string | undefined
+    const key = element[attribute.key] as string | undefined
     if (key === undefined) return
-    const fromMap = this.passOne.fromKeyed.get(subType)
+    const fromMap = this.passOne.fromKeyed.get(subType)?.elements
     const fromElem = fromMap?.get(key)
-    // Stryker disable next-line ConditionalExpression -- killable in principle: setting the guard to false makes fromMap.delete(key) throw on undefined fromMap (covered by the "no from-side" test). The mutant is reported survived likely due to a stryker/vitest perTest analysis quirk; the assertion that the test does NOT throw is observably stronger than what stryker considers.
+    // Stryker disable next-line ConditionalExpression -- equivalent for the flip of the first operand to false: fromElem is read through fromMap?.get, so it is undefined whenever fromMap is, and the second operand already routes that case; every other flip is killed by the added/modified classification tests of streamingDiff.test.ts
     if (fromMap === undefined || fromElem === undefined) {
-      this.recordAdded(subType, key)
+      this.recordAdded(attribute, key)
       this.retainSubTypeElement(subType, element)
       return
     }
     fromMap.delete(key)
     if (deepEqualJson(fromElem, element)) return
-    this.recordModified(subType, key)
+    this.recordModified(attribute, key)
     this.retainSubTypeElement(subType, element)
   }
 
-  private recordAdded(subType: string, member: string): void {
-    if (this.isPackageable(subType)) {
-      this.added.push({ type: this.xmlNameOf(subType), member })
-    }
+  private recordAdded(attribute: InFileAttribute, member: string): void {
+    if (attribute.excluded) return
+    this.added.push({ type: attribute.xmlName, member })
   }
 
-  private recordModified(subType: string, member: string): void {
-    if (this.isPackageable(subType)) {
-      this.modified.push({ type: this.xmlNameOf(subType), member })
-    }
-  }
-
-  private isPackageable(subType: string): boolean {
-    // Stryker disable next-line OptionalChaining -- defensive: callers gate via attributes.has so the entry is always present
-    return !this.attributes.get(subType)?.excluded
-  }
-
-  private xmlNameOf(subType: string): string {
-    // Stryker disable next-line OptionalChaining,StringLiteral -- the fallback is unreachable: every built-in in-file registry entry carries xmlName and StrictMetadataSchema rejects an additional-registry entry without one
-    /* v8 ignore next -- the fallback is unreachable: every built-in in-file registry entry carries xmlName and StrictMetadataSchema rejects an additional-registry entry without one */
-    return this.attributes.get(subType)?.xmlName ?? ''
+  private recordModified(attribute: InFileAttribute, member: string): void {
+    if (attribute.excluded) return
+    this.modified.push({ type: attribute.xmlName, member })
   }
 
   private retainSubTypeElement(subType: string, element: XmlContent): void {
     this.hasSurvivingChange = true
-    // Stryker disable next-line ConditionalExpression -- equivalent: skipping the early return only changes prunedBySubType population under generateDelta=false, which is unobservable because buildWriter is gated on generateDelta first
+    // Stryker disable next-line ConditionalExpression -- equivalent for the flip to false (never return early): it only fills prunedBySubType under generateDelta=false, which is unobservable because buildWriter returns undefined first; the flip to true is killed by the pruned-XML assertions of streamingDiff.test.ts
     if (!this.generateDelta) return
     let existing = this.prunedBySubType.get(subType)
     if (existing === undefined) {
@@ -255,14 +253,18 @@ export class StreamingDiff {
     existing.push(element)
   }
 
+  private retainSubType(subType: string, elements: XmlContent[]): void {
+    // Stryker disable next-line ConditionalExpression -- equivalent for the flip to true: it only fills prunedBySubType under generateDelta=false, which is unobservable because buildWriter returns undefined first; the flip to false is killed by the pruned-XML assertions of streamingDiff.test.ts
+    if (this.generateDelta) this.prunedBySubType.set(subType, elements)
+  }
+
   private drainArrays(): void {
     for (const [subType, toArr] of this.passTwo.toArrays.entries()) {
-      // Stryker disable next-line ArrayDeclaration -- equivalent: an injected default never matches a real toArr in deepEqual, so the change-detected outcome is identical
+      // Stryker disable next-line ArrayDeclaration -- equivalent: toArr comes from appendBounded so it is never empty, and an injected default never deep-equals it, so the change-detected outcome is identical
       const fromArr = this.passOne.fromArrays.get(subType) ?? []
       if (!deepEqualJson(fromArr, toArr)) {
         this.hasSurvivingChange = true
-        // Stryker disable next-line ConditionalExpression -- equivalent: dropping the generateDelta guard only fills prunedBySubType under generateDelta=false, which is unobservable (buildWriter gates on generateDelta first)
-        if (this.generateDelta) this.prunedBySubType.set(subType, toArr)
+        this.retainSubType(subType, toArr)
       }
     }
   }
@@ -280,8 +282,7 @@ export class StreamingDiff {
       }
       if (retained.length > 0) {
         this.hasSurvivingChange = true
-        // Stryker disable next-line ConditionalExpression -- equivalent: dropping the generateDelta guard only fills prunedBySubType under generateDelta=false, which is unobservable (buildWriter gates on generateDelta first)
-        if (this.generateDelta) this.prunedBySubType.set(subType, retained)
+        this.retainSubType(subType, retained)
       }
     }
   }
@@ -291,7 +292,7 @@ export class StreamingDiff {
     fromBucket: Map<string, XmlContent[]>
   ): void {
     for (const [subType, toArr] of toBucket.entries()) {
-      // Stryker disable next-line ArrayDeclaration -- equivalent: an injected default never matches a real toArr in the changed/deepEqual computation, so the outcome is identical
+      // Stryker disable next-line ArrayDeclaration -- equivalent: toArr comes from appendBounded so it is never empty, and an injected default never deep-equals it, so the change-detected outcome is identical
       const fromArr = fromBucket.get(subType) ?? []
       // An empty fromArr never deep-equals a non-empty toArr, so the
       // absent-bucket case needs no dedicated guard.
@@ -301,30 +302,21 @@ export class StreamingDiff {
       // alongside whichever children changed, otherwise the emitted XML is
       // not deployable — so retention is unconditional even when the bucket
       // content is byte-identical.
-      // Stryker disable next-line ConditionalExpression -- equivalent: dropping the generateDelta guard only fills prunedBySubType under generateDelta=false, which is unobservable (buildWriter gates on generateDelta first)
-      if (this.generateDelta) this.prunedBySubType.set(subType, toArr)
+      this.retainSubType(subType, toArr)
     }
   }
 
   private drainDeletions(): void {
-    for (const [subType, remaining] of this.passOne.fromKeyed.entries()) {
-      // Stryker disable next-line ConditionalExpression -- equivalent: with size===0 the inner for-of iterates nothing, so the continue is a fast-path optimization with no observable effect
-      if (remaining.size === 0) continue
-      if (!this.isPackageable(subType)) continue
-      // Stryker disable next-line OptionalChaining -- defensive: fromKeyed is only populated for subTypes with a configured key
-      const keyField = this.attributes.get(subType)?.key
-      /* v8 ignore start -- defensive: passOne.fromKeyed is only populated for subTypes whose key field is defined */
-      // Stryker disable next-line ConditionalExpression
-      if (keyField === undefined) continue
-      /* v8 ignore stop */
-      for (const [, element] of remaining.entries()) {
-        this.recordDeleted(subType, element[keyField] as string)
+    for (const { attribute, elements } of this.passOne.fromKeyed.values()) {
+      if (attribute.excluded) continue
+      for (const element of elements.values()) {
+        this.recordDeleted(attribute, element[attribute.key] as string)
       }
     }
   }
 
-  private recordDeleted(subType: string, member: string): void {
-    this.deleted.push({ type: this.xmlNameOf(subType), member })
+  private recordDeleted(attribute: InFileAttribute, member: string): void {
+    this.deleted.push({ type: attribute.xmlName, member })
   }
 
   private appendBounded(

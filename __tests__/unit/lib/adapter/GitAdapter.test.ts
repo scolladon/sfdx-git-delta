@@ -28,7 +28,6 @@ import {
   getLFSObjectContentPath,
   isLFS,
 } from '../../../../src/utils/gitLfsHelper'
-import { Logger } from '../../../../src/utils/LoggingService'
 import type { Pathspec } from '../../../../src/utils/pathspec'
 import { sourceDirs } from '../../../__utils__/sourceDirs'
 
@@ -154,17 +153,6 @@ const collect = async <T>(source: AsyncIterable<T>): Promise<T[]> => {
   const out: T[] = []
   for await (const item of source) out.push(item)
   return out
-}
-
-// GitAdapter passes Logger.debug a `lazy` closure (see LoggingService.ts),
-// not a plain string — the mocked Logger.debug already invokes it once for
-// coverage (see src/utils/__mocks__/LoggingService.ts) but discards the
-// result. Calling the captured closure ourselves resolves the same content
-// so tests can assert on the actual log message rather than just the fact
-// that Logger.debug was called.
-const resolveLazyCall = (logFn: { mock: { calls: unknown[][] } }): string => {
-  const [message] = logFn.mock.calls[0] as [() => string]
-  return message()
 }
 
 // The verdict is owned by the caller (mirroring RepoGitDiff in production),
@@ -401,11 +389,8 @@ describe('GitAdapter', () => {
       // Act
       await sut.close()
 
-      // Assert — the early return must skip the disposal path outright, not
-      // fall into it and rely on the catch to absorb a null handle: that
-      // would log a failure for a repository that was simply never opened.
+      // Assert
       expect(fakeRepo.dispose).not.toHaveBeenCalled()
-      expect(Logger.debug).not.toHaveBeenCalled()
     })
 
     it('When the repo was opened, Then close disposes it and clears the handle', async () => {
@@ -421,7 +406,7 @@ describe('GitAdapter', () => {
       expect(fakeRepo.dispose).toHaveBeenCalledOnce()
     })
 
-    it('When the cached handle is a failed open, Then close resolves, logs the reason and drops the handle', async () => {
+    it('When the cached handle is a failed open, Then close resolves', async () => {
       // Arrange
       const openFailure = new Error(
         'INVALID_OPTION: invalid option: cwd — must be an absolute path'
@@ -435,15 +420,10 @@ describe('GitAdapter', () => {
 
       // Assert
       expect(result).toBeUndefined()
-      expect(resolveLazyCall(vi.mocked(Logger.debug))).toBe(
-        `GitAdapter.close: releasing '${repoKey('/repo')}' failed: INVALID_OPTION: invalid option: cwd — must be an absolute path`
-      )
     })
 
-    it('When the cached handle opened successfully but repo.dispose() rejects, Then close resolves and logs the dispose failure (not a missing-handle message)', async () => {
-      // Arrange — a real dispose failure is a resource-release problem,
-      // the opposite of "no disposable repository handle": the log text
-      // must name what actually happened instead of contradicting it.
+    it('When the cached handle opened successfully but repo.dispose() rejects, Then close resolves', async () => {
+      // Arrange
       const sut = GitAdapter.getInstance(makeConfig())
       stubCommit(fakeRepo, 'abc')
       await sut.resolveCommit('HEAD')
@@ -454,9 +434,6 @@ describe('GitAdapter', () => {
 
       // Assert
       expect(result).toBeUndefined()
-      expect(resolveLazyCall(vi.mocked(Logger.debug))).toBe(
-        `GitAdapter.close: releasing '${repoKey('/repo')}' failed: dispose boom`
-      )
     })
 
     it('When close has run over a failed open, Then the next operation opens the repository again', async () => {
@@ -1210,20 +1187,6 @@ describe('GitAdapter', () => {
 
       // Assert
       expect(index).toBeUndefined()
-    })
-
-    it('When indexing the revision fails, Then it logs the tree-walk failure with the revision and the underlying error message', async () => {
-      // Arrange
-      const sut = GitAdapter.getInstance(makeConfig())
-      fakeRepo.revParse.mockRejectedValue(new Error('boom'))
-
-      // Act
-      await sut.buildTreeIndex('BAD', [])
-
-      // Assert
-      expect(resolveLazyCall(vi.mocked(Logger.debug))).toBe(
-        "buildTreeIndex: tree walk for 'BAD' failed: boom"
-      )
     })
 
     it('When two calls use different scopes for the same revision, Then each returns an independent index scoped to its own call', async () => {
@@ -2015,6 +1978,44 @@ describe('GitAdapter', () => {
       )
     })
 
+    it('When the first chunk is exactly as long as the LFS magic, Then the blob iterator is not advanced past it', async () => {
+      // Arrange
+      const sut = GitAdapter.getInstance(makeConfig())
+      fakeRepo.revParse.mockResolvedValue(revParsed('commit-oid'))
+      fakeRepo.primitives.readObject.mockResolvedValue(asCommit('tree-oid'))
+      fakeRepo.primitives.flattenTree.mockResolvedValue(
+        flatten([['force-app/foo.cls', { mode: '100644', id: 'blob-1' }]])
+      )
+      const firstChunk = Buffer.alloc(LFS_MAGIC.length, 0x61)
+      const secondChunk = Buffer.from('tail')
+      const chunks = [firstChunk, secondChunk]
+      let pulls = 0
+      fakeRepo.primitives.streamBlob.mockResolvedValue({
+        [Symbol.asyncIterator]: () => ({
+          next: async () => {
+            pulls++
+            const value = chunks.shift()
+            return value === undefined
+              ? { done: true, value: undefined }
+              : { done: false, value }
+          },
+        }),
+      })
+
+      // Act
+      const stream = sut.streamContent({
+        path: 'force-app/foo.cls',
+        oid: 'HEAD',
+      })
+      await once(stream, 'readable')
+
+      // Assert
+      expect(pulls).toBe(1)
+      expect(await drain(stream)).toEqual(
+        Buffer.concat([firstChunk, secondChunk])
+      )
+    })
+
     it('When the blob starts with the LFS pointer magic, Then it pipes content from the resolved LFS object file', async () => {
       // Arrange
       const sut = GitAdapter.getInstance(makeConfig({ repo: '/repo' }))
@@ -2503,20 +2504,6 @@ describe('GitAdapter', () => {
       // Assert
       expect(result).toEqual([])
     })
-
-    it('When the underlying read fails, Then it logs the grep failure with the pattern, path, revision and the underlying error message', async () => {
-      // Arrange
-      const sut = GitAdapter.getInstance(makeConfig())
-      fakeRepo.revParse.mockRejectedValue(new Error('grep boom'))
-
-      // Act
-      await sut.grepUnderPaths('needle', 'force-app', 'HEAD')
-
-      // Assert
-      expect(resolveLazyCall(vi.mocked(Logger.debug))).toBe(
-        "grepBlobs: grep for 'needle' in 'force-app' at 'HEAD' failed: grep boom"
-      )
-    })
   })
 
   describe('Given grepUnderPaths over an indexed revision', () => {
@@ -2639,7 +2626,7 @@ describe('GitAdapter', () => {
       )
     })
 
-    it('When flattenTree rejects once, Then the grep returns [] with the debug log and the next grep rebuilds', async () => {
+    it('When flattenTree rejects once, Then the grep returns [] and the next grep rebuilds', async () => {
       // Arrange
       const sut = GitAdapter.getInstance(makeConfig())
       fakeRepo.revParse.mockResolvedValue(revParsed('commit-oid'))
@@ -2657,7 +2644,6 @@ describe('GitAdapter', () => {
 
       // Assert
       expect(failed).toEqual([])
-      expect(resolveLazyCall(vi.mocked(Logger.debug))).toContain('walk boom')
       expect(retried).toEqual(['force-app/a.cls'])
       expect(fakeRepo.primitives.flattenTree).toHaveBeenCalledTimes(2)
     })

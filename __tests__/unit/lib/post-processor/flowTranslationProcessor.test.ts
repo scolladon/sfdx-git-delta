@@ -139,7 +139,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('XML structure constants (kills StringLiteral / ObjectLiteral mutations on L37-42, L66)', () => {
+  describe('Given the translations XML emitted for a flow with no existing output file', () => {
     beforeEach(() => {
       config = getConfig()
       config.output = 'output'
@@ -225,7 +225,7 @@ describe('FlowTranslationProcessor', () => {
       expect(output).toContain(flowFullName)
     })
 
-    it('When _collectFlowTranslations succeeds, Then result carries no warnings (kills L208 ArrayDeclaration)', async () => {
+    it('When _collectFlowTranslations succeeds, Then result carries no warnings', async () => {
       // Act
       const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
       const result = await sut.transformAndCollect(changes)
@@ -312,7 +312,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('_initIgnoreHelper idempotence (kills L149 ConditionalExpression false)', () => {
+  describe('Given an ignore helper that is already initialised', () => {
     it('Given _initIgnoreHelper is called twice, Then buildIgnoreHelper is invoked only once', async () => {
       // Arrange
       const { buildIgnoreHelper } = await import(
@@ -331,7 +331,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('_mergeTranslationWithOutput when output has no flowDefinitions element (kills L278/L280 ConditionalExpression false)', () => {
+  describe('Given an output translation with no flowDefinitions element', () => {
     beforeEach(() => {
       config = getConfig()
       config.output = 'output'
@@ -370,7 +370,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('_addFlowPerTranslation list initialisation (kills L295 ConditionalExpression true)', () => {
+  describe('Given several flows registered for one translation path', () => {
     it('Given two flows for the same translation, When _addFlowPerTranslation is called, Then both are stored', () => {
       // Arrange
       config = getConfig()
@@ -392,7 +392,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('_mergeActualFlows deduplication (kills L223/L217 ConditionalExpression)', () => {
+  describe('Given flows already merged by full name', () => {
     it('Given a flow already in seenFullNames, When _mergeActualFlows is called, Then it is not duplicated', () => {
       // Arrange
       config = getConfig()
@@ -425,7 +425,7 @@ describe('FlowTranslationProcessor', () => {
       expect(bucket.filter(f => f.fullName === 'existing')).toHaveLength(1)
     })
 
-    it('Given seenFullNames.add is called after push (kills L229 ConditionalExpression true)', () => {
+    it('Given two flows with the same full name, When _mergeActualFlows is called, Then only the first is kept', () => {
       // Arrange
       config = getConfig()
       const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
@@ -456,7 +456,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('_mergeTranslationWithOutput capture null path (kills L224 ConditionalExpression false)', () => {
+  describe('Given an unparseable output translation', () => {
     beforeEach(() => {
       config = getConfig()
       config.output = 'output'
@@ -494,7 +494,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('ArrayDeclaration mutations: no stray Stryker entries in output (L75, L209, L217, L228)', () => {
+  describe('Given freshly initialised translation buckets and lists', () => {
     beforeEach(() => {
       config = getConfig()
       config.output = 'output'
@@ -516,7 +516,7 @@ describe('FlowTranslationProcessor', () => {
       mockedPathExists.mockResolvedValue(false as never)
     })
 
-    it('When XML is produced, Then does not contain "Stryker was here" (kills L75/L209/L217/L228 ArrayDeclaration mutations)', async () => {
+    it('When XML is produced, Then it holds only the flow translation entries', async () => {
       // Any ArrayDeclaration mutation that inserts "Stryker was here" into
       // orderedChildren or the translations list would cause the XML serializer
       // to emit that string in the output. This strict negative assertion kills them.
@@ -553,7 +553,7 @@ describe('FlowTranslationProcessor', () => {
       })
     })
 
-    it('When _mergeTranslationWithOutput finds no flowDefinitions in output, Then new bucket has 0 elements before merge (kills L228)', async () => {
+    it('When _mergeTranslationWithOutput finds no flowDefinitions in output, Then new bucket has 0 elements before merge', async () => {
       // L228 mutant: orderedChildren.push([FLOW_DEFINITIONS_KEY, ["Stryker was here"]])
       // → bucket starts with 1 element. After merge the bucket would have stray+actual.
       config = getConfig()
@@ -572,7 +572,7 @@ describe('FlowTranslationProcessor', () => {
       expect(bucket).toHaveLength(0)
     })
 
-    it('When emptyTranslationMerge is used, Then flowDefinitions bucket starts empty (kills L75)', () => {
+    it('When emptyTranslationMerge is used, Then flowDefinitions bucket starts empty', () => {
       // L75 mutant: orderedChildren: [[FLOW_DEFINITIONS_KEY, ["Stryker was here"]]]
       // The bucket starts with 1 stray entry instead of [].
       config = getConfig()
@@ -592,7 +592,7 @@ describe('FlowTranslationProcessor', () => {
   })
 
   describe('L214 ConditionalExpression true mutation (_mergeTranslationWithOutput idx init)', () => {
-    it('When output has multiple siblings of same type, Then each type gets its own bucket (L214 true would duplicate)', async () => {
+    it('When output has multiple siblings of same type, Then each type gets its own bucket', async () => {
       // L214 mutant: if (true) → idx always undefined → new bucket created for every element
       // This means two <flowDefinitions> elements each get separate buckets instead of sharing one.
       // The orderedChildren would have 2 flowDefinitions entries instead of 1.
@@ -619,7 +619,7 @@ describe('FlowTranslationProcessor', () => {
   })
 
   describe('L220 ConditionalExpression true mutation (seenFullNames population)', () => {
-    it('When non-flowDefinitions sibling is parsed, Then seenFullNames does NOT include its fullName (L220 true would add all siblings)', async () => {
+    it('When non-flowDefinitions sibling is parsed, Then seenFullNames does NOT include its fullName', async () => {
       // L220 mutant: if (true) instead of if (subType === FLOW_DEFINITIONS_KEY)
       // → seenFullNames gets populated for ALL sibling types, including customFieldTranslations
       // → when we try to merge a new flow, if customFieldTranslation.fullName matches a flow fullName,
@@ -642,7 +642,7 @@ describe('FlowTranslationProcessor', () => {
   })
 
   describe('L226 ConditionalExpression true mutation (flowsIndex undefined check)', () => {
-    it('When output flowDefinitions already exists, Then flowsIndex uses existing index not new bucket (L226 true always creates new)', async () => {
+    it('When output flowDefinitions already exists, Then flowsIndex uses existing index not new bucket', async () => {
       // L226 mutant: if (true) → always pushes a new flowDefinitions bucket
       // even when one already exists. This means orderedChildren gets 2 flowDefinitions buckets.
       // We detect by checking the number of flowDefinitions entries.
@@ -664,7 +664,7 @@ describe('FlowTranslationProcessor', () => {
     })
   })
 
-  describe('_buildFlowDefinitionsMap statefulness (kills L117 CallExpression removal of translations.clear())', () => {
+  describe('Given a processor reused across two runs', () => {
     it('Given the processor is reused across two transformAndCollect calls, When the second call runs, Then stale flow entries from the first call do not leak into the second', async () => {
       // Arrange — PostProcessorManager normally constructs one collector per
       // run, but nothing prevents transformAndCollect from being invoked
@@ -715,6 +715,134 @@ describe('FlowTranslationProcessor', () => {
         expect(output).toContain('second-flow')
         expect(output).not.toContain('first-flow')
       }
+    })
+  })
+
+  describe('Given a translation file read from the to revision', () => {
+    const packagedFlow = 'packaged-flow'
+    const labelNamedLikeAPackagedFlow = 'label-named-like-a-packaged-flow'
+    const translationPath = `${FR}.translation${METAFILE_SUFFIX}`
+    const translationDocument = (children: string) =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<Translations xmlns="http://soap.sforce.com/2006/04/metadata">\n${children}\n</Translations>`
+
+    const collectedOutput = async () => {
+      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const result = await sut.transformAndCollect(changes)
+      const copy = result.copies[0]
+      if (copy.kind !== CopyOperationKind.AugmentedContent) {
+        throw new Error('Expected AugmentedContent')
+      }
+      return await drainWriter(copy.writer, undefined)
+    }
+
+    beforeEach(() => {
+      config = getConfig()
+      config.output = 'output'
+      config.repo = './'
+      mockIgnores.mockReturnValue(false)
+      mockedIsSubDir.mockReturnValue(false)
+      mockedPathExists.mockResolvedValue(false as never)
+      mockedGrepContent.mockResolvedValue([translationPath])
+      changes = addChange(
+        addChange(
+          new ChangeSet(),
+          ChangeKind.Modify,
+          FLOW_XML_NAME,
+          packagedFlow
+        ),
+        ChangeKind.Modify,
+        FLOW_XML_NAME,
+        labelNamedLikeAPackagedFlow
+      )
+    })
+
+    it('When the written file splits its flow definitions around another element, Then the merge groups the flow definitions where the first one stood and nothing else is emitted', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationXml([{ fullName: packagedFlow }])
+      )
+      const sut = new FlowTranslationProcessor(getContext({ config, metadata }))
+      const collected = await sut.transformAndCollect(changes)
+      const copy = collected.copies[0]
+      if (copy.kind !== CopyOperationKind.AugmentedContent) {
+        throw new Error('Expected AugmentedContent')
+      }
+      const written = translationDocument(
+        '<flowDefinitions><fullName>first</fullName></flowDefinitions>\n  <customApplications><fullName>app</fullName></customApplications>\n  <flowDefinitions><fullName>second</fullName></flowDefinitions>'
+      )
+
+      const expected = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<Translations xmlns="http://soap.sforce.com/2006/04/metadata">',
+        '    <flowDefinitions>',
+        '        <fullName>first</fullName>',
+        '    </flowDefinitions>',
+        '    <flowDefinitions>',
+        '        <fullName>second</fullName>',
+        '    </flowDefinitions>',
+        '    <flowDefinitions>',
+        `        <fullName>${packagedFlow}</fullName>`,
+        '    </flowDefinitions>',
+        '    <customApplications>',
+        '        <fullName>app</fullName>',
+        '    </customApplications>',
+        '</Translations>',
+        '',
+      ].join('\n')
+
+      // Act
+      const result = await drainWriter(copy.writer, written)
+
+      // Assert
+      expect(result).toBe(expected)
+    })
+
+    it('When it is read, Then the translation path and the target revision are the reference', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationXml([{ fullName: packagedFlow }])
+      )
+
+      // Act
+      await collectedOutput()
+
+      // Assert
+      expect(mockedReadPathFromGit).toHaveBeenCalledWith(
+        { path: translationPath, oid: config.to },
+        config
+      )
+    })
+
+    it('When it holds customLabels next to a packaged flow definition, Then only the flow definition is collected', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationDocument(
+          `<customLabels><fullName>${labelNamedLikeAPackagedFlow}</fullName><label>l</label></customLabels>\n  <flowDefinitions><fullName>${packagedFlow}</fullName></flowDefinitions>`
+        )
+      )
+
+      // Act
+      const result = await collectedOutput()
+
+      // Assert
+      expect(result).toContain(packagedFlow)
+      expect(result).not.toContain(labelNamedLikeAPackagedFlow)
+    })
+
+    it('When a flow definition has no fullName, Then it is skipped and the named one beside it is kept', async () => {
+      // Arrange
+      mockedReadPathFromGit.mockResolvedValue(
+        translationDocument(
+          `<flowDefinitions><label>unnamed</label></flowDefinitions>\n  <flowDefinitions><fullName>${packagedFlow}</fullName></flowDefinitions>`
+        )
+      )
+
+      // Act
+      const result = await collectedOutput()
+
+      // Assert
+      expect(result).toContain(packagedFlow)
+      expect(result).not.toContain('unnamed')
     })
   })
 

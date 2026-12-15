@@ -250,6 +250,7 @@ export default class GitAdapter implements GitBlobReader {
   }
 
   public async close(): Promise<void> {
+    // Stryker disable next-line ConditionalExpression -- observability only for the false flip: without the guard the missing handle throws inside the try and the catch swallows it, so only the debug log differs, and log calls are not asserted; the true flip shares the mutator name and is killed by the close tests that expect dispose to be called
     if (!this.repoHandle) return
     const handle = this.repoHandle
     // A failed open is cached like any other handle, so awaiting it here
@@ -261,7 +262,9 @@ export default class GitAdapter implements GitBlobReader {
       const repo = await handle
       await repo.dispose()
     } catch (error) {
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`GitAdapter.close: releasing '${this.key}' failed: ${() => getErrorMessage(error)}`
       )
     }
@@ -307,7 +310,9 @@ export default class GitAdapter implements GitBlobReader {
       }
       return index
     } catch (error) {
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`buildTreeIndex: tree walk for '${revision}' failed: ${() => getErrorMessage(error)}`
       )
       return undefined
@@ -351,8 +356,13 @@ export default class GitAdapter implements GitBlobReader {
   private async resolveSingleRevision(revision: string): Promise<ObjectId> {
     const repo = await this.getRepo()
     const entries = await repo.revParse(revision)
-    const [entry] = entries
-    if (entries.length !== 1 || entry?.kind !== 'object' || entry.negated) {
+    const [entry, ...others] = entries
+    if (
+      !entry ||
+      others.length > 0 ||
+      entry.kind !== 'object' ||
+      entry.negated
+    ) {
       throw new Error(`'${revision}' does not name a single revision`)
     }
     return entry.id
@@ -678,7 +688,9 @@ export default class GitAdapter implements GitBlobReader {
         selectCandidates(blobIds, paths)
       )
     } catch (error) {
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`grepBlobs: grep for '${pattern}' in '${path}' at '${revision}' failed: ${() => getErrorMessage(error)}`
       )
       return []
@@ -735,10 +747,7 @@ export default class GitAdapter implements GitBlobReader {
   ): readonly string[] {
     if (hasRootScope(scopes)) return []
     const unmatchable = nonRootScopes(scopes)
-    // Stryker disable next-line ConditionalExpression,EqualityOperator -- equivalent: `.length` is never negative so `>= 0` is a tautology, and forcing this operand true only changes the ternary when unmatchable.length === 0 — in which case `unmatchable` is itself [], deep-equal to the `: []` branch it would take instead
-    return unmatchable.length > 0 &&
-      verdict.changesSeen > 0 &&
-      verdict.linesYielded === 0
+    return verdict.changesSeen > 0 && verdict.linesYielded === 0
       ? unmatchable
       : []
   }
@@ -786,8 +795,6 @@ const toByteStream = (source: AsyncGenerator<Uint8Array>): Readable =>
   Readable.from(asErrors(source), { objectMode: false })
 
 const isLfsPointer = (head: Buffer): boolean =>
-  // Stryker disable next-line ConditionalExpression -- equivalent: the length guard is redundant. Buffer#subarray clamps rather than throwing when the end index exceeds the buffer, and Buffer#equals is false for operands of differing length, so the comparison alone already returns false for any head shorter than the magic
-  head.length >= LFS_MAGIC.length &&
   head.subarray(0, LFS_MAGIC.length).equals(LFS_MAGIC)
 
 const peekHead = async (
@@ -795,7 +802,6 @@ const peekHead = async (
 ): Promise<Buffer> => {
   const parts: Uint8Array[] = []
   let length = 0
-  // Stryker disable next-line EqualityOperator -- equivalent: `<=` only shifts where the peek stops versus what the caller's remaining-chunk yield* / accumulatePointer picks up; the same total bytes reach the output either way, so the streamed output is byte-identical
   while (length < LFS_MAGIC.length) {
     const result = await chunks.next()
     if (result.done) break

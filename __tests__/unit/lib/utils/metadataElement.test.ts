@@ -565,7 +565,7 @@ describe('MetadataElement', () => {
 
   // --- Mutation-killing tests ---
 
-  describe('fromScan anchorIndex boundary (L74)', () => {
+  describe('fromScan anchorIndex boundary', () => {
     it('Given componentName at index 0, When fromScan, Then anchorIndex is 0 not parts.length-1', () => {
       // exactIndex = 0, which is >= 0 → anchorIndex = 0
       // Mutant "anchorIndex > 0" would make this fall through to parts.length-1
@@ -594,7 +594,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex boundaries (L83, L86, L87, L91)', () => {
+  describe('findComponentIndex boundaries', () => {
     it('Given componentName matches exactly at index 0, When fromScan, Then exact match takes priority', () => {
       // exactIndex = 0 >= 0 → returns immediately
       // Mutant "exactIndex > 0" would skip this and enter loop
@@ -648,7 +648,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('fromPath isFolder boundary (L52, L56)', () => {
+  describe('fromPath anchor', () => {
     it('Given dirIndex = 0 (directory at first segment), When fromPath, Then returns non-null element', () => {
       // dirIndex = 0, which is >= 0 (not < 0) so no null return
       // Mutant "dirIndex <= 0" would return null here
@@ -658,46 +658,38 @@ describe('MetadataElement', () => {
       expect(sut!.componentName).toBe('MyClass')
     })
 
-    it('Given file directly in type dir (not folder), When fromPath, Then isFolder is false (anchorIndex = dirIndex)', () => {
-      // dirIndex+1 = 4, parts.length-1 = 4 → 4 < 4 is false → isFolder=false → anchorIndex=dirIndex
-      // Mutant "dirIndex + 1 <= parts.length - 1" same as "dirIndex+1 < parts.length" but on boundary
+    it('Given file directly in type dir (not folder), When fromPath, Then pathAfterType holds only the file', () => {
       const path = 'force-app/main/default/classes/MyClass.cls'
       const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
       // pathAfterType = ['MyClass.cls'] → length 1
       expect(sut.pathAfterType).toHaveLength(1)
     })
 
-    it('Given file one level deep in type dir (folder type), When fromPath, Then isFolder is true (anchorIndex = dirIndex+1)', () => {
+    it('Given file one level deep in type dir (folder type), When fromPath, Then componentPath stops at the component folder', () => {
       // path: .../staticresources/MyResource/logo.png
-      // dirIndex+1 = 4, parts.length-1 = 5 → 4 < 5 = true → isFolder → anchorIndex = dirIndex+1
-      // Mutant "dirIndex - 1" would give wrong anchorIndex
       const path = 'force-app/main/default/staticresources/MyResource/logo.png'
       const sut = MetadataElement.fromPath(
         path,
         staticResourceType,
         globalMetadata
       )!
-      // componentPath should reflect anchor at 'MyResource'
       expect(sut.componentPath).toBe(
         'force-app/main/default/staticresources/MyResource'
       )
     })
 
-    it('Given isFolder boundary at exactly parts.length-1 position, When fromPath with ArithOp mutation, Then correct behavior', () => {
-      // Mutant "parts.length + 1" would flip isFolder incorrectly
-      // dirIndex+1 exactly equals parts.length-1 means only one file in dir (not folder)
+    it('Given a single segment after the type dir, When fromPath, Then pathAfterType holds only that segment', () => {
       const path = 'force-app/main/default/staticresources/MyResource.resource'
       const sut = MetadataElement.fromPath(
         path,
         staticResourceType,
         globalMetadata
       )!
-      // one part after type dir → not folder → pathAfterType.length = 1
       expect(sut.pathAfterType).toHaveLength(1)
     })
   })
 
-  describe('parentName getter boundaries (L104, L108)', () => {
+  describe('parentName getter boundaries', () => {
     it('Given dirIndex = 1, When parentName accessed, Then returns parts[0]', () => {
       // dirIndex >= 1 → return parts[dirIndex - 1] = parts[0]
       // Mutant "dirIndex > 1" would skip this and go to anchorIndex branch
@@ -706,9 +698,8 @@ describe('MetadataElement', () => {
       expect(sut.parentName).toBe('parent')
     })
 
-    it('Given dirIndex = 0, anchorIndex >= 2, When parentName accessed via fromScan fallback, Then returns parts[anchorIndex-2]', () => {
-      // fromPath: dirIndex=0 < 1 → skip first branch
-      // anchorIndex = dirIndex = 0 < 2 → skip second → return ''
+    it('Given the type directory as first segment, When parentName accessed, Then returns empty string', () => {
+      // dirIndex=0 < 1 → skip first branch; anchor 1 < 2 → return ''
       const path = 'classes/MyClass.cls'
       const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
       expect(sut.parentName).toBe('')
@@ -729,7 +720,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('typeDirectoryPath getter (L123, L125)', () => {
+  describe('typeDirectoryPath getter', () => {
     it('Given dirIndex = 0, When typeDirectoryPath accessed, Then returns single segment', () => {
       // dirIndex = 0 >= 0 → slice(0, 0+1) = ['classes'] → 'classes'
       // Mutant "dirIndex > 0" would skip to fallback
@@ -739,7 +730,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('pathAfterType getter (L132)', () => {
+  describe('pathAfterType getter', () => {
     it('Given dirIndex = 0, When pathAfterType accessed, Then returns parts after index 0', () => {
       // dirIndex = 0 >= 0 → slice(0+1) = parts after 'classes'
       // Mutant "dirIndex > 0" would skip to fallback
@@ -749,7 +740,43 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex startsWith vs endsWith (L87) — anchor < parts.length-1', () => {
+  describe('Given a scan-built element whose type directory is not the parent of its component', () => {
+    it('When the type directory is the first segment, Then typeDirectoryPath and pathAfterType are cut at it', () => {
+      // Arrange
+      const sut = MetadataElement.fromScan(
+        'classes/sub/MyClass/MyClass.cls',
+        apexClassType,
+        globalMetadata,
+        'MyClass'
+      )
+
+      // Act
+      const typeDirectoryPath = sut.typeDirectoryPath
+      const pathAfterType = sut.pathAfterType
+
+      // Assert
+      expect(typeDirectoryPath).toBe('classes')
+      expect(pathAfterType).toEqual(['sub', 'MyClass', 'MyClass.cls'])
+    })
+
+    it('When the type directory is the second segment, Then parentName is the segment before it', () => {
+      // Arrange
+      const sut = MetadataElement.fromScan(
+        'parent/classes/sub/MyClass/MyClass.cls',
+        apexClassType,
+        globalMetadata,
+        'MyClass'
+      )
+
+      // Act
+      const parentName = sut.parentName
+
+      // Assert
+      expect(parentName).toBe('parent')
+    })
+  })
+
+  describe('findComponentIndex startsWith vs endsWith when the anchor is before the last segment', () => {
     it('Given componentName file at non-last position, When fromScan, Then startsWith match returns correct anchor index', () => {
       // path: 'MyClass.cls/sub' — parts = ['MyClass.cls', 'sub']
       // No exact match for 'MyClass'. Loop i=1: 'sub'.startsWith('MyClass.') = false.
@@ -784,7 +811,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('fromScan fallback anchorIndex arithmetic (L74 parts.length-1 vs +1)', () => {
+  describe('fromScan fallback anchorIndex arithmetic', () => {
     it('Given no componentName match, When fromScan, Then typeDirectoryPath uses parts.length-1 anchor correctly', () => {
       // path: 'a/b/file.txt' → parts = ['a','b','file.txt'], length=3
       // anchorIndex = -1 → fallback = parts.length-1 = 2
@@ -815,7 +842,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex returns -1 (L91 UnaryOperator +1)', () => {
+  describe('findComponentIndex returns -1', () => {
     it('Given no match in path, When fromScan, Then fallback to last segment (not index 1)', () => {
       // findComponentIndex returns -1. Mutant +1 changes return to +1.
       // With -1: anchorIndex = parts.length-1 = 3 → pathAfterType[0] = 'not-a-component.txt'
@@ -833,7 +860,7 @@ describe('MetadataElement', () => {
     })
   })
 
-  describe('findComponentIndex exactIndex >= 0 (L83 ConditionalExpression true)', () => {
+  describe('findComponentIndex exactIndex >= 0', () => {
     it('Given exact match returns 0, When anchorIndex=0, Then pathAfterType contains all parts from index 0', () => {
       // exactIndex=0 >= 0 → returns 0 immediately. Mutant `true` always returns exactIndex.
       // But mutant `true` still returns exactIndex=0, so same result.
@@ -850,6 +877,38 @@ describe('MetadataElement', () => {
       )
       expect(sut.pathAfterType[0]).toBe('MyComponent')
       expect(sut.pathAfterType).toHaveLength(2)
+    })
+  })
+
+  describe('Given a scan whose component is not found and the type directory is absent', () => {
+    it('When fromScan, Then the parent is the segment two before the last one', () => {
+      // Arrange
+      const path = 'x/y/z/file.txt'
+
+      // Act
+      const sut = MetadataElement.fromScan(
+        path,
+        staticResourceType,
+        globalMetadata,
+        'NonExistent'
+      )
+
+      // Assert
+      expect(sut.parentName).toBe('y')
+    })
+  })
+
+  describe('Given a meta file without any extension before the meta suffix', () => {
+    it('When reading componentName, Then the meta suffix is removed and nothing is appended', () => {
+      // Arrange
+      const path = 'force-app/main/default/classes/Foo-meta.xml'
+      const sut = MetadataElement.fromPath(path, apexClassType, globalMetadata)!
+
+      // Act
+      const result = sut.componentName
+
+      // Assert
+      expect(result).toBe('Foo')
     })
   })
 })

@@ -12,14 +12,11 @@ import {
   grepContentMatching,
   grepContentUnder,
   pathExists,
-  readDirs,
   readPathFromGit,
 } from '../../../../src/utils/fsHelper'
 import { getContext, getWork } from '../../../__utils__/testWork'
 
 vi.mock('../../../../src/utils/LoggingService')
-
-import { Logger } from '../../../../src/utils/LoggingService'
 
 const mockGetStringContent = vi.fn()
 const mockGrepUnderPaths = vi.fn()
@@ -36,7 +33,7 @@ vi.mock('../../../../src/adapter/GitAdapter', () => {
   }
 })
 
-// pathExists/readDirs no longer go through GitAdapter — they read the
+// pathExists/fileExists no longer go through GitAdapter — they read the
 // run-owned TreeReader directly. Each method takes the revision as its own
 // first argument now, so assertions pin the revision at the call site
 // instead of through a separate holder lookup.
@@ -107,7 +104,7 @@ describe('readPathFromGit', () => {
       )
     })
 
-    it('returns empty string and logs the error', async () => {
+    it('returns empty string', async () => {
       // Act
       const content = await readPathFromGit(
         { path: 'path/file', oid: work.config.to },
@@ -116,80 +113,6 @@ describe('readPathFromGit', () => {
 
       // Assert
       expect(content).toBe('')
-    })
-
-    it('When git adapter throws, Then Logger.debug is called (catch block body is not empty)', async () => {
-      // Arrange — the BlockStatement {} mutant empties the catch body, which
-      // means Logger.debug is never called. Asserting on it pins the catch body.
-      const debugSpy = vi.spyOn(Logger, 'debug')
-
-      // Act
-      await readPathFromGit(
-        { path: 'path/file', oid: work.config.to },
-        work.config
-      )
-
-      // Assert — debug must have been called once for the error
-      expect(debugSpy).toHaveBeenCalledOnce()
-    })
-  })
-})
-
-describe('readDirs', () => {
-  describe('when path exist', () => {
-    const dir = 'dir/'
-    const file = 'test.js'
-    beforeEach(() => {
-      // Arrange
-      mockFilesUnder.mockImplementation(() => [`${dir}${file}`])
-    })
-    it('should return the file', async () => {
-      // Act
-      const dirContent = await readDirs(
-        dir,
-        getContext({ config: work.config, trees: treeReader })
-      )
-
-      // Assert
-      expect(dirContent).toEqual(expect.arrayContaining([`${dir}${file}`]))
-      expect(mockFilesUnder).toHaveBeenCalled()
-    })
-
-    it('should work with an array of paths', async () => {
-      // Arrange
-      const paths = ['dir1/', 'dir2/']
-      mockFilesUnder.mockImplementation(() => [
-        'dir1/file1.js',
-        'dir2/file2.js',
-      ])
-
-      // Act
-      const dirContent = await readDirs(
-        paths,
-        getContext({ config: work.config, trees: treeReader })
-      )
-
-      // Assert
-      expect(dirContent).toEqual(
-        expect.arrayContaining(['dir1/file1.js', 'dir2/file2.js'])
-      )
-      expect(mockFilesUnder).toHaveBeenCalledWith(work.config.to, paths)
-    })
-  })
-
-  describe('when the underlying reader degrades to empty for an unindexed revision', () => {
-    it('returns an empty array, unchanged', async () => {
-      // Arrange
-      const unbuiltTreeReader = createTreeReader(new Map())
-
-      // Act
-      const dirContent = await readDirs(
-        'dir',
-        getContext({ config: work.config, trees: unbuiltTreeReader })
-      )
-
-      // Assert
-      expect(dirContent).toEqual([])
     })
   })
 })

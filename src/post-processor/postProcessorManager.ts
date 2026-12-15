@@ -1,10 +1,14 @@
 'use strict'
 import type { HandlerResult } from '../types/handlerResult.js'
-import { emptyResult, mergeResults } from '../types/handlerResult.js'
+import { mergeResults } from '../types/handlerResult.js'
 import type { RunContext } from '../types/runContext.js'
 import { pushAll } from '../utils/arrayUtils.js'
 import type ChangeSet from '../utils/changeSet.js'
-import { getErrorMessage, wrapError } from '../utils/errorUtils.js'
+import {
+  getErrorMessage,
+  type SgdError,
+  wrapError,
+} from '../utils/errorUtils.js'
 import { Logger, lazy } from '../utils/LoggingService.js'
 import BaseProcessor from './baseProcessor.js'
 import ChangesManifestProcessor from './changesManifestProcessor.js'
@@ -25,6 +29,13 @@ const registeredProcessors: ProcessorConstructor[] = [
 // PackageGenerator's output.
 registeredProcessors.push(PackageGenerator)
 registeredProcessors.push(ChangesManifestProcessor)
+
+const labelled = (processor: BaseProcessor, error: unknown): SgdError => {
+  const message = `${processor.constructor.name}: ${getErrorMessage(error)}`
+  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
+  Logger.warn(lazy`${message}`)
+  return wrapError(message, error)
+}
 
 export default class PostProcessorManager {
   protected readonly processors: BaseProcessor[] = []
@@ -51,19 +62,15 @@ export default class PostProcessorManager {
       try {
         results.push(await collector.transformAndCollect(changes))
       } catch (error) {
-        const message = `${collector.constructor.name}: ${getErrorMessage(error)}`
-        // Stryker disable next-line StringLiteral,CallExpression -- equivalent: lazy log content AND the call itself are observability only; this file mocks LoggingService, and tests assert on the wrapped warning and the failed result push, not on the emission
-        Logger.warn(lazy`${message}`)
         results.push({
           elements: [],
           copies: [],
-          warnings: [wrapError(message, error)],
+          warnings: [labelled(collector, error)],
         })
       }
     }
 
-    // Stryker disable next-line ConditionalExpression,EqualityOperator -- equivalent: empty-results short-circuit; flipping to true always calls mergeResults() with no args which returns an empty result, observably the same as emptyResult()
-    return results.length > 0 ? mergeResults(...results) : emptyResult()
+    return mergeResults(...results)
   }
 
   private async _safeProcess(
@@ -72,12 +79,9 @@ export default class PostProcessorManager {
   ): Promise<readonly Error[]> {
     try {
       const outcome = await postProcessor.process(changes)
-      return outcome.warnings
+      return outcome.warnings.map(warning => labelled(postProcessor, warning))
     } catch (error) {
-      const message = `${postProcessor.constructor.name}: ${getErrorMessage(error)}`
-      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: lazy log content AND the call itself are observability only; this file mocks LoggingService, and tests assert on the wrapped warning returned to the caller, not on the emission
-      Logger.warn(lazy`${message}`)
-      return [wrapError(message, error)]
+      return [labelled(postProcessor, error)]
     }
   }
 }
@@ -85,7 +89,6 @@ export default class PostProcessorManager {
 export const getPostProcessors = (ctx: RunContext) => {
   const postProcessor = new PostProcessorManager()
 
-  // Stryker disable next-line BlockStatement -- equivalent: emptying the body skips registering processors; the resulting PostProcessorManager has empty processor/collector lists and executeRemaining()/collectAll() return early — tests assert the registered processor count, but not via this empty-state path
   for (const processor of registeredProcessors) {
     const instance = new processor(ctx)
     postProcessor.use(instance)

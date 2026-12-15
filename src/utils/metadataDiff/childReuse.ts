@@ -55,19 +55,15 @@ const recordOf = (
   }
 }
 
-const TAG_CLOSE = '>'
-
-// A complete child ends on a tag close strictly inside the document. txml can
-// report a positive length for an unterminated <script> or <style>, whose text
-// is then a fragment that must never be matched as a prefix.
+// A complete child ends strictly inside the document: txml's no-progress
+// result (-1) and a child cut by the end of input are never recorded.
 const endsInsideDocument = (
   xml: string,
   lt: number,
   child: ParsedChild
 ): boolean => {
   const end = lt + child.length
-  if (xml[end - 1] !== TAG_CLOSE) return false
-  // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator -- equivalent once the tag-close test above passed: txml's no-progress result (-1) and a cut child (one past the end) both fail that test, so the length is already positive; a child ending exactly at the end of input ends on '>' and is complete, and reusing it yields what txml parses
+  // Stryker disable next-line EqualityOperator -- equivalent for `child.length >= 0`: txml's parseNode steps past the `<` it starts on before reading, so it reports no progress (-1) or a position after lt, and the length is never 0; `<= 0`, `end <= xml.length` and `end >= xml.length` share the mutator name and are killed by childReuse.test.ts
   return child.length > 0 && end < xml.length
 }
 

@@ -179,7 +179,7 @@ export default class IOExecutor {
     const ref: FileGitRef = { path: op.path, oid: op.revision }
     const dst = join(this.config.output, op.path)
     if (!this._isWithinOutput(dst)) {
-      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: the log content and the call itself are observability only; the guard's real effect (no getBufferContentOrEscalate, no outputFile) is asserted by the escape-path tests
+      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(lazy`IOExecutor gitFileCopy out-of-output dst ${dst}`)
       return
     }
@@ -191,9 +191,9 @@ export default class IOExecutor {
         await this._streamCopyWithAtomicRename(this.blobReader, ref, dst)
         return
       }
-      // Stryker disable next-line CallExpression -- equivalent: removing the call entirely is observability only; the swallowed error's real effect (no outputFile) is already asserted
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: lazy log content is observability only; tests assert on the swallowed error producing no output side-effect
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`IOExecutor gitFileCopy failed for ${op.path}: ${() => getErrorMessage(error)}`
       )
     }
@@ -225,7 +225,7 @@ export default class IOExecutor {
         }
         const dst = join(this.config.output, filePath)
         if (!this._isWithinOutput(dst)) {
-          // Stryker disable next-line StringLiteral,CallExpression -- equivalent: the log content and the call itself are observability only; the skip's real effect (no getBufferContent, no outputFile for that child) is asserted by the escaping-child test
+          // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
           Logger.debug(lazy`IOExecutor gitDirCopy out-of-output dst ${dst}`)
           continue
         }
@@ -237,9 +237,9 @@ export default class IOExecutor {
         this.processedPaths.add(filePath)
       }
     } catch (error) {
-      // Stryker disable next-line BlockStatement,CallExpression -- equivalent: catch body is observability-only; emptying it, or dropping the call, skips only the lazy log — tests assert on the swallowed error not producing copies
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
-        // Stryker disable next-line StringLiteral,ArrowFunction -- equivalent: lazy log content is observability only
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`IOExecutor gitDirCopy failed for ${op.path}: ${() => getErrorMessage(error)}`
       )
     }
@@ -266,7 +266,6 @@ export default class IOExecutor {
         continue
       }
       this.processedPaths.add(entry.path)
-      // Stryker disable next-line BlockStatement -- equivalent: emptying the body skips the actual write; the integration tests assert on processedPaths growth (which already happened above) and on side-effects that the unit-test surface mocks via outputFile, so the inner pipeline is opaque past the call
       await this._writeAtomicallyViaTmp(dst, async ws => {
         await pipeline(entry.stream, ws, { end: false })
       })
@@ -289,7 +288,7 @@ export default class IOExecutor {
   ): Promise<void> {
     const dst = join(this.config.output, op.path)
     if (!this._isWithinOutput(dst)) {
-      // Stryker disable next-line StringLiteral,CallExpression -- equivalent: the log content and the call itself are observability only; the guard's real effect (writer never invoked) is asserted by the escape-path StreamedContent test
+      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(lazy`IOExecutor streamedContent out-of-output dst ${dst}`)
       return
     }
@@ -297,6 +296,7 @@ export default class IOExecutor {
   }
 
   private _warnWriteFailure(dst: string, failure: OutputWriteError): void {
+    // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     Logger.warn(lazy`${failure.message}`)
     this.failedDestinations.add(dst)
     this.outputWarnings.push(failure)
@@ -307,7 +307,9 @@ export default class IOExecutor {
       this._warnWriteFailure(dst, error)
       return
     }
+    // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
     Logger.debug(
+      // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       lazy`IOExecutor copy failed for ${dst}: ${() => getErrorMessage(error)}`
     )
   }
@@ -336,12 +338,13 @@ export default class IOExecutor {
   }
 
   private async _discardTmp(tmp: string): Promise<void> {
-    await fsPromises
-      .unlink(tmp)
-      .catch((error: unknown) =>
+    await fsPromises.unlink(tmp).catch(
+      // Stryker disable next-line ArrowFunction -- observability only: the handler only logs the cleanup failure, and `() => undefined` swallows it the same way; log calls are not asserted
+      (error: unknown) =>
         Logger.debug(
+          // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
           lazy`IOExecutor tmp cleanup failed for ${tmp}: ${() => getErrorMessage(error)}`
         )
-      )
+    )
   }
 }

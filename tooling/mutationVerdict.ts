@@ -14,7 +14,12 @@ export type MutationReport = Readonly<{
 }>
 
 export type MutationRunVerdict =
-  'vacuous' | 'measured' | 'no-coverage' | 'no-mutants' | 'absent'
+  'vacuous' | 'measured' | 'invalid' | 'no-coverage' | 'no-mutants' | 'absent'
+
+const INVALID_STATUSES = new Set(['RuntimeError', 'CompileError'])
+
+const isInvalid = (mutant: Mutant): boolean =>
+  INVALID_STATUSES.has(mutant.status)
 
 const isCovered = (mutant: Mutant): boolean =>
   (mutant.coveredBy?.length ?? 0) > 0
@@ -38,6 +43,7 @@ export const classifyRun = (
   const mutants = flattenMutants(report)
 
   if (mutants.length === 0) return 'no-mutants'
+  if (mutants.some(isInvalid)) return 'invalid'
   if (!mutants.some(isCovered)) return 'no-coverage'
 
   const isVacuous =

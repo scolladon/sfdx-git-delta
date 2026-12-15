@@ -35,7 +35,6 @@ export default class RepoGitDiff {
   // getLines() can be called more than once on the same instance (see the
   // renamePairs reset below), so the verdict is reset explicitly at the
   // start of every call rather than relying on the initialiser alone.
-  // Stryker disable next-line ObjectLiteral -- equivalent: emptying this initialiser is unobservable. getLines() reassigns both fields to 0 as its first synchronous statement before any await, and the only other consumer, GitAdapter.getUnmatchedSourceScopes, branches solely on `changesSeen > 0` — false for both 0 and undefined
   private readonly diffScopeVerdict: DiffScopeVerdict = {
     changesSeen: 0,
     linesYielded: 0,
@@ -118,8 +117,6 @@ export default class RepoGitDiff {
     ignoreHelper: IgnoreHelper,
     pending: PendingCancellation
   ): string | undefined {
-    // Stryker disable next-line ConditionalExpression -- equivalent: on the false-flip an empty line reaches metadata.has, which rejects it, so the line is dropped (return undefined) either way
-    if (!expanded) return undefined
     if (!this.metadata.has(expanded)) return undefined
     if (expanded.startsWith(ADDITION)) {
       return this._routeAddition(expanded, ignoreHelper, pending)
@@ -179,7 +176,6 @@ export default class RepoGitDiff {
   // operating on a (status, path) tuple; the rename pair is captured for
   // ChangeSet to re-group into its Rename bucket.
   protected *_expandRename(line: string): Iterable<string> {
-    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: rename branch guard; flipping to false treats every line as a rename and the next `parts.length < 3` check returns the original line for any A/M/D (which has 2 tab-separated parts), preserving the yield+return contract observably
     if (!line.startsWith(RENAMED)) {
       yield line
       return

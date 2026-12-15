@@ -66,6 +66,27 @@ describe('CustomObjectHandler', () => {
   })
 
   describe('collect', () => {
+    it('Given an object whose fields folder is absent, When collect, Then no master detail search is issued', async () => {
+      // Arrange
+      mockedPathExist.mockResolvedValueOnce(false)
+      const { changeType, element } = createElement(
+        line,
+        objectType,
+        globalMetadata
+      )
+      const sut = new CustomObjectHandler(
+        changeType,
+        element,
+        getContext({ config })
+      )
+
+      // Act
+      await sut.collect()
+
+      // Assert
+      expect(mockedGrepContent).not.toHaveBeenCalled()
+    })
+
     it('Given object addition with no master detail, When collect, Then returns manifest and file copy', async () => {
       // Arrange
       mockedPathExist.mockResolvedValueOnce(false)

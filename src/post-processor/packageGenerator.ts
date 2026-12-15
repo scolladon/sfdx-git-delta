@@ -7,10 +7,7 @@ import type ChangeSet from '../utils/changeSet.js'
 import { log } from '../utils/LoggingDecorator.js'
 import PackageBuilder from '../utils/packageHelper.js'
 import { asOutputWrite, writeStreamed } from '../utils/streamedWrite.js'
-import BaseProcessor, {
-  emptyOutcome,
-  type ProcessorOutcome,
-} from './baseProcessor.js'
+import BaseProcessor, { type ProcessorOutcome } from './baseProcessor.js'
 
 const DESTRUCTIVE_CHANGES_FILE_NAME = 'destructiveChanges'
 const PACKAGE_FILE_NAME = 'package'
@@ -22,34 +19,38 @@ type WriteOp = {
   manifest: Manifest
 }
 
+const manifestOps = (changes: ChangeSet): readonly WriteOp[] => [
+  {
+    filename: `${DESTRUCTIVE_CHANGES_FILE_NAME}.${XML_FILE_EXTENSION}`,
+    folder: DESTRUCTIVE_CHANGES_FILE_NAME,
+    // ChangeSet.forDestructiveManifest() already cancels delete entries that
+    // have been re-added or re-modified in the same diff — no local cleanup
+    // needed here.
+    manifest: changes.forDestructiveManifest(),
+  },
+  {
+    filename: `${PACKAGE_FILE_NAME}.${XML_FILE_EXTENSION}`,
+    folder: PACKAGE_FILE_NAME,
+    manifest: changes.forPackageManifest(),
+  },
+  {
+    filename: `${PACKAGE_FILE_NAME}.${XML_FILE_EXTENSION}`,
+    folder: DESTRUCTIVE_CHANGES_FILE_NAME,
+    manifest: new Map(),
+  },
+]
+
+const rejectionOf = (result: PromiseSettledResult<void>): readonly unknown[] =>
+  result.status === 'rejected' ? [result.reason] : []
+
 export default class PackageGenerator extends BaseProcessor {
   @log
   public override async process(changes: ChangeSet): Promise<ProcessorOutcome> {
     const builder = new PackageBuilder(this.config)
-    // ChangeSet.forDestructiveManifest() already cancels delete entries that
-    // have been re-added or re-modified in the same diff — no local cleanup
-    // needed here.
-    const destructiveManifest = changes.forDestructiveManifest()
-    const packageManifest = changes.forPackageManifest()
-    const ops: WriteOp[] = [
-      {
-        filename: `${DESTRUCTIVE_CHANGES_FILE_NAME}.${XML_FILE_EXTENSION}`,
-        folder: DESTRUCTIVE_CHANGES_FILE_NAME,
-        manifest: destructiveManifest,
-      },
-      {
-        filename: `${PACKAGE_FILE_NAME}.${XML_FILE_EXTENSION}`,
-        folder: PACKAGE_FILE_NAME,
-        manifest: packageManifest,
-      },
-      {
-        filename: `${PACKAGE_FILE_NAME}.${XML_FILE_EXTENSION}`,
-        folder: DESTRUCTIVE_CHANGES_FILE_NAME,
-        manifest: new Map(),
-      },
-    ]
-    await Promise.all(ops.map(op => this._writeManifest(builder, op)))
-    return emptyOutcome()
+    const settled = await Promise.allSettled(
+      manifestOps(changes).map(op => this._writeManifest(builder, op))
+    )
+    return { warnings: settled.flatMap(rejectionOf) }
   }
 
   private async _writeManifest(

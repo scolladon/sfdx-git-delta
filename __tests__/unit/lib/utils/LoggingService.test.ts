@@ -287,3 +287,22 @@ describe('LoggingService', () => {
     })
   })
 })
+
+describe('Given the logging module is loaded', () => {
+  it('When it creates its logger, Then the logger is a child of the root logger that takes its level from the environment', async () => {
+    // Arrange
+    vi.resetModules()
+    const core = await import('@salesforce/core')
+    const childFromRoot = vi.mocked(core.Logger.childFromRoot)
+
+    // Act
+    await import('../../../../src/utils/LoggingService.js')
+
+    // Assert
+    expect(childFromRoot).toHaveBeenCalledTimes(1)
+    expect(childFromRoot).toHaveBeenCalledWith('sfdx-git-delta')
+    const created = childFromRoot.mock.results[0]?.value
+    expect(created.setLevel).toHaveBeenCalledTimes(1)
+    expect(created.setLevel).toHaveBeenCalledWith()
+  })
+})

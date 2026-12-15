@@ -55,11 +55,9 @@ export default class IncludeProcessor extends BaseProcessor {
       gitChanges.forEach((changeType: GitChange) => {
         const changedLine = `${changeType}${TAB}${line}`
         if (!includeHelper.keep(changedLine)) {
-          if (!includeLines.has(changeType)) {
-            includeLines.set(changeType, [])
-          }
-          // Stryker disable next-line OptionalChaining -- equivalent: defensive optional chain; the preceding `if (!includeLines.has(changeType))` guarantees the slot is set before this push, so the optional chain is unreachable
-          includeLines.get(changeType)?.push(changedLine)
+          const changed = includeLines.get(changeType) ?? []
+          changed.push(changedLine)
+          includeLines.set(changeType, changed)
         }
       })
     }
@@ -69,11 +67,6 @@ export default class IncludeProcessor extends BaseProcessor {
   protected async _collectIncludes(
     includeLines: Map<GitChange, string[]>
   ): Promise<HandlerResult> {
-    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: empty-input fast path; flipping to false continues into the DiffLineInterpreter walk with no entries, which produces an empty result anyway
-    if (includeLines.size === 0) {
-      return emptyResult()
-    }
-
     const results: HandlerResult[] = []
 
     // Each pass compares the included files against nothing, so an in-file

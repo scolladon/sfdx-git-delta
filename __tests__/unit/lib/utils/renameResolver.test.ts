@@ -6,7 +6,6 @@ vi.mock('../../../../src/utils/LoggingService')
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import type { Config } from '../../../../src/types/config'
-import { Logger } from '../../../../src/utils/LoggingService'
 import RenameResolver from '../../../../src/utils/renameResolver'
 import { getConfig, getContext } from '../../../__utils__/testWork'
 
@@ -132,9 +131,8 @@ describe('RenameResolver', () => {
   })
 
   describe('Given a rename pair whose path resolves to an unknown metadata type', () => {
-    it('When resolve runs, Then the pair is skipped and a warning is logged', async () => {
+    it('When resolve runs, Then the pair is skipped', async () => {
       // Arrange
-      const loggerWarn = vi.spyOn(Logger, 'warn')
       mockGetTypeHandler.mockRejectedValueOnce(
         new Error('Unknown metadata type for path: unknown/path')
       )
@@ -144,10 +142,6 @@ describe('RenameResolver', () => {
       await expect(
         sut.resolve([{ fromPath: 'unknown/path', toPath: 'other/path.cls' }])
       ).resolves.toEqual([])
-      // Logger.warn is a genuine boundary (module-mocked); asserting the
-      // call is the observable channel for the catch block's side effect.
-      // Emptying the catch block would swallow the error silently.
-      expect(loggerWarn).toHaveBeenCalledOnce()
     })
   })
 

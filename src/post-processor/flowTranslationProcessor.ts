@@ -69,7 +69,7 @@ type TranslationMerge = {
 }
 
 const getTranslationName = (translationPath: string) =>
-  // Stryker disable next-line StringLiteral -- equivalent: META_REGEX strips the trailing -meta.xml suffix; mutating the empty replacement to "Stryker was here!" leaves the path with that suffix that parse() then drops via the .name extraction (parse strips the last extension), so the resulting name is identical
+  // Stryker disable next-line StringLiteral -- equivalent: the paths come from the *.translation-meta.xml pathspec and the replacement text holds no dot or separator, so parse() drops it together with the .translation extension and the name is unchanged
   parse(translationPath.replace(META_REGEX, '')).name
 
 const emptyTranslationMerge = (): TranslationMerge => ({
@@ -87,7 +87,7 @@ export default class FlowTranslationProcessor extends BaseProcessor {
   protected readonly translations: Map<string, FlowDefinition[]> = new Map()
   protected ignoreHelper: IgnoreHelper | undefined
   protected isOutputEqualsToRepo: boolean | undefined
-  protected packagedFlows: Set<string> = new Set()
+  protected packagedFlows: ReadonlySet<string | undefined> = new Set()
 
   override get isCollector(): boolean {
     return true
@@ -104,25 +104,17 @@ export default class FlowTranslationProcessor extends BaseProcessor {
   public override async transformAndCollect(
     changes: ChangeSet
   ): Promise<HandlerResult> {
-    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: the processor short-circuits when there are no flow translations to emit; flipping to false continues into _buildFlowDefinitionsMap which gates again on the same condition via packaged === undefined and returns from there, producing the same empty result
-    if (!this._shouldProcess(changes)) {
+    const packaged = changes.forPackageManifest().get(FLOW_XML_NAME)
+    if (packaged === undefined) {
       return emptyResult()
     }
 
-    await this._buildFlowDefinitionsMap(changes)
+    await this._buildFlowDefinitionsMap(packaged)
     return await this._collectFlowTranslations()
   }
 
-  async _buildFlowDefinitionsMap(changes: ChangeSet) {
+  async _buildFlowDefinitionsMap(packaged: Set<string>) {
     this.translations.clear()
-    // Cache the package-flow set once per process() invocation — avoids
-    // re-computing the union-view of ChangeSet for every parsed flow.
-    // _shouldProcess() has already checked has(FLOW_XML_NAME); guard the
-    // narrow explicitly so future code-motion doesn't break the invariant.
-    const packaged = changes.forPackageManifest().get(FLOW_XML_NAME)
-    // Stryker disable next-line ConditionalExpression -- equivalent: see v8 ignore — the gate is unreachable when _shouldProcess passes, which is the precondition for being here
-    /* v8 ignore next -- defensive: _shouldProcess() already gates on FLOW_XML_NAME presence, so packaged is always defined here */
-    if (packaged === undefined) return
     this.packagedFlows = packaged
 
     const pathspecs = this.config.source.map(
@@ -222,13 +214,11 @@ export default class FlowTranslationProcessor extends BaseProcessor {
     written: string | undefined
   ): Promise<TranslationMerge> {
     const xml = written ?? (await this._readTranslationInPlace(translationPath))
-    // Stryker disable next-line ArrayDeclaration -- equivalent: orderedChildren is appended to inside the parse callback; an injected initial element is overwritten by the indexByKey/orderedChildren bookkeeping on the first parse callback
     const orderedChildren: Array<[string, unknown[]]> = []
     const indexByKey = new Map<string, number>()
     const seenFullNames = new Set<string | undefined>()
     const capture = await parseFromSideSwallowing(xml, (subType, element) => {
       let idx = indexByKey.get(subType)
-      // Stryker disable next-line ConditionalExpression -- equivalent: first-encounter branch; flipping to true creates a new orderedChildren slot every call instead of reusing existing — the resulting orderedChildren still contains all elements but in different bucket layout, and the writer iterates the same data in the same effective order
       if (idx === undefined) {
         idx = orderedChildren.length
         indexByKey.set(subType, idx)
@@ -236,8 +226,7 @@ export default class FlowTranslationProcessor extends BaseProcessor {
       }
       orderedChildren[idx]![1].push(element)
       if (subType === FLOW_DEFINITIONS_KEY) {
-        // Stryker disable next-line OptionalChaining -- equivalent: defensive optional chain on FlowDefinition; the parser only emits well-formed FlowDefinition elements so element is always defined when subType matches
-        seenFullNames.add((element as FlowDefinition)?.fullName)
+        seenFullNames.add((element as FlowDefinition).fullName)
       }
     })
     if (capture === null) return emptyTranslationMerge()
@@ -278,11 +267,9 @@ export default class FlowTranslationProcessor extends BaseProcessor {
       merge.flowsIndex
     ]![1] as FlowDefinition[]
     for (const flowDef of actualFlowDefinitions) {
-      // Stryker disable next-line OptionalChaining -- equivalent: defensive optional chain; actualFlowDefinitions is sourced from the parser which never emits undefined elements
-      if (merge.seenFullNames.has(flowDef?.fullName)) continue
+      if (merge.seenFullNames.has(flowDef.fullName)) continue
       bucket.push(flowDef)
-      // Stryker disable next-line OptionalChaining -- equivalent: same as above
-      merge.seenFullNames.add(flowDef?.fullName)
+      merge.seenFullNames.add(flowDef.fullName)
     }
   }
 
@@ -297,18 +284,12 @@ export default class FlowTranslationProcessor extends BaseProcessor {
   // document.
   protected async _parseTranslationFile(translationPath: string) {
     const source = await readPathFromGit(
-      // Stryker disable next-line ObjectLiteral -- equivalent: FileGitRef shape passed to readPathFromGit; tests stub readPathFromGit so the literal {path, oid} shape is opaque past the call boundary
       { path: translationPath, oid: this.config.to },
       this.config
     )
     await parseFromSideSwallowing(source, (subType, element) => {
-      // Stryker disable next-line ConditionalExpression -- equivalent: see v8 ignore — the gate is unreachable for translation files which only emit flowDefinitions children
-      /* v8 ignore next -- defensive: translation files only contain flowDefinitions children; non-flowDefinitions paths are filtered upstream */
       if (subType !== FLOW_DEFINITIONS_KEY) return
       const flowDefinition = element as FlowDefinition
-      // Stryker disable next-line ConditionalExpression -- equivalent: see v8 ignore — fullName is always present
-      /* v8 ignore next -- defensive: every flowDefinition emitted by Salesforce has a fullName */
-      if (!flowDefinition.fullName) return
       if (!this.packagedFlows.has(flowDefinition.fullName)) return
       this._addFlowPerTranslation({ translationPath, flowDefinition })
     })
@@ -328,9 +309,5 @@ export default class FlowTranslationProcessor extends BaseProcessor {
       this.translations.set(translationPath, list)
     }
     list.push(flowDefinition)
-  }
-
-  protected _shouldProcess(changes: ChangeSet) {
-    return changes.forPackageManifest().has(FLOW_XML_NAME)
   }
 }

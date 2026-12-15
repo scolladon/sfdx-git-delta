@@ -1129,6 +1129,55 @@ describe('MetadataRepositoryImpl', () => {
     })
   })
 
+  describe('Given registry entries whose suffix, directory or xml name is empty', () => {
+    const emptyEntry = {
+      directoryName: '',
+      inFolder: false,
+      metaFile: false,
+      suffix: '',
+      xmlName: '',
+    } as Metadata
+
+    it('When an extensionless path is resolved, Then the empty suffix registers nothing', () => {
+      // Arrange
+      const sut = new MetadataRepositoryImpl([
+        { ...emptyEntry, directoryName: 'things', xmlName: 'Thing' },
+      ])
+
+      // Act
+      const result = sut.get('src/Alpha')
+
+      // Assert
+      expect(result).toBeUndefined()
+    })
+
+    it('When a path holds an empty segment, Then the empty directory name registers nothing', () => {
+      // Arrange
+      const sut = new MetadataRepositoryImpl([
+        { ...emptyEntry, suffix: 'thing', xmlName: 'Thing' },
+      ])
+
+      // Act
+      const result = sut.get('src//Alpha')
+
+      // Assert
+      expect(result).toBeUndefined()
+    })
+
+    it('When the empty xml name is looked up, Then the empty xml name registers nothing', () => {
+      // Arrange
+      const sut = new MetadataRepositoryImpl([
+        { ...emptyEntry, directoryName: 'things', suffix: 'thing' },
+      ])
+
+      // Act
+      const result = sut.getByXmlName('')
+
+      // Assert
+      expect(result).toBeUndefined()
+    })
+  })
+
   describe('values', () => {
     it('returns the array of Metadata', () => {
       // Arrange

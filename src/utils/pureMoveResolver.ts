@@ -107,6 +107,7 @@ export default class PureMoveResolver {
       return await this.suppress(lines, cancelled)
     } catch (error) {
       const cause = getErrorMessage(error)
+      // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
       Logger.debug(lazy`Pure move check skipped: ${cause}`)
       return { lines, unions: NO_UNIONS, skipCause: cause }
     }
@@ -197,10 +198,9 @@ export default class PureMoveResolver {
       ],
       probes
     )
+    // Only the head line of a spanning group is probed so far.
     const comparing = [...spanning].filter(group =>
-      linesOf(group)
-        .slice(0, 1)
-        .some(line => probes.get(line)?.comparesElements)
+      linesOf(group).some(line => probes.get(line)?.comparesElements)
     )
     await this.probeLines(
       comparing.flatMap(group => linesOf(group).slice(1)),
@@ -215,6 +215,7 @@ export default class PureMoveResolver {
   ): Promise<void> {
     await eachLimit(lines, getConcurrencyThreshold(), async line => {
       const probe = await this.probe(line)
+      // Stryker disable next-line ConditionalExpression -- equivalent: the flip stores an undefined probe, and the only reads are probes.get, which answers undefined for an absent key and for a stored undefined alike; the guard stays because the map holds Probe, not Probe | undefined; the other flip (never store) also falls under this directive and is killed by 'Given a class pair moved inside one package directory with identical blobs'
       if (probe) probes.set(line, probe)
     })
   }
@@ -227,7 +228,9 @@ export default class PureMoveResolver {
         comparesElements: handler.comparesElements(),
       }
     } catch (error) {
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Pure move probe failed for ${line}: ${() => getErrorMessage(error)}`
       )
       return undefined
@@ -245,18 +248,20 @@ export default class PureMoveResolver {
     const pure = [...candidates].filter(([group, candidate]) =>
       isPure(group.name, candidate, view, indexes)
     )
-    const pureGroups = new Set(pure.map(([group]) => group))
+    // Stryker disable next-line ArrowFunction -- observability only: the labels only feed the suppression log line; no return value, warning or written byte depends on them, and log text is not asserted
     const labels = pure.map(([, candidate]) => candidate.label)
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement -- observability only: the guard only decides whether the suppression line is logged; no return value, warning or written byte depends on it, and log calls are not asserted
     if (labels.length > 0) {
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
+        // Stryker disable next-line StringLiteral,ArrowFunction,MethodExpression,ArrayDeclaration -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Pure move(s) suppressed: ${() => [...labels].sort().join(', ')}`
       )
     }
     return {
       dropped: new Set(pure.flatMap(([group]) => group.additions)),
-      triggers: groups
-        .filter(group => !pureGroups.has(group))
-        .flatMap(group => triggersOf(group, probes, view, env)),
+      // A pure group holds no element-comparing probe, so it yields no trigger.
+      triggers: groups.flatMap(group => triggersOf(group, probes, view, env)),
     }
   }
 
@@ -312,15 +317,20 @@ export default class PureMoveResolver {
     context: DiffContext
   ): Promise<UnionResult> {
     const spec = this.specOf(target, context)
+    // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     const label = `${target.scope} in ${String(target.entry)}`
     try {
       const outcomes = await this.unionDiff.runUnion(spec)
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
+        // Stryker disable next-line StringLiteral -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Union diff of ${label}: ${spec.memberPaths.length} member(s)`
       )
       return { outcomes, dropped: new Set(spec.droppedDeletions) }
     } catch (error) {
+      // Stryker disable next-line CallExpression -- observability only: log emission; no return value, warning or written byte depends on it, and log calls are not asserted
       Logger.debug(
+        // Stryker disable next-line StringLiteral,ArrowFunction -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
         lazy`Union diff of ${label} kept as is: ${() => getErrorMessage(error)}`
       )
       return NO_RESULT

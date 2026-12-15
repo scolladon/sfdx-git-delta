@@ -66,5 +66,4 @@ export const MetadataArraySchema = z.array(StrictMetadataSchema)
 
 export type BaseMetadata = z.infer<typeof BaseMetadataSchema>
 export type SharedFolderMetadata = z.infer<typeof SharedFolderMetadataSchema>
-export type SharedFileMetadata = z.infer<typeof SharedFileMetadataSchema>
 export type Metadata = z.infer<typeof MetadataSchema>

@@ -166,7 +166,7 @@ describe('IncludeProcessor', () => {
         expect(result).toEqual(emptyResult())
       })
 
-      it('Then does not call DiffLineInterpreter.process (kills L70 ConditionalExpression false)', async () => {
+      it('Then does not call DiffLineInterpreter.process', async () => {
         // Arrange — keep returns true for all lines, so includeLines map is empty
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
@@ -253,7 +253,7 @@ describe('IncludeProcessor', () => {
         expect(elementsOf(result)).toContainEqual(includedManifest)
       })
 
-      it('Then calls process with ADDITION lines only, not DELETION (kills L78 ConditionalExpression false)', async () => {
+      it('Then calls process with ADDITION lines only, not DELETION', async () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
@@ -289,7 +289,7 @@ describe('IncludeProcessor', () => {
         expect(elementsOf(result)).toContainEqual(includedManifest)
       })
 
-      it('Then calls process with DELETION lines only, not ADDITION (kills L86 ConditionalExpression true)', async () => {
+      it('Then calls process with DELETION lines only, not ADDITION', async () => {
         // Arrange
         config.include = '.sgdinclude'
         const sut = new IncludeProcessor(
@@ -304,7 +304,7 @@ describe('IncludeProcessor', () => {
       })
     })
 
-    describe('when include helper is called with correct changedLine format (kills L55 StringLiteral "")', () => {
+    describe('when include helper is called with correct changedLine format', () => {
       beforeEach(() => {
         mockFilesUnder.mockImplementation(() => ['myFile.cls'])
         mockKeep.mockReturnValue(false)
@@ -329,13 +329,13 @@ describe('IncludeProcessor', () => {
       })
     })
 
-    describe('includeLines set initialization integrity (kills L57:15 true, L58:42 ArrayDeclaration)', () => {
+    describe('includeLines set initialization integrity', () => {
       beforeEach(() => {
         mockFilesUnder.mockImplementation(() => ['file1.cls', 'file2.cls'])
         mockKeep.mockReturnValue(false) // all lines are included
       })
 
-      it('When two files match, Then DiffLineInterpreter.process receives exactly 2 ADDITION lines (kills L57 true mutant)', async () => {
+      it('When two files match, Then DiffLineInterpreter.process receives exactly 2 ADDITION lines', async () => {
         // L57 mutant: if (true) → always reinitializes the array for each file,
         // so second file overwrites first → only 1 line per changeType.
         // Real: array initialized once, both lines pushed → 2 lines.
@@ -353,7 +353,7 @@ describe('IncludeProcessor', () => {
         expect(additionCallArgs).toHaveLength(2)
       })
 
-      it('When one file matches, Then process is called with exactly [changeType+TAB+file] (kills L58 ArrayDeclaration ["Stryker was here"])', async () => {
+      it('When one file matches, Then process is called with exactly [changeType+TAB+file]', async () => {
         // L58 mutant: includeLines.set(changeType, ["Stryker was here"]) → stray entry
         // → process receives ["Stryker was here", "A\tfile.cls"] instead of ["A\tfile.cls"]
         mockFilesUnder.mockImplementation(() => ['only.cls'])
@@ -372,8 +372,8 @@ describe('IncludeProcessor', () => {
       })
     })
 
-    describe('_collectIncludes emptyResult guard (kills L70:9 false, L70:34 BlockStatement {})', () => {
-      it('When includeLines is empty, Then emptyResult is returned (L70 false mutant would call process unnecessarily)', async () => {
+    describe('_collectIncludes emptyResult guard', () => {
+      it('When includeLines is empty, Then emptyResult is returned', async () => {
         // L70:9 false: if(false) → always proceeds past the emptyResult guard
         // → DiffLineInterpreter.process() would be called even with no lines
         // L70:34 {}: the emptyResult() return is a no-op → same effect
@@ -392,7 +392,7 @@ describe('IncludeProcessor', () => {
       })
     })
 
-    describe('results array initialization (kills L76:38 ArrayDeclaration ["Stryker was here"])', () => {
+    describe('results array initialization', () => {
       it('When ADDITION and DELETION both match, Then merged result contains exactly the items from process calls (no stray entries)', async () => {
         // L76 mutant: results = ["Stryker was here"] → mergeResults gets stray string as first result
         // mergeResults("Stryker was here", actual) → manifests = [undefined, ...actual.manifests]

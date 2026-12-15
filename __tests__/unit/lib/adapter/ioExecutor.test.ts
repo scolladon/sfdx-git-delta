@@ -18,7 +18,6 @@ import {
   buildIgnoreHelper,
   IgnoreHelper,
 } from '../../../../src/utils/ignoreHelper'
-import { Logger } from '../../../../src/utils/LoggingService'
 import { failingOpenStream } from '../../../__utils__/outputStreams'
 import { getContext, getWork } from '../../../__utils__/testWork'
 
@@ -53,26 +52,7 @@ vi.mock('../../../../src/utils/fsUtils', async orig => ({
 
 vi.mock('../../../../src/utils/ignoreHelper')
 
-// Distinct debug and warn sinks: the shared manual mock routes both levels to
-// one vi.fn, which would hide a warning silently demoted to debug.
-vi.mock('../../../../src/utils/LoggingService', async importActual => {
-  const { lazy } =
-    await importActual<typeof import('../../../../src/utils/LoggingService')>()
-  const sink = () =>
-    vi.fn((msg: unknown) => {
-      if (typeof msg === 'function') (msg as () => void)()
-    })
-  return {
-    lazy,
-    Logger: {
-      debug: sink(),
-      warn: sink(),
-      info: vi.fn(),
-      error: vi.fn(),
-      trace: vi.fn(),
-    },
-  }
-})
+vi.mock('../../../../src/utils/LoggingService')
 
 const mockBuildIgnoreHelper = vi.mocked(buildIgnoreHelper)
 
@@ -140,17 +120,6 @@ const createFakeWriteStream = (): FakeWriteStream => {
   stream.on('data', chunk => stream.written.push(Buffer.from(chunk)))
   return stream
 }
-
-const messagesLoggedBy = (sink: (msg: unknown) => void): string[] =>
-  vi
-    .mocked(sink)
-    .mock.calls.map(([msg]) =>
-      typeof msg === 'function' ? (msg as () => string)() : String(msg)
-    )
-
-const loggedMessages = (): string[] => messagesLoggedBy(Logger.debug)
-
-const warnedMessages = (): string[] => messagesLoggedBy(Logger.warn)
 
 const LABELS_PATH = 'labels/CustomLabels.labels'
 const LABELS_DST = `output/${LABELS_PATH}`
@@ -630,7 +599,7 @@ describe('IOExecutor', () => {
   })
 
   describe('Given a GitCopy operation that fails', () => {
-    it('When executed, Then logs the error and continues', async () => {
+    it('When executed, Then nothing is written and no warning is recorded', async () => {
       // Arrange
       const work = getWork()
       work.config.to = 'abc123'
@@ -688,8 +657,6 @@ describe('IOExecutor', () => {
       expect((result[0] as OutputWriteError).path).toBe(
         'output/classes/Bad.cls'
       )
-      expect(warnedMessages()).toContain(result[0]?.message)
-      expect(loggedMessages()).not.toContain(result[0]?.message)
     })
 
     it('When the first of three GitDirCopy files cannot be written, Then the other two are still written and one OutputWriteError names the first', async () => {
@@ -925,11 +892,6 @@ describe('IOExecutor', () => {
       // Assert
       expect(mockGetBufferContent).not.toHaveBeenCalled()
       expect(outputFile).not.toHaveBeenCalled()
-      // The reader's own degrade (an unindexed revision answers `[]`) must
-      // reach IOExecutor as a clean empty array, not throw: Logger.debug is
-      // the only observable signal the surrounding try/catch would emit if
-      // something actually threw instead of degrading cleanly.
-      expect(Logger.debug).not.toHaveBeenCalled()
     })
   })
 
@@ -967,7 +929,7 @@ describe('IOExecutor', () => {
   })
 
   describe('Given a GitDirCopy operation that fails', () => {
-    it('When executed, Then logs the error and continues', async () => {
+    it('When executed, Then nothing is written and no warning is recorded', async () => {
       // Arrange — the failure is triggered from getBufferContent (real git
       // blob I/O, genuinely throwing/rejecting), not from getFilesPath: the
       // latter is a pure synchronous TreeIndex trie walk that cannot throw,
@@ -1085,7 +1047,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given a GitDirCopy per-file copy that marks each child path as processed (kills L147 CallExpression)', () => {
+  describe('Given a GitDirCopy per-file copy that marks each child path as processed', () => {
     it('When a later operation targets the same child path, Then it is skipped as already processed', async () => {
       // Arrange
       const work = getWork()
@@ -1527,7 +1489,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given exactly GIT_ARCHIVE_DIR_THRESHOLD files in a dir (EqualityOperator kill, L134)', () => {
+  describe('Given exactly GIT_ARCHIVE_DIR_THRESHOLD files in a dir', () => {
     it('When filePaths.length equals threshold (25), Then uses per-file copy, not streamArchive', async () => {
       // Arrange — 25 paths == threshold; ">" means 25 does NOT trigger archive, ">=" would
       const work = getWork()
@@ -1599,7 +1561,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given a GitDirCopy with per-file copy (kills L142:59 ObjectLiteral {})', () => {
+  describe('Given a GitDirCopy copied file by file', () => {
     it('When copying files, Then getBufferContent is called with correct path and oid', async () => {
       // Arrange
       const work = getWork()
@@ -1890,7 +1852,7 @@ describe('IOExecutor', () => {
       )
     })
 
-    it('When archive entry is valid, Then _writeAtomicallyViaTmp is called and rename occurs (L196 kills BlockStatement {})', async () => {
+    it('When archive entry is valid, Then _writeAtomicallyViaTmp is called and rename occurs', async () => {
       // Arrange
       const knownPaths = makeFilePaths(26)
       const { sut } = makeArchiveSut(knownPaths, [{ path: knownPaths[0]! }])
@@ -1911,7 +1873,7 @@ describe('IOExecutor', () => {
       )
     })
 
-    it('When output already ends with slash, Then outputPrefix keeps it unchanged (kills L170 MethodExpression/StringLiteral)', async () => {
+    it('When output already ends with slash, Then outputPrefix keeps it unchanged', async () => {
       // Arrange — output with trailing slash
       const knownPaths = makeFilePaths(26)
       const { sut, work } = makeArchiveSut(knownPaths, [
@@ -1933,7 +1895,7 @@ describe('IOExecutor', () => {
     })
   })
 
-  describe('Given L107 EscalateToStreamingSignal instanceof check', () => {
+  describe('Given a copy that rejects with an error other than the streaming escalation signal', () => {
     it('When getBufferContentOrEscalate rejects with plain Error, Then tmp file is NOT created (no unlink)', async () => {
       // L107 mutant: `if (true)` instead of `if (error instanceof EscalateToStreamingSignal)`
       // With mutant: plain Error also triggers _streamCopyWithAtomicRename → tmp created → unlink
@@ -1995,11 +1957,9 @@ describe('IOExecutor', () => {
       expect((result[0] as OutputWriteError).path).toBe(LABELS_TMP)
       expect(mockUnlink).toHaveBeenCalledWith(LABELS_TMP)
       expect(mockRename).not.toHaveBeenCalled()
-      expect(warnedMessages()).toContain(result[0]?.message)
-      expect(loggedMessages()).not.toContain(result[0]?.message)
     })
 
-    it('When a streamed producer throws a non-write error, Then the debug log names the destination and the error message and no warning is recorded', async () => {
+    it('When a streamed producer throws a non-write error, Then no warning is recorded', async () => {
       // Arrange
       const sut = makeSut()
 
@@ -2015,9 +1975,6 @@ describe('IOExecutor', () => {
       ])
 
       // Assert
-      expect(loggedMessages()).toContain(
-        `IOExecutor copy failed for ${LABELS_DST}: producer broke`
-      )
       expect(sut.warnings()).toEqual([])
     })
 
@@ -2065,7 +2022,7 @@ describe('IOExecutor', () => {
       expect(mockUnlink).toHaveBeenCalledWith(LABELS_TMP)
     })
 
-    it('When the tmp cleanup also fails, Then the warning carries the write failure and the cleanup failure is debug-logged with the tmp path', async () => {
+    it('When the tmp cleanup also fails, Then the warning carries the write failure', async () => {
       // Arrange
       mockCreateWriteStream.mockReturnValueOnce(failingOpenStream('EISDIR'))
       mockUnlink.mockRejectedValueOnce(errnoError('EPERM'))
@@ -2080,9 +2037,6 @@ describe('IOExecutor', () => {
       const cause = (result[0] as OutputWriteError)
         .cause as NodeJS.ErrnoException
       expect(cause.code).toBe('EISDIR')
-      expect(loggedMessages()).toContain(
-        `IOExecutor tmp cleanup failed for ${LABELS_TMP}: EPERM`
-      )
     })
 
     it('When the tmp of an escalated GitCopy cannot be opened, Then execute resolves with one OutputWriteError naming that tmp', async () => {

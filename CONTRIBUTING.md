@@ -108,6 +108,18 @@ To run a particular file:
 npm run test:unit -- <path_to_test>
 ```
 
+Two rules keep the unit bucket and the mutation score honest:
+
+- A test asserts what a caller can observe: a returned value, a warning
+  in the result, a written or copied file, a thrown error. It never
+  asserts a `Logger` call or its text.
+- A test never loads the module under test again inside the test
+  (`vi.resetModules()`, `vi.doMock()`, `await import(...)`). Put the mock
+  in a hoisted `vi.mock()`, in a file of its own when the other tests of
+  the suite must not see it. A re-import makes module-level code run
+  during a test, and the mutation run then counts its mutants as covered
+  and surviving.
+
 ### Integration Testing
 
 Integration tests live in `__tests__/integration/`. They exercise broader
@@ -232,7 +244,8 @@ Mutation testing runs via Stryker against the unit-test bucket. The
 configured thresholds are `break: 90`, `low: 90`, `high: 95`. The CI job
 is opt-in via the `mutation-testing` label and advisory
 (`continue-on-error: true`) — a low score never blocks a PR, but a run
-that executes no tests against a covered mutant is reported as an
+that executes no tests against a covered mutant, or holds a mutant
+Stryker could not run (`RuntimeError`, `CompileError`), is reported as an
 **error**, never as a score: a runner defect must not be mistaken for a
 regression.
 
@@ -243,22 +256,30 @@ npm run test:mutation:incremental  # only files changed vs origin/main
 
 When a mutant survives:
 
-- **If it is killable**, prefer adding a test assertion. The existing
-  test surface intentionally avoids log-content assertions, so
-  observability-only mutants on lazy `Logger.debug(...)` calls are
-  documented as equivalent rather than killed via log spies.
-- **If it is equivalent or unreachable in practice**, document it
-  inline with `// Stryker disable next-line <Mutator,...> -- equivalent: <why>`
-  (or a `// Stryker disable … // Stryker restore` block when a single
-  next-line directive cannot attach — e.g. multi-line literals). Each
-  rationale should reference the upstream guarantee or test fixture
-  that makes the mutant unobservable.
-- **Pure-constant modules** (e.g. `src/constant/libConstant.ts`) are
-  excluded from `mutate` in `stryker.conf.mjs` because perTest with
-  `ignoreStatic: true` cannot kill module-level const-binding mutants.
-- A small set of `} catch {` / `} finally {` BlockStatement mutants
-  cannot be disabled inline due to biome's brace style. They are
-  enumerated in the `reporters` comment in `stryker.conf.mjs`.
+- **If it is killable**, add a test assertion on behaviour.
+- **If only a log assertion could kill it**, document it inline with
+  `// Stryker disable next-line <Mutator,...> -- observability only: <why>`:
+  log calls and log text are not asserted.
+- **If the code it mutates is redundant** (a guard another line already
+  enforces, a fallback no input reaches), remove the code, or change a
+  type so the check is not needed. A directive is not the answer.
+- **If it is equivalent**, document it inline with
+  `// Stryker disable next-line <Mutator,...> -- equivalent: <why>`. The
+  reason names the flip it covers and the guarantee that makes it
+  unobservable. A directive names a mutator, not one replacement: when
+  it also hides a flip that a test kills, the reason says so.
+- **If it hangs**, keep the directive and say why:
+  `-- unaffordable rather than equivalent: <why it hangs>`, for a mutant
+  that never advances a loop and times out. Never call it equivalent.
+- **Module-level code** (a constant, a regex built when the module
+  loads) is skipped by `ignoreStatic: true` and needs no directive, as
+  long as no test re-imports the module (see Unit Testing).
+  Pure-constant modules (e.g. `src/constant/libConstant.ts`) are excluded
+  from `mutate` in `stryker.conf.mjs` for the same reason.
+- A `catch` body that only logs cannot carry an inline directive
+  (Biome joins the closing brace of the `try` with `catch`). Such
+  mutants are listed, by symbol, in the "Documented survivors" comment
+  of `stryker.conf.mjs`.
 
 ### E2E Testing
 

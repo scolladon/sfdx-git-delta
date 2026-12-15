@@ -55,9 +55,9 @@ const undeletableWarnings = (
   )
 
 export default async (configInput: ConfigInput): Promise<Work> => {
-  // Stryker disable next-line StringLiteral -- equivalent: log content is observability only; tests assert on the returned Work, not lazy log lines
+  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.trace('main: entry')
-  // Stryker disable next-line StringLiteral -- equivalent: log content is observability only
+  // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
   Logger.debug(lazy`main: arguments ${configInput}`)
 
   const { pathspecs, rejections } = parseSourceDirs(configInput.source ?? [])
@@ -192,9 +192,9 @@ export default async (configInput: ConfigInput): Promise<Work> => {
 
     // Known as soon as the tree reader is built, but raised here with the
     // rest of the warnings for a single review point. Only `to` is
-    // warn-worthy: it is the revision every liveness read (pathExists,
-    // readDirs) resolves through, so its degrade is what lets a live
-    // container land in destructiveChanges.xml. `from` feeds deep-path
+    // warn-worthy: it is the revision every liveness read (pathExists)
+    // resolves through, so its degrade is what lets a live container land
+    // in destructiveChanges.xml. `from` feeds deep-path
     // member-name resolution and change kinds; a degraded `from` only turns
     // a modify into an add, never a manifest entry.
     const treeIndexWarnings = warnIf(
@@ -236,9 +236,9 @@ export default async (configInput: ConfigInput): Promise<Work> => {
         ...undeletableWarnings(changes, messages),
       ],
     }
-    // Stryker disable next-line StringLiteral -- equivalent: log content is observability only
+    // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     Logger.debug(lazy`main: return ${work}`)
-    // Stryker disable next-line StringLiteral -- equivalent: log content is observability only
+    // Stryker disable next-line StringLiteral,CallExpression -- observability only: log content; no return value, warning or written byte depends on it, and log text is not asserted
     Logger.trace('main: exit')
     return work
   } finally {

@@ -2,7 +2,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TreeIndex } from '../../../../src/adapter/treeIndex'
-import { createTreeReader } from '../../../../src/adapter/treeReader'
+import {
+  createTreeReader,
+  EMPTY_TREE_READER,
+} from '../../../../src/adapter/treeReader'
 import { METAFILE_SUFFIX } from '../../../../src/constant/metadataConstants'
 import { MetadataRepository } from '../../../../src/metadata/MetadataRepository'
 import { getDefinition } from '../../../../src/metadata/metadataManager'
@@ -14,11 +17,7 @@ import {
   ManifestTarget,
 } from '../../../../src/types/handlerResult'
 import type { RunContext } from '../../../../src/types/runContext'
-import {
-  fileExists,
-  pathExists,
-  readDirs,
-} from '../../../../src/utils/fsHelper'
+import { fileExists, pathExists } from '../../../../src/utils/fsHelper'
 import { elementsOf } from '../../../__utils__/handlerResultView'
 import { createElement } from '../../../__utils__/testElement'
 import { getConfig, getContext } from '../../../__utils__/testWork'
@@ -340,7 +339,15 @@ describe('InResourceHandler', () => {
             staticResourceType,
             globalMetadata
           )
-          const sut = new InResourceHandler(changeType, element, ctx)
+          const trees = {
+            ...EMPTY_TREE_READER,
+            filesUnder: vi.fn(EMPTY_TREE_READER.filesUnder),
+          }
+          const sut = new InResourceHandler(
+            changeType,
+            element,
+            getContext({ config, trees })
+          )
 
           // Act
           const result = await sut.collect()
@@ -349,7 +356,7 @@ describe('InResourceHandler', () => {
           expect(result.copies).toContainEqual(
             componentRequest('force-app/main/default/staticresources/myFile')
           )
-          expect(readDirs).not.toHaveBeenCalled()
+          expect(trees.filesUnder).not.toHaveBeenCalled()
         })
 
         it('should copy static resource folder content and its meta', async () => {

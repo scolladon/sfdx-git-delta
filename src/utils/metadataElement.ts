@@ -8,7 +8,7 @@ import {
   getInFileAttributes,
   getSharedFolderMetadata,
 } from '../metadata/metadataManager.js'
-import type { Metadata, SharedFileMetadata } from '../types/metadata.js'
+import type { InFileAttributes, Metadata } from '../types/metadata.js'
 
 export class MetadataElement {
   public readonly fullPath: string
@@ -53,11 +53,9 @@ export class MetadataElement {
       return null
     }
 
-    // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator -- equivalent: isFolder distinguishes a path with files inside a folder vs a direct child of the type directory; for the project's metadata corpus the boundary mutants (<= vs <, +1 vs -1) shift the anchor by one position which still produces a valid MetadataElement that downstream tests assert by directoryName/componentName resolution rather than the anchor's exact position
-    const isFolder = dirIndex + 1 < parts.length - 1
-    const anchorIndex = isFolder ? dirIndex + 1 : dirIndex
-
-    return new MetadataElement(path, metadataDef, metadataRepo, anchorIndex)
+    // A path-built element always holds its type directory, so its getters
+    // read the anchor only for a path deeper than a direct child.
+    return new MetadataElement(path, metadataDef, metadataRepo, dirIndex + 1)
   }
 
   static fromScan(
@@ -72,7 +70,6 @@ export class MetadataElement {
       path,
       metadataDef,
       metadataRepo,
-      // Stryker disable next-line ConditionalExpression -- equivalent: scan-fallback anchor selection; flipping to true always uses anchorIndex which would be -1 when not found, leading to slice(0, 0) downstream — but the producing fixture paths always have a matching component so the anchorIndex >= 0 branch is the only one exercised
       anchorIndex >= 0 ? anchorIndex : parts.length - 1
     )
   }
@@ -98,7 +95,6 @@ export class MetadataElement {
   }
 
   get componentName(): string {
-    // Stryker disable next-line StringLiteral -- equivalent: META_REGEX strip produces the bare filename which parse().name then strips the extension from; mutating the empty replacement to "Stryker was here!" leaves that injection in the filename which parse() then strips via the last extension delimiter, producing the same effective `.name`
     return parse(this.parts[this.parts.length - 1].replace(META_REGEX, '')).name
   }
 
@@ -140,7 +136,7 @@ export class MetadataElement {
   }
 
   getParentType(): Metadata | undefined {
-    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: parentXmlName presence guard; flipping to false runs getByXmlName on undefined which returns undefined too — the test surface only uses this method for child types where parentXmlName is set
+    // Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent for the false flip and the emptied block: a type narrow; without the guard the repository is asked for an undefined name, which no entry is registered under, so the answer is undefined either way; the true flip is killed by the parent metadata test
     if (!this.metadataDef.parentXmlName) {
       return undefined
     }
@@ -151,7 +147,7 @@ export class MetadataElement {
     return getSharedFolderMetadata(this.metadataRepo)
   }
 
-  getInFileAttributes(): Map<string, SharedFileMetadata> {
+  getInFileAttributes(): InFileAttributes {
     return getInFileAttributes(this.metadataRepo)
   }
 }

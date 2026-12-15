@@ -18,7 +18,7 @@ export const getLFSObjectContentPath = (bufferContent: Buffer): string => {
   const content = bufferContent.toString(UTF8_ENCODING)
   const oid =
     content.split(/\n/)[1]?.split(':')[1] ??
-    // Stryker disable next-line StringLiteral -- equivalent: '' fallback; mutating to "Stryker was here!" makes the next LFS_OID_PATTERN.test reject (sha256 hex regex won't match), so the mutant produces the same throw as the unmutated empty-string fallback
+    // Stryker disable next-line StringLiteral -- equivalent: the fallback only narrows string | undefined for the compiler; the mutant's "Stryker was here!" fails LFS_OID_PATTERN exactly as '' does, so both throw 'Invalid LFS oid' before the value is used
     ''
   if (!LFS_OID_PATTERN.test(oid)) {
     throw new Error('Invalid LFS oid')

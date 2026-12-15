@@ -13,7 +13,6 @@ import {
   getDefinition,
   getInFileAttributes,
 } from '../../../../../src/metadata/metadataManager'
-import type { SharedFileMetadata } from '../../../../../src/types/metadata'
 import type { Work } from '../../../../../src/types/work'
 import MetadataDiff, {
   type UnionDiffInput,
@@ -53,7 +52,7 @@ const input = (overrides: Partial<UnionDiffInput> = {}): UnionDiffInput => ({
 })
 
 describe('MetadataDiff.runUnion', () => {
-  let inFileAttributes: Map<string, SharedFileMetadata>
+  let inFileAttributes: ReturnType<typeof getInFileAttributes>
   let work: Work
 
   beforeAll(async () => {

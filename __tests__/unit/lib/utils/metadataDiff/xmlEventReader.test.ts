@@ -1,7 +1,6 @@
 'use strict'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { Logger } from '../../../../../src/utils/LoggingService'
 import {
   type ChildParser,
   parseFromSideSwallowing,
@@ -129,6 +128,33 @@ describe('xmlEventReader', () => {
       await expect(parseToSidePropagating(source, onElement)).rejects.toThrow(
         'unexpected content after root close'
       )
+    })
+
+    it('Given long junk after a self-closing root, When parseToSidePropagating runs, Then the error previews the first 30 characters of the junk', async () => {
+      // Arrange
+      const onElement = vi.fn()
+      const source = '<Root/>junk-after-the-root-close-element-xx'
+
+      // Act
+      const result = parseToSidePropagating(source, onElement)
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        new Error(
+          'unexpected content after root close: junk-after-the-root-close-elem'
+        )
+      )
+    })
+
+    it('Given a self-closing slash followed by whitespace before the `>`, When parseToSidePropagating runs, Then the root is taken as self-closing', async () => {
+      // Arrange
+      const onElement = vi.fn()
+
+      // Act
+      const sut = await parseToSidePropagating('<Root/ >', onElement)
+
+      // Assert
+      expect(sut.rootKey).toBe('Root')
     })
 
     it('Given a trailing `<!-->` whose dashes belong to its opener, When parseToSidePropagating runs, Then it rejects it as an unterminated comment', async () => {
@@ -333,7 +359,7 @@ describe('xmlEventReader', () => {
       expect(tags).toEqual(['a'])
     })
 
-    it('Given input that throws inside driveParse, When parseFromSideSwallowing runs, Then its catch logs the failure and resolves null', async () => {
+    it('Given input that throws inside driveParse, When parseFromSideSwallowing runs, Then its catch resolves null', async () => {
       // Arrange — Buffer-like source whose toString throws so the catch
       // arm in parseFromSideSwallowing fires.
       const onElement = vi.fn()
@@ -353,7 +379,6 @@ describe('xmlEventReader', () => {
 
       // Assert
       expect(sut).toBeNull()
-      expect(Logger.debug).toHaveBeenCalled()
     })
 
     it('Given malformed XML, When parseFromSideSwallowing runs, Then it tolerates the partial tree (no balance check on the swallowing path)', async () => {
@@ -650,43 +675,6 @@ describe('xmlEventReader', () => {
         'unclosed or mismatched root <R> at offset 15'
       )
       expect(handler).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('parseDeclaration defensive guard', () => {
-    // The txml mock must not outlive this test even when an assertion fails.
-    afterEach(() => {
-      vi.doUnmock('txml/txml')
-      vi.resetModules()
-    })
-
-    it('Given a declaration string that produces no decl node, When parsePrologue runs, Then xmlHeader contains an empty header object', async () => {
-      // Arrange — the XML_DECL_RE matches `<?xml ... ?>` shape but if the
-      // captured slice produces no decl node (defensive guard), the
-      // fallback returns an empty header object. txml does emit a `?xml`
-      // node for a well-formed declaration, so the defensive arm is reached
-      // by mocking txml and re-importing the module.
-      vi.resetModules()
-      vi.doMock('txml/txml', () => ({
-        // First call (parseDeclaration) returns an empty tree → declNode
-        // is undefined → !declNode branch fires.
-        parse: vi.fn(() => []),
-      }))
-      const reader = await import(
-        '../../../../../src/utils/metadataDiff/xmlEventReader'
-      )
-      const onElement = vi.fn()
-
-      // Act — `<?xml ... ?>` triggers the regex match; the mocked txml
-      // returns no decl node so the fallback fires.
-      const sut = await reader.parseFromSideSwallowing(
-        '<?xml version="1.0"?><Root/>',
-        onElement
-      )
-
-      // Assert — parseRootAttributes tolerates the empty synthetic tree, so
-      // the capture survives and carries the `!declNode` fallback header.
-      expect(sut?.xmlHeader).toEqual({ '?xml': {} })
     })
   })
 })

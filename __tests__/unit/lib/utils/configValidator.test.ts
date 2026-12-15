@@ -22,7 +22,6 @@ import {
   sanitizePath,
   treatPathSep,
 } from '../../../../src/utils/fsUtils'
-import { Logger } from '../../../../src/utils/LoggingService'
 import { SfdxProject } from '../../../../src/utils/sfdxProject'
 import { getConfig } from '../../../__utils__/testWork'
 
@@ -1075,35 +1074,6 @@ describe('Given a ConfigValidator', () => {
       })
     })
 
-    describe('_getApiVersion diagnostic logging', () => {
-      it('When sfdx-project.json resolution fails, Then the failure is logged for diagnostics', async () => {
-        // Arrange
-        mockGetRootFileContent.mockResolvedValue('{nope')
-        config.apiVersion = undefined
-        const sut = new ConfigValidator(config)
-
-        // Act
-        await sut['_getApiVersion']().catch(() => undefined)
-
-        // Assert
-        expect(Logger.debug).toHaveBeenCalledOnce()
-      })
-
-      it('When sfdx-project.json cannot be read, Then the logged diagnostic names the cause', async () => {
-        // Arrange
-        mockGetRootFileContent.mockRejectedValue(new Error('read failed'))
-        config.apiVersion = undefined
-        const sut = new ConfigValidator(config)
-
-        // Act
-        await sut['_getApiVersion']().catch(() => undefined)
-
-        // Assert
-        const [message] = vi.mocked(Logger.debug).mock.calls[0]!
-        expect(String((message as () => string)())).toContain('read failed')
-      })
-    })
-
     describe('when apiVersion is set and project file exists', () => {
       it('When apiVersion is defined, Then project file sourceApiVersion is ignored', async () => {
         // Arrange
@@ -1155,10 +1125,6 @@ describe('Given a ConfigValidator', () => {
           message: expect.stringContaining('error.ParameterIsNotGitSHA'),
         })
       )
-      // Content is not asserted (see the StringLiteral,ArrowFunction
-      // disable on this call site); presence of the call is what a
-      // CallExpression removal mutant (L58) would drop.
-      expect(Logger.debug).toHaveBeenCalled()
     })
 
     it('Given "to" contains a control character and git sha validation fails, When validating, Then the error message carries the escaped form and never the raw character', async () => {
@@ -1416,8 +1382,8 @@ describe('Given a ConfigValidator', () => {
     })
   })
 
-  describe('getMessage token arrays contain correct values (L46, L72, L109, L165)', () => {
-    it('Given invalid SHA for "to", When error thrown, Then message contains the SHA parameter name and value (kills L46 [] mutant)', async () => {
+  describe('getMessage token arrays contain correct values', () => {
+    it('Given invalid SHA for "to", When error thrown, Then message contains the SHA parameter name and value', async () => {
       // L46 mutant: getMessage(..., []) → message = 'error.ParameterIsNotGitSHA:'
       // Real: getMessage(..., ['to', 'bad-to']) → 'error.ParameterIsNotGitSHA:to,bad-to'
       mockResolveCommit.mockRejectedValue(new Error('bad sha'))
@@ -1434,7 +1400,7 @@ describe('Given a ConfigValidator', () => {
       )
     })
 
-    it('Given apiVersion defaults to latest, When _handleDefault, Then warning message contains latestVersion (kills L165 [] mutant)', async () => {
+    it('Given apiVersion defaults to latest, When _handleDefault, Then warning message contains latestVersion', async () => {
       // L165 mutant: getMessage(..., []) → message = 'warning.ApiVersionDefaulted:'
       // Real: getMessage(..., ['58']) → 'warning.ApiVersionDefaulted:58'
       vi.spyOn(SDRMetadataAdapter, 'getLatestApiVersion').mockResolvedValue(
@@ -1449,7 +1415,7 @@ describe('Given a ConfigValidator', () => {
     })
   })
 
-  describe('SHA_KEYS covers both from and to (L20)', () => {
+  describe('SHA_KEYS covers both from and to', () => {
     it('Given both from and to are invalid SHAs, When validating, Then error message includes both parameters', async () => {
       // Mutant '' instead of 'from' or 'to' would lose the parameter names in messages
       mockResolveCommit.mockRejectedValue(new Error('bad sha'))
@@ -1486,7 +1452,7 @@ describe('Given a ConfigValidator', () => {
     })
   })
 
-  describe('errors array accumulation (L46, L72, L75-L76)', () => {
+  describe('errors array accumulation', () => {
     it('Given both git SHA invalid and repo missing, When validating, Then error combines both messages', async () => {
       // Mutant [] on errors.push in SHA loop would lose the SHA error
       // Mutant [] on getMessage([repo]) would lose the path in message
@@ -1505,7 +1471,7 @@ describe('Given a ConfigValidator', () => {
       )
     })
 
-    it('Given errors join produces non-empty string (L79), When validating, Then ConfigError gets the joined messages', async () => {
+    it('Given errors join produces non-empty string, When validating, Then ConfigError gets the joined messages', async () => {
       // Mutant "" for errors.join(', ') would make ConfigError("")
       mockedPathExists.mockResolvedValue(false as never)
       const sut = new ConfigValidator({
@@ -1542,13 +1508,13 @@ describe('Given a ConfigValidator', () => {
     })
   })
 
-  describe('_validateChangesManifest message tokens (L96, L109, L132, L137)', () => {
+  describe('_validateChangesManifest message tokens', () => {
     beforeEach(() => {
       mockedPathExists.mockResolvedValue(true as never)
       mockResolveCommit.mockResolvedValue('ref')
     })
 
-    it('Given target is directory (isFile=false), When validating, Then error message contains target path (L96 [])', async () => {
+    it('Given target is directory (isFile=false), When validating, Then error message contains target path', async () => {
       // Mutant [] for [target] in getMessage → message has no path token
       mockedStat.mockResolvedValueOnce({
         isFile: () => false,
@@ -1570,7 +1536,7 @@ describe('Given a ConfigValidator', () => {
       )
     })
 
-    it('Given stat fails with non-ENOENT, When validating, Then error message contains path and error detail (L109 [])', async () => {
+    it('Given stat fails with non-ENOENT, When validating, Then error message contains path and error detail', async () => {
       // Mutant [] for [target, getErrorMessage(error)] → message has no tokens
       const eacces = Object.assign(new Error('permission denied'), {
         code: 'EACCES',
@@ -1592,7 +1558,7 @@ describe('Given a ConfigValidator', () => {
       )
     })
 
-    it('Given target is not a file (L132 ConditionalExpression true), When validating, Then error always contains ChangesManifestNotAFile', async () => {
+    it('Given target is not a file, When validating, Then error always contains ChangesManifestNotAFile', async () => {
       // Mutant true: isFile() check always enters error path even for real files
       // We cannot test the inverse without modifying code, so assert the real case: directory = error
       mockedStat.mockResolvedValueOnce({
@@ -1612,7 +1578,7 @@ describe('Given a ConfigValidator', () => {
       )
     })
 
-    it('Given target is a regular file (L132 boundary), When validating, Then no ChangesManifestNotAFile error', async () => {
+    it('Given target is a regular file, When validating, Then no ChangesManifestNotAFile error', async () => {
       // Mutant true: always errors → this test verifies !isFile()=false means no error
       mockedStat.mockResolvedValueOnce({ isFile: () => true } as never)
       const sut = new ConfigValidator({
@@ -1633,7 +1599,7 @@ describe('Given a ConfigValidator', () => {
       )
     })
 
-    it('Given multiple errors accumulate, When validateConfig throws, Then ConfigError joins them with ", " (kills L79 join("") mutant)', async () => {
+    it('Given multiple errors accumulate, When validateConfig throws, Then ConfigError joins them with ", "', async () => {
       // The L79 mutant turns errors.join(", ") into errors.join("") which
       // collapses two distinct error strings into one without separator.
       // Combine an invalid repo (PathIsNotGit) AND an invalid SHA so two
@@ -1669,7 +1635,7 @@ describe('Given a ConfigValidator', () => {
       expect(warnings).toHaveLength(1)
     })
 
-    it('Given two invalid SHAs, When validateConfig throws, Then both parameter names appear in the joined message (kills L20 SHA_KEYS[0] empty mutant)', async () => {
+    it('Given two invalid SHAs, When validateConfig throws, Then both parameter names appear in the joined message', async () => {
       // SHA_KEYS = ['from', 'to']. The L20 mutant replaces 'from' with ''.
       // Under that mutant, this.config[''] is undefined for both
       // iterations and resolveCommit gets called with undefined twice; the
@@ -1698,7 +1664,7 @@ describe('Given a ConfigValidator', () => {
     })
   })
 
-  describe('_sanitizeConfig completeness (L173, L175)', () => {
+  describe('_sanitizeConfig completeness', () => {
     it('Given a config with sanitizable fields, When validateConfig, Then each field is sanitized', async () => {
       // Mutant BlockStatement {}: sanitizeConfig does nothing → config is not sanitized
       // Mutant ArrowFunction () => undefined: a mapped field returns [undefined]

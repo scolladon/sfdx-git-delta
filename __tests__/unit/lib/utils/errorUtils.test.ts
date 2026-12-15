@@ -23,6 +23,11 @@ describe('getErrorMessage', () => {
     { input: null, expected: 'null', desc: 'null' },
     { input: undefined, expected: 'undefined', desc: 'undefined' },
     { input: { code: 'ERR_001' }, expected: '[object Object]', desc: 'object' },
+    {
+      input: Object.create(null),
+      expected: '[object Object]',
+      desc: 'object that cannot be converted to a primitive',
+    },
   ])(
     'Given $desc, When called, Then returns "$expected"',
     ({ input, expected }) => {

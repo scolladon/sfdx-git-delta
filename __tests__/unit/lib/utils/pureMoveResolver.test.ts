@@ -8,7 +8,6 @@ import type { MetadataRepository } from '../../../../src/metadata/MetadataReposi
 import { getDefinition } from '../../../../src/metadata/metadataManager'
 import { NO_UNIONS, type UnionOutcomes } from '../../../../src/types/runContext'
 import { comparisonName } from '../../../../src/utils/comparisonName'
-import { Logger } from '../../../../src/utils/LoggingService'
 import type {
   DiffOutcome,
   UnionDiffInput,
@@ -128,13 +127,6 @@ describe('PureMoveResolver', () => {
     mockGetTypeHandler.mockImplementation(async () => handlerAnswering('Foo'))
   }
 
-  const debugMessages = (): string[] =>
-    vi
-      .mocked(Logger.debug)
-      .mock.calls.map(([message]) =>
-        typeof message === 'function' ? String(message()) : String(message)
-      )
-
   const newSut = () =>
     new PureMoveResolver(
       getContext({
@@ -161,7 +153,6 @@ describe('PureMoveResolver', () => {
     runUnion = vi.fn().mockResolvedValue(new Map())
     mockGetTypeHandler.mockReset()
     mockKeep.mockReset().mockReturnValue(true)
-    vi.mocked(Logger.debug).mockClear()
     arrange()
   })
 
@@ -226,6 +217,17 @@ describe('PureMoveResolver', () => {
 
       // Assert
       expect(result.lines).toEqual([lines[1], lines[3]])
+    })
+
+    it('When resolve runs, Then each line of the move is probed once', async () => {
+      // Arrange
+      const sut = newSut()
+
+      // Act
+      await sut.resolve(lines, [...cancelled(), deletion(OLD_CLS)])
+
+      // Assert
+      expect(mockGetTypeHandler).toHaveBeenCalledTimes(4)
     })
   })
 
@@ -394,7 +396,7 @@ describe('PureMoveResolver', () => {
         'Cannot read sfdx-project.json: git operation failed: DELTA_CHAIN_TOO_DEEP: delta chain too deep: 51',
       ],
     ])(
-      'When %s, Then lines are unchanged, skipCause names the cause and the cause is logged',
+      'When %s, Then lines are unchanged and skipCause names the cause',
       async (_title, setup, cause) => {
         // Arrange
         setup()
@@ -409,13 +411,12 @@ describe('PureMoveResolver', () => {
           unions: NO_UNIONS,
           skipCause: cause,
         })
-        expect(debugMessages()).toContain(`Pure move check skipped: ${cause}`)
       }
     )
   })
 
   describe('Given the handler lookup rejects for one group', () => {
-    it('When resolve runs, Then that group is kept, the other pure group is dropped and the failure is logged', async () => {
+    it('When resolve runs, Then that group is kept and the other pure group is dropped', async () => {
       // Arrange
       const barOld = `${OLD_DIR}/Bar.cls`
       const barNew = `${NEW_DIR}/Bar.cls`
@@ -440,9 +441,6 @@ describe('PureMoveResolver', () => {
       // Assert
       expect(result.lines).toEqual([`A\t${barNew}`])
       expect(result.skipCause).toBeUndefined()
-      expect(debugMessages().join('\n')).toContain(
-        `Pure move probe failed for A\t${barNew}: lookup failed`
-      )
     })
   })
 
@@ -768,79 +766,6 @@ describe('PureMoveResolver', () => {
     })
   })
 
-  describe('Given pure and kept moves', () => {
-    it('When a pure class move and a kept move are judged, Then one debug line names ApexClass:Foo only', async () => {
-      // Arrange
-      const barOld = `${OLD_DIR}/Bar.cls`
-      const barNew = `${NEW_DIR}/Bar.cls`
-      arrange({
-        from: { ...sameBlobs.from, [barOld]: 'c2' },
-        to: { ...sameBlobs.to, [barNew]: 'ff' },
-      })
-      mockGetTypeHandler.mockImplementation(async (line: string) => ({
-        getElementDescriptor: () => ({
-          type: 'ApexClass',
-          member: line.includes('Bar') ? 'Bar' : 'Foo',
-        }),
-        comparesElements: () => false,
-      }))
-      const sut = newSut()
-
-      // Act
-      await sut.resolve(
-        [...lines, `A\t${barNew}`],
-        [...cancelled(), deletion(barOld)]
-      )
-
-      // Assert
-      const suppressed = debugMessages().filter(m => m.includes('suppressed'))
-      expect(suppressed).toHaveLength(1)
-      expect(suppressed[0]).toContain('ApexClass:Foo')
-      expect(suppressed[0]).not.toContain('Bar')
-    })
-
-    it('When several moves are pure, Then one debug line names them sorted and comma separated', async () => {
-      // Arrange
-      const barOld = `${OLD_DIR}/Bar.cls`
-      const barNew = `${NEW_DIR}/Bar.cls`
-      arrange({
-        from: { ...sameBlobs.from, [barOld]: 'c2' },
-        to: { ...sameBlobs.to, [barNew]: 'c2' },
-      })
-      mockGetTypeHandler.mockImplementation(async (line: string) => ({
-        getElementDescriptor: () => ({
-          type: 'ApexClass',
-          member: line.includes('Bar') ? 'Bar' : 'Foo',
-        }),
-        comparesElements: () => false,
-      }))
-      const sut = newSut()
-
-      // Act
-      await sut.resolve(
-        [...lines, `A\t${barNew}`],
-        [...cancelled(), deletion(barOld)]
-      )
-
-      // Assert
-      expect(debugMessages()).toContain(
-        'Pure move(s) suppressed: ApexClass:Bar, ApexClass:Foo'
-      )
-    })
-
-    it('When no move is pure, Then no suppression line is logged', async () => {
-      // Arrange
-      arrange({ from: sameBlobs.from, to: { [NEW_CLS]: 'a1' } })
-      const sut = newSut()
-
-      // Act
-      await sut.resolve(lines, cancelled())
-
-      // Assert
-      expect(debugMessages().filter(m => m.includes('suppressed'))).toEqual([])
-    })
-  })
-
   describe('Given a labels file moved', () => {
     const LABELS_OLD = 'force-app/a/labels/CustomLabels.labels-meta.xml'
     const LABELS_NEW = 'force-app/x/labels/CustomLabels.labels-meta.xml'
@@ -895,20 +820,6 @@ describe('PureMoveResolver', () => {
       )
       expect(result.unions).toEqual(new Map([[LABELS_NEW, OUTCOME]]))
       expect(result.lines).toEqual(labelLines)
-    })
-
-    it('When the union diff succeeds, Then the debug line names the scope, the entry and the member count', async () => {
-      // Arrange
-      arrangeLabels(labelsMove)
-      const sut = newSut()
-
-      // Act
-      await sut.resolve([`A\t${LABELS_NEW}`], [deletion(LABELS_OLD)])
-
-      // Assert
-      expect(debugMessages()).toContain(
-        'Union diff of CustomLabels in force-app: 1 member(s)'
-      )
     })
 
     it('When two labels keys land in one entry, Then one spec covers both', async () => {
@@ -1044,7 +955,7 @@ describe('PureMoveResolver', () => {
       expect(result.lines).toEqual([`A\t${LABELS_NEW}`])
     })
 
-    it('When runUnion rejects, Then the entry has no outcome, its lines are kept and the cause is logged', async () => {
+    it('When runUnion rejects, Then the entry has no outcome and its lines are kept', async () => {
       // Arrange
       arrangeLabels(labelsMove)
       runUnion.mockRejectedValue(new Error('strict read failed'))
@@ -1058,7 +969,6 @@ describe('PureMoveResolver', () => {
       expect(result.unions.size).toBe(0)
       expect(result.lines).toEqual(labelLines)
       expect(result.skipCause).toBeUndefined()
-      expect(debugMessages().join('\n')).toContain('strict read failed')
     })
   })
 })

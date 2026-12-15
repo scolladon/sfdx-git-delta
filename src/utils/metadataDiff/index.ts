@@ -3,7 +3,7 @@ import type { Writable } from 'node:stream'
 import GitAdapter from '../../adapter/GitAdapter.js'
 import { TAB } from '../../constant/cliConstants.js'
 import type { Config } from '../../types/config.js'
-import type { SharedFileMetadata } from '../../types/metadata.js'
+import type { InFileAttributes } from '../../types/metadata.js'
 import type { UnionOutcomes } from '../../types/runContext.js'
 import { eachLimit } from '../concurrency/index.js'
 import { getConcurrencyThreshold } from '../concurrencyUtils.js'
@@ -94,7 +94,7 @@ const outcomeOf = (
 export default class MetadataDiff {
   constructor(
     private readonly config: Config,
-    private readonly inFileAttributes: Map<string, SharedFileMetadata>,
+    private readonly inFileAttributes: InFileAttributes,
     private readonly reader: ReaderPort = GitAdapter.getInstance(config)
   ) {}
 

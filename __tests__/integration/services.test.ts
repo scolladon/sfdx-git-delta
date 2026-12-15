@@ -11,7 +11,7 @@ import { getDefinition } from '../../src/metadata/metadataManager'
 import TypeHandlerFactory from '../../src/service/typeHandlerFactory'
 import type { Config } from '../../src/types/config'
 import { ManifestTarget } from '../../src/types/handlerResult'
-import { pathExists, readDirs, readPathFromGit } from '../../src/utils/fsHelper'
+import { pathExists, readPathFromGit } from '../../src/utils/fsHelper'
 import { elementsOf } from '../__utils__/handlerResultView'
 import { sourceDirs } from '../__utils__/sourceDirs'
 import { getContext } from '../__utils__/testWork'
@@ -19,7 +19,6 @@ import { getContext } from '../__utils__/testWork'
 vi.mock('../../src/utils/fsHelper')
 
 const mockedReadPathFromGit = vi.mocked(readPathFromGit)
-const mockedReadDirs = vi.mocked(readDirs)
 const mockedPathExists = vi.mocked(pathExists)
 
 const testContext = [
@@ -606,7 +605,6 @@ beforeEach(() => {
   )
 
   mockedReadPathFromGit.mockResolvedValue('')
-  mockedReadDirs.mockResolvedValue(existingFiles)
   mockedPathExists.mockImplementation(path => {
     return Promise.resolve(existingFiles.includes(path))
   })
@@ -648,7 +646,6 @@ describe.each(testContext)(
         mockedReadPathFromGit.mockResolvedValueOnce(xmlTo as string)
       }
 
-      mockedReadDirs.mockResolvedValue([])
       mockedPathExists.mockResolvedValue(false)
 
       const sut = await handlerFactory.getTypeHandler(

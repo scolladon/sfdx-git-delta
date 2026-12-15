@@ -972,7 +972,7 @@ describe('inFileHandler collect', () => {
     expect(result.warnings[0].cause).toBeInstanceOf(Error)
   })
 
-  it('Given added workflow, When collect, Then _delegateFileCopy returns false and no GitCopy operations are produced', async () => {
+  it('Given added workflow, When collect, Then no GitCopy operations are produced', async () => {
     // Arrange
     const { changeType, element } = createElement(
       'A       force-app/main/default/workflows/Account.workflow-meta.xml',
