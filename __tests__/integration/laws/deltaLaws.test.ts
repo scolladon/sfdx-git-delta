@@ -481,6 +481,14 @@ const CLASS_IGNORE_KITS = [
 ]
 const FOO_FILES_LEFT =
   / leaves \[force-app\/main\/default\/classes\/Foo\.cls[^\]]*\] out of the copy$/
+const CONTAINER = /(Workflow|SharingRules):Account\b(?!\.)/
+const REPORT_FOLDER_MOVE =
+  'a report moved to another folder with an edit is reported added, the org relocates its record'
+const DESTRUCTIVE_IGNORED_DELETION =
+  'a deletion the destructive ignore file drops is not retired'
+const IGNORED_DELETION = 'a deletion the ignore file drops is not retired'
+const INCLUDED_MEMBERS =
+  '(?:ApexClass:Foo|CustomLabel:L[12](?:, CustomLabel:L2)?)'
 const BY_DESIGN: readonly DesignRule[] = [
   {
     rule: 'a container that only lost elements is not copied, the destructive manifest carries the removal',
@@ -552,6 +560,108 @@ const BY_DESIGN: readonly DesignRule[] = [
     kits: ['class-ignored-dir-unrelated-destructive'],
     matches: /^v[12]>absent deletes \[ApexClass:Foo\]/,
   },
+  {
+    rule: 'an in-file container is packaged with an added or changed element and never retired on its own',
+    law: 'reversal-kinds',
+    kits: IN_FILE_KITS,
+    matches: CONTAINER,
+  },
+  {
+    rule: 'an in-file container is packaged with an added or changed element and never retired on its own',
+    law: 'inventory',
+    kits: IN_FILE_KITS,
+    matches: CONTAINER,
+  },
+  {
+    rule: 'a Bot is packaged beside an added or changed version and not listed beside a deleted one',
+    law: 'reversal-kinds',
+    kits: ['bot'],
+    matches:
+      /modifies \[Bot:TestBot\] but \S+ modifies \[\]$|modifies \[\] but \S+ modifies \[Bot:TestBot\]$/,
+  },
+  {
+    rule: REPORT_FOLDER_MOVE,
+    law: 'reversal-kinds',
+    kits: ['report'],
+    matches:
+      /^(folder\+report-changed>report-in-other-folder|report-in-other-folder>folder\+report-changed) /,
+  },
+  {
+    rule: REPORT_FOLDER_MOVE,
+    law: 'inventory',
+    kits: ['report'],
+    matches:
+      /^(folder\+report-changed>report-in-other-folder|report-in-other-folder>folder\+report-changed) does not retire \[Report:/,
+  },
+  {
+    rule: REPORT_FOLDER_MOVE,
+    law: 'composition',
+    kits: ['report'],
+    matches:
+      / mentions \[Report:(MyFolder|Other)\/R\] that neither half via (report-in-other-folder|folder\+report-changed) mentions$/,
+  },
+  {
+    rule: 'the ignore files hide one direction of a move or a lifecycle',
+    law: 'reversal-kinds',
+    kits: [...CLASS_IGNORE_KITS, 'class-destructive-ignored-dir'],
+    matches:
+      /\[ApexClass:Foo\] but \S+ (retires|modifies) \[\]$|\[\] but \S+ (retires|modifies) \[ApexClass:Foo\]$/,
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'inventory',
+    kits: ['class-destructive-ignored-dir'],
+    matches: /^(v[12]|moved-v[12])>absent does not retire \[ApexClass:Foo\]/,
+  },
+  {
+    rule: DESTRUCTIVE_IGNORED_DELETION,
+    law: 'composition',
+    kits: ['class-destructive-ignored-dir'],
+    matches:
+      /^moved-v([12])>absent mentions \[ApexClass:Foo\] that neither half via v\1 mentions$/,
+  },
+  {
+    rule: INCLUDE_DESTRUCTIVE,
+    law: 'reversal-kinds',
+    kits: ['class-include-destructive'],
+    matches: /^(\S+)>(\S+) brings \[\] but \2>\1 retires \[ApexClass:Foo\]$/,
+  },
+  {
+    rule: 'an included member is reported added whatever from holds',
+    law: 'reversal-kinds',
+    kits: INCLUDED_KITS,
+    matches: new RegExp(
+      `^\\S+>\\S+ brings \\[${INCLUDED_MEMBERS}\\] but \\S+>\\S+ retires \\[(${INCLUDED_MEMBERS})?\\]$`
+    ),
+  },
+  {
+    rule: 'a component moved out of a directory the ignore file covers is modified, the tree held it',
+    law: 'reversal-kinds',
+    kits: ['class-included-ignored-dir'],
+    matches:
+      /^moved-v[12]>v[12] modifies \[\] but v[12]>moved-v[12] modifies \[ApexClass:Foo\]$/,
+  },
+  {
+    rule: 'a component moved into a directory the ignore file covers is not retired, the tree still holds it',
+    law: 'inventory',
+    kits: CLASS_IGNORE_KITS,
+    matches:
+      /^moved-v([12])>v[12] does not retire \[ApexClass:Foo\] that only moved-v\1 holds$/,
+  },
+  {
+    rule: IGNORED_DELETION,
+    law: 'inventory',
+    kits: ['class-included-ignored-dir'],
+    matches:
+      /^v([12])>absent does not retire \[ApexClass:Foo\] that only v\1 holds$/,
+  },
+  {
+    rule: IGNORED_DELETION,
+    law: 'composition',
+    kits: ['class-ignored-dir'],
+    matches:
+      /^moved-v[12]>absent mentions \[ApexClass:Foo\] that neither half via v[12] mentions$/,
+  },
 ]
 const designRuleOf = (law: string, kit: string, detail: string): boolean =>
   BY_DESIGN.some(
@@ -571,6 +681,8 @@ const union = (left: readonly string[], right: readonly string[]): string[] => [
 const duplicatesOf = (members: readonly string[]): string[] =>
   members.filter((member, index) => members.indexOf(member) !== index)
 const show = (members: readonly string[]): string => `[${members.join(', ')}]`
+const sameSet = (left: readonly string[], right: readonly string[]): boolean =>
+  show([...new Set(left)].sort()) === show([...new Set(right)].sort())
 
 // The changes manifest as member sets. A rename is a member gone and a member
 // born: `rename:Report:A/R>B/R` retires `Report:A/R` and brings `Report:B/R`.
@@ -596,6 +708,9 @@ const kindsOf = (changes: readonly string[]): Kinds => {
     gone: [...of('delete'), ...renames.map(({ from }) => from)],
   }
 }
+
+const mentioned = ({ born, modified, gone }: Kinds): string[] =>
+  union(union(born, modified), gone)
 
 const releaseRunState = async (): Promise<void> => {
   await GitAdapter.closeAll()
@@ -704,6 +819,55 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
     report('reversal-delete', found)
   })
 
+  it('When a pair runs in both directions, Then what one brings the other retires and both modify the same members', () => {
+    const found = distinctPairs.flatMap(([from, to]) => {
+      const forward = run(from, to)
+      const backward = run(to, from)
+      if (!forward || !backward) return []
+      const there = kindsOf(forward.changes)
+      const back = kindsOf(backward.changes)
+      return [
+        ...(sameSet(there.born, back.gone)
+          ? []
+          : [
+              `${key(from, to)} brings ${show(there.born)} but ${key(to, from)} retires ${show(back.gone)}`,
+            ]),
+        ...(from < to && !sameSet(there.modified, back.modified)
+          ? [
+              `${key(from, to)} modifies ${show(there.modified)} but ${key(to, from)} modifies ${show(back.modified)}`,
+            ]
+          : []),
+      ]
+    })
+    report('reversal-kinds', found)
+  })
+
+  it('When a pair is split at a third state, Then the two halves mention every member the whole mentions', () => {
+    const found = distinctPairs.flatMap(([from, to]) =>
+      names
+        .filter(middle => middle !== from && middle !== to)
+        .flatMap(middle => {
+          const whole = run(from, to)
+          const first = run(from, middle)
+          const second = run(middle, to)
+          if (!whole || !first || !second) return []
+          const extra = minus(
+            mentioned(kindsOf(whole.changes)),
+            union(
+              mentioned(kindsOf(first.changes)),
+              mentioned(kindsOf(second.changes))
+            )
+          )
+          return extra.length
+            ? [
+                `${key(from, to)} mentions ${show(extra)} that neither half via ${middle} mentions`,
+              ]
+            : []
+        })
+    )
+    report('composition', found)
+  })
+
   it('When a pair runs, Then each member has one change kind', () => {
     const found = pairs.flatMap(([from, to]) => {
       const outcome = run(from, to)
@@ -798,6 +962,33 @@ describe.each(KITS)('Given every state of the $name kit', kit => {
         : []
     })
     report('deletes-the-living', found)
+  })
+
+  it('When a pair runs, Then it packages what only to holds and retires what only from holds', () => {
+    const found = pairs.flatMap(([from, to]) => {
+      const outcome = run(from, to)
+      const before = run(ABSENT.name, from)
+      const after = run(ABSENT.name, to)
+      if (!outcome || !before || !after) return []
+      const unpackaged = minus(minus(after.pkg, before.pkg), outcome.pkg)
+      const unretired = minus(
+        minus(before.pkg, after.pkg),
+        kindsOf(outcome.changes).gone
+      )
+      return [
+        ...(unpackaged.length
+          ? [
+              `${key(from, to)} does not package ${show(unpackaged)} that only ${to} holds`,
+            ]
+          : []),
+        ...(unretired.length
+          ? [
+              `${key(from, to)} does not retire ${show(unretired)} that only ${from} holds`,
+            ]
+          : []),
+      ]
+    })
+    report('inventory', found)
   })
 
   it('When a pair runs, Then no member is listed twice or in both manifests', () => {
