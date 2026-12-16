@@ -4,6 +4,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [7.9.1](https://github.com/scolladon/sfdx-git-delta/compare/v7.9.0...v7.9.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* package a profile when only its login flows change ([#1607](https://github.com/scolladon/sfdx-git-delta/issues/1607)) ([9dab667](https://github.com/scolladon/sfdx-git-delta/commit/9dab667643928e48096ed63cf252bb611846d9ed))
+
 ## [7.9.0](https://github.com/scolladon/sfdx-git-delta/compare/v7.8.0...v7.9.0) (2026-12-15)
 
 
