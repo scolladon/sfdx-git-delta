@@ -168,7 +168,7 @@ export default [
     parentXmlName: 'Profile',
     xmlName: 'LoginFlow',
     xmlTag: 'loginFlows',
-    key: 'friendlyname',
+    key: 'friendlyName',
     excluded: true,
   },
   {
