@@ -291,6 +291,15 @@ Those tests are located in the branches `e2e/base` and `e2e/head`.
 Base scenarios are implemented in the `e2e/base` branch.
 Updates to the metadata are implemented in `e2e/head`.
 
+The commit list of both branches is fixed.
+Each commit has one purpose and builds one condition of the tests, so the list reads as the list of scenarios.
+To change a fixture:
+
+1. Edit the commit that owns it. Never add a commit on top, never drop one.
+2. Rebase `e2e/head` onto the new `e2e/base`.
+3. Check that authors, dates and subjects are the same as before.
+4. Force-push both branches together, with `--atomic` and `--force-with-lease`.
+
 To run the E2E tests locally, clone the repository in another folder and checkout the branch `e2e/head`.
 If your own checkout also has local branches named `e2e/base` or `e2e/head` (for example a worktree of this same repository), those are decoys: the E2E commands only ever read the branches inside the cloned folder, so always run git commands there with `git -C e2e …` and compare against `git -C e2e ls-remote origin` before trusting what a ref points to.
 The fixture's `<version>` is frozen (see [The e2e fixture's API version is frozen](#the-e2e-fixtures-api-version-is-frozen)); a red local `validate` is far more often a stale local `e2e/*` ref than a real regression.
