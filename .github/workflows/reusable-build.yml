@@ -139,9 +139,9 @@ jobs:
         run: npm run test:functional
 
       # The e2e suite's scripts invoke `../bin/run.js` shebang-style, which
-      # cmd.exe (npm's default script shell on windows) cannot execute; the
-      # e2e branches are immutable fixtures, so route npm scripts through
-      # bash instead of editing them.
+      # cmd.exe (npm's default script shell on windows) cannot execute.
+      # Changing those scripts means rewriting both e2e branches (see "E2E
+      # Testing" in CONTRIBUTING.md), so route npm scripts through bash here.
       - name: E2E byte-equality
         working-directory: ./e2e
         env:
