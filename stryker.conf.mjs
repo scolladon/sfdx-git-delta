@@ -22,6 +22,10 @@ const config = {
   mutate: [
     'src/**/*.ts',
     '!src/metadata/v*.ts',
+    // Data only, so it has no mutant to kill. Stryker would still reprint it
+    // without its indentation, and internalRegistrySource.test.ts reads that
+    // layout: the initial test run would fail.
+    '!src/metadata/internalRegistry.ts',
     '!src/commands/**/*.ts',
     // Pure-constant modules: mutants on top-level `const FOO = '...'`
     // bindings cannot be killed under perTest+ignoreStatic, since the
