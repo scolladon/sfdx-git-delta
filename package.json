@@ -51,7 +51,7 @@
     "@oclif/core": "5.1.18",
     "@salesforce/core": "9.8.3",
     "@salesforce/sf-plugins-core": "13.0.15",
-    "@salesforce/source-deploy-retrieve": "13.17.0",
+    "@salesforce/source-deploy-retrieve": "13.18.0",
     "@scolladon/tsgit": "6.0.0",
     "ignore": "7.0.18",
     "txml": "6.0.4",
